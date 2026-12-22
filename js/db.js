@@ -115,6 +115,7 @@ function idbPutTtsCache(record) {
       const tx = db.transaction(IDB_TTS_STORE, 'readwrite');
       tx.objectStore(IDB_TTS_STORE).put(record);
       tx.oncomplete = () => {
+        ttsMemDrop(record.key);
         ttsCachedKeys.add(record.key);
         ttsCacheStats.count += 1;
         ttsCacheStats.bytes += (record.size || 0);
@@ -146,7 +147,7 @@ function idbInvalidateCardTts(cardId) {
       const idx = store.index('cardId');
       const req = idx.getAllKeys(cardId);
       req.onsuccess = () => {
-        (req.result || []).forEach(k => { store.delete(k); ttsCachedKeys.delete(k); });
+        (req.result || []).forEach(k => { store.delete(k); ttsCachedKeys.delete(k); ttsMemDrop(k); });
       };
       tx.oncomplete = () => { refreshTtsCacheIndex(); resolve(); };
       tx.onerror = () => resolve();
@@ -161,6 +162,7 @@ function clearTtsCacheOnly() {
     tx.objectStore(IDB_TTS_STORE).clear();
     tx.oncomplete = () => {
       ttsCachedKeys.clear();
+      ttsMemClear();
       ttsCacheStats = { count: 0, bytes: 0 };
       updateCacheDotsOnly();
       checkStorageStatus(false);
@@ -210,6 +212,44 @@ async function checkStorageStatus(tryPersist = false) {
   } catch {}
   storageStatus = info;
   if (currentView === 'offline' || (currentView === 'settings' && settingsSubPage === 'audio')) render();
+}
+
+// In-memory LRU of Blob URLs (cacheKey -> blob: URL) so replays/prefetched cards skip IndexedDB reads.
+const ttsMemUrls = new Map();
+const TTS_MEM_MAX = 40;
+function ttsMemGet(key) {
+  const u = ttsMemUrls.get(key);
+  if (u) { ttsMemUrls.delete(key); ttsMemUrls.set(key, u); }
+  return u || null;
+}
+function ttsMemDrop(key) {
+  const u = ttsMemUrls.get(key);
+  if (u) { try { URL.revokeObjectURL(u); } catch {} ttsMemUrls.delete(key); }
+}
+function ttsMemClear() { Array.from(ttsMemUrls.keys()).forEach(ttsMemDrop); }
+function ttsMemSet(key, blob) {
+  ttsMemDrop(key);
+  const url = URL.createObjectURL(blob);
+  ttsMemUrls.set(key, url);
+  while (ttsMemUrls.size > TTS_MEM_MAX) ttsMemDrop(ttsMemUrls.keys().next().value);
+  return url;
+}
+async function prefetchTts(text, cardId, accent = settings.dialect) {
+  const key = buildTtsCacheKey(cardId, accent, text);
+  if (ttsMemUrls.has(key) || !ttsCachedKeys.has(key)) return;
+  const rec = await idbGetTtsCache(key);
+  if (rec && rec.blob) ttsMemSet(key, rec.blob);
+}
+function prefetchNextCardTts() {
+  try {
+    let nxt = null;
+    if (currentView === 'globalReview' && reviewSessionActive) nxt = reviewQueue[reviewIdx + 1]?.item;
+    else if (studySession && studySession.active) {
+      const id = studySession.queueIds[studySession.idx + 1];
+      nxt = (items[studySession.sec] || []).find(x => x.id === id);
+    }
+    if (nxt && nxt.en) prefetchTts(String(nxt.en).trim(), nxt.id);
+  } catch {}
 }
 
 function isCardCached(cardId, text, accent) {
@@ -732,6 +772,7 @@ const TTSEngine = {
     }
   },
   stop() {
+    this._tok = (this._tok || 0) + 1;
     try {
       const audio = document.getElementById('ttsAudioEl');
       if (audio) { audio.pause(); audio.currentTime = 0; }
@@ -748,12 +789,30 @@ const TTSEngine = {
     const cardId = opts.cardId || fnv1aHash(cleanText);
     const cacheKey = buildTtsCacheKey(cardId, accent, cleanText);
 
-    // Tier 1: IndexedDB ttsCache
+    const token = this._tok;
+    prefetchNextCardTts();
+
+    // Tier 1: in-memory Blob URL -> IndexedDB ttsCache
     if (!opts.forceRefresh) {
-      const cached = await idbGetTtsCache(cacheKey);
-      if (cached?.blob) {
-        return await this.playBlob(cached.blob, opts.onEnd);
+      let url = ttsMemGet(cacheKey);
+      if (!url) {
+        const cached = await idbGetTtsCache(cacheKey);
+        if (token !== this._tok) return false;
+        if (cached?.blob) url = ttsMemSet(cacheKey, cached.blob);
       }
+      if (url) return await this.playUrl(url, opts.onEnd);
+    }
+
+    // Tier 2: local server (only when known healthy) with a short deadline; late/failed -> device voice below
+    if (settings.localTtsEnabled && localTts.ok === true) {
+      const pending = fetchLocalTtsBlob(cleanText, accent).then(async res => {
+        if (!(res.ok && res.blob)) return null;
+        await idbPutTtsCache({ key: cacheKey, cardId, accent, text: cleanText, blob: res.blob, size: res.blob.size, createdAt: new Date().toISOString(), source: 'local-server' });
+        return res.blob;
+      }).catch(() => null);
+      const blob = await Promise.race([pending, new Promise(r => setTimeout(() => r(null), 1500))]);
+      if (token !== this._tok) return false;
+      if (blob) return await this.playUrl(ttsMemSet(cacheKey, blob), opts.onEnd);
     }
 
     // Playback stays instant: IndexedDB cache -> Web Speech API directly (generation is Archive-only)
@@ -786,6 +845,18 @@ const TTSEngine = {
     // Tier 4: Notice bar
     showInlineAudioNotice('لا يوجد محرك نطق متاح حالياً.', cleanText);
     return false;
+  },
+  playUrl(url, onEnd) {
+    return new Promise((resolve) => {
+      const audio = document.getElementById('ttsAudioEl');
+      if (!audio) return resolve(false);
+      this.cleanupObjectUrl();
+      audio.src = url;
+      audio.playbackRate = speechRate;
+      audio.onended = () => { if (onEnd) onEnd(); resolve(true); };
+      audio.onerror = () => resolve(false);
+      audio.play().catch(() => resolve(false));
+    });
   },
   playBlob(blob, onEnd) {
     return new Promise((resolve) => {
