@@ -16,6 +16,7 @@ const LS_KEYS = {
   installedPacks: 'qabas_installed_packs',
   packsCatalogCache: 'qabas_packs_catalog_v1',
   audioMapCache: 'qabas_audio_map_v1',
+  installBannerDismissed: 'qabas_install_banner_dismissed',
   migration122: 'qabas_migration_v122_done'
 };
 
@@ -630,6 +631,8 @@ let swWaitingWorker = null;
 let swRegistrationRef = null;
 let swBannerDismissed = false;
 let swUpdateReloading = false;
+let deferredInstallPrompt = null;
+let pwaInstalledConfirmed = false;
 let reviewSessionActive = false;
 let activeReviewScope = 'all';
 function persistCustomSessions() { safeJsonSet(LS_KEYS.customSessions, customSessions); }

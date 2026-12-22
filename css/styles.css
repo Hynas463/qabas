@@ -109,3 +109,46 @@ input[type="range"] { accent-color: #14b8a6; }
   cursor: pointer;
 }
 .shadow-blur:active { filter: blur(0); }
+
+/* PWA Install Banner — Dark & Light theme aware, in-flow so it never covers bottom navigation */
+.pwa-install-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background-color: #131c2e;
+  color: #f8fafc;
+  border: 1px solid rgba(20, 184, 166, 0.4);
+  box-shadow: 0 2px 10px rgba(2, 6, 23, 0.18);
+}
+html:not(.dark) .pwa-install-banner {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: rgba(20, 184, 166, 0.45);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+.pwa-install-sub {
+  color: #94a3b8;
+}
+html:not(.dark) .pwa-install-sub {
+  color: #64748b;
+}
+.pwa-install-dismiss {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #1c2840;
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+html:not(.dark) .pwa-install-dismiss {
+  background-color: #f1f5f9;
+  color: #64748b;
+}

@@ -318,6 +318,7 @@ function updateHeaderAndNav() {
 function render() {
   updateHeaderAndNav();
   renderSwUpdateBanner();
+  renderPwaInstallBanner();
   const main = document.getElementById('mainContent');
   if (currentView === 'home') main.innerHTML = renderHome();
   else if (currentView === 'section') main.innerHTML = activeDialogueId ? renderDialogueDetail(activeDialogueId) : renderSection();
@@ -1905,6 +1906,16 @@ function renderSettings() {
 
   return `
     <div class="space-y-5 animate-fade">
+      ${!isAppRunningStandalone() ? `
+        <div id="settingsInstallAppBox" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/40 flex items-center justify-between gap-3">
+          <div class="min-w-0 space-y-0.5">
+            <div class="font-extrabold text-xs sm:text-sm">تثبيت «قبس» على الشاشة الرئيسية</div>
+            <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">افتح التطبيق بملء الشاشة وبدون إنترنت كأنه تطبيق أصلي</div>
+          </div>
+          <button type="button" id="btnSettingsInstallPwa" onclick="triggerPwaInstall()" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">📲 تثبيت التطبيق</button>
+        </div>
+      ` : ''}
+
       <!-- Phone-Style Clickable Settings Rows -->
       <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
         ${renderSettingsRow('settingsRowUpdates', '🚀', 'التحديثات وحزم المحتوى', updatesStatus, "openSettingsSubPage('updates')")}
@@ -2274,6 +2285,158 @@ function renderPrivacy() {
 /*************************************************************************
  * 15. INIT & EVENT LISTENERS
  *************************************************************************/
+/*************************************************************************
+ * 14c. PWA INSTALL PROMPT (Android / Desktop Chrome-Edge + iOS Safari Hint)
+ *************************************************************************/
+function isAppRunningStandalone() {
+  if (pwaInstalledConfirmed) return true;
+  try {
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if (window.matchMedia && window.matchMedia('(display-mode: window-controls-overlay)').matches) return true;
+    if (window.navigator && window.navigator.standalone === true) return true;
+  } catch {}
+  return false;
+}
+
+function isIosDevice() {
+  try {
+    const ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod/i.test(ua) && !window.MSStream) return true;
+    if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+  } catch {}
+  return false;
+}
+
+function isInstallBannerDismissed() {
+  try {
+    return localStorage.getItem(LS_KEYS.installBannerDismissed) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function dismissPwaInstallBanner() {
+  try { localStorage.setItem(LS_KEYS.installBannerDismissed, '1'); } catch {}
+  renderPwaInstallBanner();
+}
+
+function renderPwaInstallBanner() {
+  const slot = document.getElementById('pwaInstallBannerSlot');
+  if (!slot) return;
+  const inActiveDrill = (currentView === 'globalReview' && reviewSessionActive) ||
+    (currentView === 'section' && studySession && studySession.active) ||
+    currentView === 'dictation';
+  const canPromptOrIos = !!deferredInstallPrompt || isIosDevice();
+
+  if (isAppRunningStandalone() || isInstallBannerDismissed() || !canPromptOrIos || inActiveDrill) {
+    slot.classList.add('hidden');
+    slot.innerHTML = '';
+    return;
+  }
+
+  slot.classList.remove('hidden');
+  slot.innerHTML = `
+    <div class="pwa-install-banner">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-base flex items-center justify-center shrink-0">ق</div>
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold truncate">ثبّت «قبس» على الشاشة الرئيسية</div>
+          <div class="pwa-install-sub text-[11px] font-semibold truncate">وصول سريع وعمل كامل بدون إنترنت</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="btnBannerInstallPwa" onclick="triggerPwaInstall()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">تثبيت التطبيق</button>
+        <button type="button" onclick="dismissPwaInstallBanner()" aria-label="إغلاق شريط التثبيت" title="إغلاق" class="pwa-install-dismiss">✕</button>
+      </div>
+    </div>
+  `;
+}
+
+function openIosInstallHintModal() {
+  const box = document.getElementById('modalBox');
+  if (!box) {
+    showToast('اضغط زر المشاركة (Share) ثم اختر إضافة إلى الشاشة الرئيسية', 4500);
+    return;
+  }
+  pushNavHistoryStep();
+  box.innerHTML = `
+    <div id="iosInstallHintModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-extrabold text-sm sm:text-base">📲 تثبيت «قبس» على iPhone / iPad</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/35 text-xs font-bold leading-relaxed space-y-2">
+        <div class="text-teal-600 dark:text-teal-400 text-sm font-extrabold">اضغط زر المشاركة (Share) ثم اختر إضافة إلى الشاشة الرئيسية</div>
+        <div class="text-[11px] font-normal text-slate-500 dark:text-[#94a3b8]">١) اضغط أيقونة المشاركة <span class="en-text font-bold">[↑]</span> في شريط متصفح <span class="en-text">Safari</span>.</div>
+        <div class="text-[11px] font-normal text-slate-500 dark:text-[#94a3b8]">٢) اختر <b>«إضافة إلى الشاشة الرئيسية»</b> (<span class="en-text">Add to Home Screen</span>) ثم اضغط <b>إضافة</b>.</div>
+      </div>
+      <button type="button" onclick="closeModal()" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">حسناً، فهمت</button>
+    </div>
+  `;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+async function triggerPwaInstall() {
+  if (isAppRunningStandalone()) {
+    renderPwaInstallBanner();
+    if (currentView === 'settings') render();
+    showToast('التطبيق مثبّت بالفعل ✓');
+    return;
+  }
+
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        pwaInstalledConfirmed = true;
+        try { localStorage.setItem(LS_KEYS.installBannerDismissed, '1'); } catch {}
+      }
+    } catch {}
+    renderPwaInstallBanner();
+    if (currentView === 'settings') render();
+    return;
+  }
+
+  if (isIosDevice()) {
+    openIosInstallHintModal();
+    return;
+  }
+
+  showToast('من قائمة المتصفح (⋮) اختر «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية»', 4200);
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  renderPwaInstallBanner();
+  if (currentView === 'settings' && !settingsSubPage) {
+    const activeTag = document.activeElement?.tagName;
+    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) render();
+  }
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  pwaInstalledConfirmed = true;
+  try { localStorage.setItem(LS_KEYS.installBannerDismissed, '1'); } catch {}
+  renderPwaInstallBanner();
+  if (currentView === 'settings') render();
+  showToast('تم تثبيت «قبس» على الشاشة الرئيسية بنجاح ✓');
+});
+
+try {
+  const standaloneMql = window.matchMedia && window.matchMedia('(display-mode: standalone)');
+  if (standaloneMql && typeof standaloneMql.addEventListener === 'function') {
+    standaloneMql.addEventListener('change', () => {
+      renderPwaInstallBanner();
+      if (currentView === 'settings') render();
+    });
+  }
+} catch {}
+
 function renderSwUpdateBanner() {
   const slot = document.getElementById('swUpdateBannerSlot');
   if (!slot) return;
