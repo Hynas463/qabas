@@ -63,6 +63,7 @@ let navHistoryDepth = 0;
 let navHistorySeq = 0;
 let suppressPopState = false;
 let lastBackExitToastAt = 0;
+let openedSubPageFromDrawer = false;
 
 function isModalOpen() {
   const ov = document.getElementById('modalOverlay');
@@ -148,7 +149,12 @@ function handleBrowserPopState() {
   if (currentView === 'settings' && settingsSubPage) {
     lastBackExitToastAt = 0;
     settingsSubPage = null;
-    render();
+    if (openedSubPageFromDrawer) {
+      openedSubPageFromDrawer = false;
+      navigate('home', null, true);
+    } else {
+      render();
+    }
     ensureBackGuardArmed();
     return;
   }
@@ -219,7 +225,12 @@ function handleHeaderLeftAction() {
     render();
   } else if (currentView === 'settings' && settingsSubPage) {
     settingsSubPage = null;
-    render();
+    if (openedSubPageFromDrawer) {
+      openedSubPageFromDrawer = false;
+      navigate('home');
+    } else {
+      render();
+    }
   } else if ((currentView === 'stats' || currentView === 'archive') && returnToSettings) {
     returnToSettings = false;
     settingsSubPage = null;
@@ -1337,6 +1348,7 @@ function addDialogueWordToVocab(dlgId, wordIdx) {
  * 14. PHONE-STYLE SETTINGS, READ-ONLY STATS, OFFLINE STORAGE & MODALS
  *************************************************************************/
 function openSettingsSubPage(sub) {
+  openedSubPageFromDrawer = false;
   pushNavHistoryStep();
   settingsSubPage = sub;
   if (sub === 'audio') checkStorageStatus(false);
@@ -1347,9 +1359,29 @@ function openSettingsSubPage(sub) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
+function openUpdatesFromDrawer() {
+  closeDrawer();
+  returnToSettings = false;
+  openedSubPageFromDrawer = true;
+  settingsSubPage = 'updates';
+  navigate('settings');
+  if (!updatesState.checking && !updatesState.lastCheckedAt) {
+    checkUpdatesAndPacks(true);
+  }
+}
+
 function openSettingsRoute(view) {
   returnToSettings = true;
   navigate(view);
+}
+
+function formatRtlSettingsSubtitleHtml(rawText) {
+  const safe = escapeHtml(rawText);
+  // Isolate LTR version/address tokens (e.g. v1.2.3, 127.0.0.1:8765) and anchor bullet separators in RTL
+  // so UBA never merges "v1.2.3 • 1" into a single reversed LTR run.
+  return safe
+    .replace(/\b(v\d+(?:\.\d+)*|\d+\.\d+\.\d+\.\d+(?::\d+)?|\d+(?:\.\d+)?\s*(?:B|KB|MB|GB)|IndexedDB|JSON|SM-2)\b/g, '<bdi dir="ltr">$1</bdi>')
+    .replace(/\s*•\s*/g, '\u200F • \u200F');
 }
 
 function renderSettingsRow(id, icon, title, subtitle, onclickCode) {
@@ -1359,7 +1391,7 @@ function renderSettingsRow(id, icon, title, subtitle, onclickCode) {
         <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-lg flex items-center justify-center shrink-0">${icon}</div>
         <div class="min-w-0">
           <div class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(title)}</div>
-          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate mt-0.5">${escapeHtml(subtitle)}</div>
+          <div dir="rtl" class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate mt-0.5">${formatRtlSettingsSubtitleHtml(subtitle)}</div>
         </div>
       </div>
       <span class="text-slate-400 dark:text-slate-500 font-extrabold text-base shrink-0 leading-none">&lt;</span>

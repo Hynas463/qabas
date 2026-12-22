@@ -95,24 +95,18 @@
     </div>
 
     <nav class="flex-1 overflow-y-auto px-3 space-y-1 text-sm font-bold">
-      <button onclick="returnToSettings=false; navigate('stats'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+      <button onclick="openedSubPageFromDrawer=false; returnToSettings=false; navigate('stats'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
         <span>📊</span><span>التقدّم والإحصاءات</span>
       </button>
-      <button onclick="returnToSettings=false; navigate('favorites'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+      <button onclick="openedSubPageFromDrawer=false; returnToSettings=false; navigate('favorites'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
         <span class="flex items-center gap-2.5"><span>⭐</span><span>المفضّلة الشاملة</span></span>
         <span id="drawerFavBadge" class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-[11px] font-extrabold">0</span>
       </button>
-      <button onclick="returnToSettings=false; navigate('archive'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
-        <span>🗂️</span><span>الأرشيف والاستيراد</span>
+      <button onclick="openUpdatesFromDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>🚀</span><span>حزم المحتوى والتحديثات</span>
       </button>
-      <button onclick="returnToSettings=false; navigate('offline'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
-        <span>💾</span><span>التخزين بدون إنترنت</span>
-      </button>
-      <button onclick="returnToSettings=false; settingsSubPage=null; navigate('settings'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+      <button onclick="openedSubPageFromDrawer=false; returnToSettings=false; settingsSubPage=null; navigate('settings'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
         <span>⚙️</span><span>الإعدادات</span>
-      </button>
-      <button onclick="returnToSettings=false; navigate('privacy'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
-        <span>🔒</span><span>الخصوصية والأمان</span>
       </button>
     </nav>
 
