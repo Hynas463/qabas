@@ -1,7 +1,8 @@
 """Qabas local server.
 
-- Serves index.html + css/*.css + js/*.js (or fallback qabas_v<N>.html) at
-  http://127.0.0.1:8765/ (stable origin so localStorage / IndexedDB survive upgrades).
+- Serves index.html + manifest.json + service-worker.js + icons/* + css/*.css + js/*.js
+  (or fallback qabas_v<N>.html) at http://127.0.0.1:8765/
+  (stable origin so localStorage / IndexedDB survive upgrades).
 - GET  /health           -> status + active app file name
 - POST /tts              -> edge-tts MP3 synthesis
 - GET  /imports/pending  -> contents of every *.json waiting in imports/
@@ -22,9 +23,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CSS_DIR = os.path.join(BASE_DIR, "css")
 JS_DIR = os.path.join(BASE_DIR, "js")
+ICONS_DIR = os.path.join(BASE_DIR, "icons")
 IMPORTS_DIR = os.path.join(BASE_DIR, "imports")
 DONE_DIR = os.path.join(IMPORTS_DIR, "done")
 LOG_PATH = os.path.join(BASE_DIR, "qabas_server.log")
+
+ICON_MIME_TYPES = {
+    ".png": "image/png",
+    ".svg": "image/svg+xml; charset=utf-8",
+    ".ico": "image/x-icon",
+    ".webp": "image/webp",
+}
+
+ROOT_STATIC_FILES = {
+    "/manifest.json": ("manifest.json", "application/manifest+json; charset=utf-8"),
+    "/service-worker.js": ("service-worker.js", "application/javascript; charset=utf-8"),
+}
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -81,11 +95,14 @@ def find_latest_app():
 
 
 def resolve_static_asset(raw_url_path: str):
-    """Safely resolve /css/<file>.css or /js/<file>.js with strict traversal protection."""
+    """Safely resolve PWA root files, /css/*.css, /js/*.js, and /icons/* with strict traversal protection."""
     clean = urllib.parse.unquote(raw_url_path.split("?", 1)[0])
     if "\x00" in clean or "\\" in clean or ".." in clean:
         return None, None
-    if clean.startswith("/css/") and clean.lower().endswith(".css"):
+    if clean in ROOT_STATIC_FILES:
+        rel, ctype = ROOT_STATIC_FILES[clean]
+        allowed_root = BASE_DIR
+    elif clean.startswith("/css/") and clean.lower().endswith(".css"):
         rel = clean[len("/css/"):]
         allowed_root = CSS_DIR
         ctype = "text/css; charset=utf-8"
@@ -93,6 +110,13 @@ def resolve_static_asset(raw_url_path: str):
         rel = clean[len("/js/"):]
         allowed_root = JS_DIR
         ctype = "application/javascript; charset=utf-8"
+    elif clean.startswith("/icons/"):
+        rel = clean[len("/icons/"):]
+        ext = os.path.splitext(rel)[1].lower()
+        if ext not in ICON_MIME_TYPES:
+            return None, None
+        allowed_root = ICONS_DIR
+        ctype = ICON_MIME_TYPES[ext]
     else:
         return None, None
     if not rel or "/" in rel or os.path.basename(rel) != rel:
@@ -209,7 +233,7 @@ class QabasHandler(BaseHTTPRequestHandler):
                 return
             with open(os.path.join(BASE_DIR, latest), "rb") as fh:
                 self._send(200, fh.read(), "text/html; charset=utf-8")
-        elif path.startswith("/css/") or path.startswith("/js/"):
+        elif path in ROOT_STATIC_FILES or path.startswith(("/css/", "/js/", "/icons/")):
             asset_path, ctype = resolve_static_asset(self.path)
             if not asset_path:
                 self._send(404)
@@ -222,7 +246,12 @@ class QabasHandler(BaseHTTPRequestHandler):
             files, errors = list_pending_imports()
             self._json(200, {"files": files, "errors": errors})
         elif path == "/favicon.ico":
-            self._send(204)
+            fav_path, fav_ctype = resolve_static_asset("/icons/favicon.ico")
+            if fav_path:
+                with open(fav_path, "rb") as fh:
+                    self._send(200, fh.read(), fav_ctype)
+            else:
+                self._send(204)
         else:
             self._send(404)
 

@@ -1192,6 +1192,282 @@ function handleImportFile(event, sec) {
 }
 
 
+function getStoredContentVersion() {
+  try {
+    const v = parseInt(localStorage.getItem(LS_KEYS.contentVersion) || '0', 10);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setStoredContentVersion(ver) {
+  const n = Math.max(1, Math.floor(Number(ver) || 1));
+  try { localStorage.setItem(LS_KEYS.contentVersion, String(n)); } catch {}
+  return n;
+}
+
+function sanitizePackCard(it, sec) {
+  if (!it || !it.en || !it.msa) return null;
+  const card = {
+    id: sanitizeId(it.id, sec[0]),
+    en: String(it.en).trim(),
+    msa: String(it.msa).trim(),
+    iraqi: String(it.iraqi || '').trim(),
+    topic: String(it.topic || 'عام').trim() || 'عام',
+    note: String(it.note || '').trim()
+  };
+  if (!card.en || !card.msa) return null;
+  if (it.pos !== undefined && String(it.pos).trim()) card.pos = String(it.pos).trim();
+  if (it.kind !== undefined && String(it.kind).trim()) card.kind = String(it.kind).trim();
+  if (it.role !== undefined && String(it.role).trim()) card.role = String(it.role).trim();
+  if (it.formula !== undefined && String(it.formula).trim()) card.formula = String(it.formula).trim();
+  if (Array.isArray(it.examples)) {
+    const ex = it.examples.map(x => String(x || '').trim()).filter(Boolean);
+    if (ex.length) card.examples = ex;
+  }
+  return card;
+}
+
+function sanitizePackDialogue(d) {
+  if (!d || !d.title) return null;
+  const title = String(d.title).trim();
+  if (!title) return null;
+  return {
+    id: sanitizeId(d.id, 'd'),
+    title,
+    arabicTitle: String(d.arabicTitle || '').trim(),
+    topic: String(d.topic || 'عام').trim() || 'عام',
+    setting: String(d.setting || '').trim(),
+    lines: (Array.isArray(d.lines) ? d.lines : [])
+      .filter(l => l && l.en)
+      .map(l => ({
+        speaker: String(l.speaker || 'A').trim() || 'A',
+        name: String(l.name || l.speaker || 'A').trim() || 'A',
+        en: String(l.en).trim(),
+        ar: String(l.ar || '').trim()
+      })),
+    newWords: (Array.isArray(d.newWords) ? d.newWords : [])
+      .filter(w => w && w.en && w.msa)
+      .map(w => ({
+        en: String(w.en).trim(),
+        pos: String(w.pos || '').trim(),
+        msa: String(w.msa).trim(),
+        iraqi: String(w.iraqi || '').trim()
+      })),
+    phrases: (Array.isArray(d.phrases) ? d.phrases : [])
+      .filter(p => p && p.en && p.msa)
+      .map(p => ({
+        en: String(p.en).trim(),
+        msa: String(p.msa).trim()
+      })),
+    languageFocus: String(d.languageFocus || '').trim()
+  };
+}
+
+function buildContentOnlyPackPayload(contentVersion) {
+  const cleanItems = {
+    sentences: (items.sentences || []).map(it => sanitizePackCard(it, 'sentences')).filter(Boolean),
+    words: (items.words || []).map(it => sanitizePackCard(it, 'words')).filter(Boolean),
+    dialogues: (items.dialogues || []).map(sanitizePackDialogue).filter(Boolean),
+    tenses: (items.tenses || []).map(it => sanitizePackCard(it, 'tenses')).filter(Boolean)
+  };
+  const topics = {};
+  ['sentences', 'words', 'dialogues', 'tenses'].forEach(sec => {
+    topics[sec] = [...new Set(cleanItems[sec].map(x => x.topic).filter(Boolean))];
+  });
+  const counts = {
+    sentences: cleanItems.sentences.length,
+    words: cleanItems.words.length,
+    dialogues: cleanItems.dialogues.length,
+    tenses: cleanItems.tenses.length
+  };
+  counts.total = counts.sentences + counts.words + counts.dialogues + counts.tenses;
+  return {
+    type: 'qabas-content-pack',
+    app: APP_NAME,
+    contentVersion,
+    exportedAt: new Date().toISOString(),
+    topics,
+    counts,
+    items: cleanItems
+  };
+}
+
+function exportContentPackJson() {
+  const nextVer = setStoredContentVersion(getStoredContentVersion() + 1);
+  const payload = buildContentOnlyPackPayload(nextVer);
+  const fileName = `qabas_content_pack_v${nextVer}_${todayIso()}.json`;
+  downloadTextFile(fileName, JSON.stringify(payload, null, 2), 'application/json');
+  lastContentPackReport = {
+    mode: 'export',
+    contentVersion: String(nextVer),
+    added: 0,
+    skipped: 0,
+    total: payload.counts.total,
+    fileName
+  };
+  if (currentView === 'settings') render();
+  showToast(`تم تصدير حزمة المحتوى (v${nextVer} • ${payload.counts.total} عنصر — بدون التقدّم الشخصي) ✓`, 4200);
+}
+
+function isContentPackPayload(p) {
+  return !!(
+    p &&
+    typeof p === 'object' &&
+    !Array.isArray(p) &&
+    (p.type === 'qabas-content-pack' || p.contentVersion !== undefined) &&
+    !p.progressMap &&
+    !p.stats
+  );
+}
+
+function mergeContentPackPayload(parsed, fileName = 'content_pack.json') {
+  if (!parsed || typeof parsed !== 'object') {
+    showToast('صيغة حزمة المحتوى غير مدعومة.');
+    return false;
+  }
+  const existingMap = buildArchiveEnMap();
+  const usedIds = new Set();
+  Object.values(items).forEach(arr => (arr || []).forEach(x => x && x.id && usedIds.add(x.id)));
+
+  let added = 0;
+  let skipped = 0;
+  const now = Date.now();
+  const addedBySec = { sentences: [], words: [], tenses: [] };
+  const addedDialogues = [];
+
+  const rawContainer = (!Array.isArray(parsed) && parsed.sections && typeof parsed.sections === 'object' && !Array.isArray(parsed.sections))
+    ? parsed.sections
+    : ((!Array.isArray(parsed) && parsed.items && typeof parsed.items === 'object' && !Array.isArray(parsed.items))
+      ? parsed.items
+      : (!Array.isArray(parsed) ? parsed : null));
+
+  const hasSectionBuckets = !!(
+    rawContainer &&
+    ['sentences', 'words', 'tenses', 'dialogues', 'academic'].some(k => Array.isArray(rawContainer[k]))
+  );
+
+  if (hasSectionBuckets) {
+    const packClone = {};
+    ['sentences', 'words', 'tenses', 'dialogues', 'academic'].forEach(k => {
+      if (Array.isArray(rawContainer[k])) packClone[k] = JSON.parse(JSON.stringify(rawContainer[k]));
+    });
+    migrateLegacyAcademicItems(packClone, false);
+
+    ['sentences', 'words', 'tenses'].forEach(sec => {
+      (packClone[sec] || []).forEach((r, idx) => {
+        if (!r || !r.en || !r.msa) return;
+        const cleanEn = String(r.en).trim();
+        const norm = normalizeEnKey(cleanEn);
+        if (!norm) return;
+        if (existingMap.has(norm)) {
+          skipped++;
+          return;
+        }
+        let id = r.id ? sanitizeId(r.id, sec[0]) : `${sec[0]}_${now}_cp_${idx}`;
+        if (usedIds.has(id)) id = `${sec[0]}_${now}_cp_${added}_${idx}`;
+        usedIds.add(id);
+        const obj = buildImportedObject(r, cleanEn, id, pickImportTopic(r, null), false);
+        existingMap.set(norm, obj);
+        addedBySec[sec].push(obj);
+        added++;
+      });
+    });
+
+    (packClone.dialogues || []).forEach((d, idx) => {
+      const cleanDlg = sanitizePackDialogue(d);
+      if (!cleanDlg) return;
+      const normTitle = normalizeEnKey(cleanDlg.title);
+      const isDup = (items.dialogues || []).some(x => normalizeEnKey(x.title) === normTitle) ||
+        addedDialogues.some(x => normalizeEnKey(x.title) === normTitle);
+      if (isDup) {
+        skipped++;
+        return;
+      }
+      let id = cleanDlg.id;
+      if (usedIds.has(id)) id = `d_${now}_cp_${idx}`;
+      usedIds.add(id);
+      cleanDlg.id = id;
+      cleanDlg.favorite = false;
+      cleanDlg.audioId = null;
+      addedDialogues.push(cleanDlg);
+      added++;
+    });
+  } else {
+    const rows = normalizeAutoImportPayload(parsed);
+    if (!rows) {
+      showToast('صيغة حزمة المحتوى غير مدعومة.');
+      return false;
+    }
+    rows.forEach(({ sec, row: r, forceTopic }, idx) => {
+      if (!r || !r.en || !r.msa) return;
+      const cleanEn = String(r.en).trim();
+      const norm = normalizeEnKey(cleanEn);
+      if (!norm) return;
+      if (existingMap.has(norm)) {
+        skipped++;
+        return;
+      }
+      let id = r.id ? sanitizeId(r.id, sec[0]) : `${sec[0]}_${now}_cp_${idx}`;
+      if (usedIds.has(id)) id = `${sec[0]}_${now}_cp_${added}_${idx}`;
+      usedIds.add(id);
+      const obj = buildImportedObject(r, cleanEn, id, pickImportTopic(r, forceTopic), false);
+      existingMap.set(norm, obj);
+      (addedBySec[sec] = addedBySec[sec] || []).push(obj);
+      added++;
+    });
+  }
+
+  ['sentences', 'words', 'tenses'].forEach(sec => {
+    if (addedBySec[sec] && addedBySec[sec].length) {
+      items[sec].push(...addedBySec[sec]);
+    }
+  });
+  if (addedDialogues.length) {
+    items.dialogues.push(...addedDialogues);
+  }
+
+  let verLabel = '';
+  if (parsed && !Array.isArray(parsed) && parsed.contentVersion !== undefined && parsed.contentVersion !== null && String(parsed.contentVersion).trim() !== '') {
+    verLabel = String(parsed.contentVersion).trim().slice(0, 32);
+    const numVer = Number(verLabel);
+    if (Number.isFinite(numVer) && numVer > getStoredContentVersion()) {
+      setStoredContentVersion(Math.floor(numVer));
+    }
+  }
+
+  persistItems();
+  lastContentPackReport = {
+    mode: 'import',
+    contentVersion: verLabel,
+    added,
+    skipped,
+    total: added + skipped,
+    fileName
+  };
+  render();
+  const verTag = verLabel ? ` (v${verLabel})` : '';
+  showToast(`تحديث المحتوى${verTag}: أُضيف ${added} جديد • تخطّي ${skipped} مكرر — دون المساس بتقدّمك ✓`, 4600);
+  return true;
+}
+
+function handleImportContentPackJson(event) {
+  const f = event.target.files?.[0];
+  try { event.target.value = ''; } catch {}
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '').trim());
+      mergeContentPackPayload(parsed, f.name);
+    } catch {
+      showToast('تعذّر قراءة ملف حزمة المحتوى JSON — تحقق من سلامة الملف.');
+    }
+  };
+  reader.readAsText(f);
+}
+
 function exportBackupJson() {
   const payload = { app: APP_NAME, version: APP_VERSION, exportedAt: new Date().toISOString(), items, progressMap, settings, stats, customSessions };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1202,7 +1478,7 @@ function exportBackupJson() {
 }
 
 function isFullBackupPayload(p) {
-  return !!(p && typeof p === 'object' && !Array.isArray(p) && p.items && typeof p.items === 'object' && !Array.isArray(p.items));
+  return !!(p && typeof p === 'object' && !Array.isArray(p) && !isContentPackPayload(p) && p.items && typeof p.items === 'object' && !Array.isArray(p.items));
 }
 
 // Settings -> comprehensive backup restore: items + progressMap + stats + settings + custom sessions (duplicate-safe merge).
@@ -1300,6 +1576,7 @@ function handleImportBackupJson(event) {
   reader.onload = () => {
     try {
       const parsed = JSON.parse(String(reader.result || '').trim());
+      if (isContentPackPayload(parsed)) { mergeContentPackPayload(parsed, f.name); return; }
       if (isFullBackupPayload(parsed)) { restoreFullBackup(parsed, f.name); return; }
       const rows = normalizeAutoImportPayload(parsed);
       if (!rows) {

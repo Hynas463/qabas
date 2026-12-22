@@ -118,6 +118,7 @@ function navigate(view, param = null) {
 
 function getSettingsHeaderTitle() {
   if (settingsSubPage === 'backup') return 'الأرشيف والنسخ الاحتياطي';
+  if (settingsSubPage === 'share') return 'مشاركة وحزمة الهاتف';
   if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
   if (settingsSubPage === 'audio') return 'الصوت والخادم المحلي';
   if (settingsSubPage === 'appearance') return 'المظهر';
@@ -985,15 +986,53 @@ function renderSettingsRow(id, icon, title, subtitle, onclickCode) {
   `;
 }
 
+function renderContentPackSettingsCard() {
+  const curVer = typeof getStoredContentVersion === 'function' ? getStoredContentVersion() : 0;
+  const rpt = lastContentPackReport;
+  return `
+    <div id="contentPackSettingsCard" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="font-extrabold text-sm">📱 مشاركة وحزمة الهاتف (المحتوى فقط بدون التقدّم)</div>
+        <span class="en-text text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${curVer > 0 ? `contentVersion: v${curVer}` : 'contentVersion: v1'}</span>
+      </div>
+      <div class="text-xs leading-relaxed text-slate-500 dark:text-[#94a3b8]">
+        يصدّر البطاقات والأقسام والمواضيع فقط (بدون تقدّم <span class="en-text">SM-2</span> أو الإحصاءات أو السلسلة اليومية أو مفاتيح <span class="en-text">API</span>) لمشاركتها أو نقلها إلى الهاتف. وعند الاستيراد يدمج البطاقات الجديدة فقط مع منع التكرار، دون المساس بتقدّمك الحالي أو جدول مراجعاتك.
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button type="button" id="btnExportContentPack" onclick="exportContentPackJson()" class="py-3 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">📤 تصدير حزمة محتوى للمشاركة (JSON)</button>
+        <label id="btnImportContentPack" class="py-3 px-3 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد/تحديث حزمة محتوى<input id="inputImportContentPack" type="file" accept=".json,application/json" onchange="handleImportContentPackJson(event)" class="hidden" /></label>
+      </div>
+      ${rpt ? `
+        <div id="contentPackReportBox" class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold space-y-0.5">
+          ${rpt.mode === 'export'
+            ? `<div>آخر تصدير (${escapeHtml(rpt.fileName)}): الإصدار <span class="en-text text-teal-500">v${escapeHtml(rpt.contentVersion)}</span> • <span class="text-emerald-500">${rpt.total}</span> عنصر محتوى صافي</div>`
+            : `<div>آخر تحديث حزمة (${escapeHtml(rpt.fileName)}${rpt.contentVersion ? ` • <span class="en-text text-teal-500">v${escapeHtml(rpt.contentVersion)}</span>` : ''}): أُضيف <span class="text-emerald-500">${rpt.added}</span> جديد • تخطّي <span class="text-amber-500">${rpt.skipped}</span> مكرر (التقدّم محفوظ ✓)</div>`
+          }
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
 function renderSettings() {
   const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
   const dueNow = getDueItems('all').length;
   const audioBytes = audioList.reduce((s, a) => s + (a.size || 0), 0);
 
   // Sub-pages when a phone-style settings row is tapped
+  if (settingsSubPage === 'share') {
+    return `
+      <div class="space-y-4 animate-fade">
+        ${renderContentPackSettingsCard()}
+      </div>
+    `;
+  }
+
   if (settingsSubPage === 'backup') {
     return `
       <div class="space-y-4 animate-fade">
+        ${renderContentPackSettingsCard()}
+
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
           <div class="font-extrabold text-sm">💾 نسخ احتياطي واستعادة شاملة لكل البيانات والتقدّم (JSON)</div>
           <div class="text-xs text-slate-500 dark:text-[#94a3b8]">تصدير نسخة كاملة (العناصر + التقدّم + الإحصاءات + الإعدادات + الجلسات المخصصة) أو استعادتها من ملف JSON مع منع التكرار (يُستثنى مفتاح API للأمان). لاستيراد محتوى جديد فقط استخدم «الأرشيف ← استيراد».</div>
@@ -1136,7 +1175,9 @@ function renderSettings() {
   }
 
   // Root Phone-Style Settings List
+  const curPackVer = typeof getStoredContentVersion === 'function' ? getStoredContentVersion() : 0;
   const statsStatus = `السلسلة: ${stats.streak} يوم • المستحقة اليوم: ${dueNow} • الإجمالي: ${stats.totalReviews} مراجعة`;
+  const shareStatus = `تصدير أو تحديث المحتوى فقط بدون التقدّم الشخصي${curPackVer > 0 ? ` (v${curPackVer})` : ''}`;
   const archiveStatus = `${totalItems} عنصر محفوظ • نسخ احتياطي واستعادة شاملة (JSON)`;
   const dictStatus = `التساهل مع علامات الترقيم: ${settings.dictationIgnorePunctuation ? 'مفعّل' : 'غير مفعّل'}`;
   const srvState = !settings.localTtsEnabled ? 'معطّل'
@@ -1166,6 +1207,7 @@ function renderSettings() {
       <!-- Phone-Style Clickable Settings Rows -->
       <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
         ${renderSettingsRow('settingsRowStats', '📊', 'التقدّم والإحصاءات', statsStatus, "openSettingsRoute('stats')")}
+        ${renderSettingsRow('settingsRowSharePack', '📱', 'مشاركة وحزمة الهاتف', shareStatus, "openSettingsSubPage('share')")}
         ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف والاستيراد والنسخ الاحتياطي', archiveStatus, "openSettingsSubPage('backup')")}
         ${renderSettingsRow('settingsRowDictation', '✍️', 'الإملاء والترقيم', dictStatus, "openSettingsSubPage('dictation')")}
         ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت والخادم المحلي', audioStatus, "openSettingsSubPage('audio')")}
@@ -1529,7 +1571,22 @@ function renderPrivacy() {
 /*************************************************************************
  * 15. INIT & EVENT LISTENERS
  *************************************************************************/
+function registerServiceWorker() {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    const doRegister = () => {
+      try {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      } catch {}
+    };
+    if (document.readyState === 'complete') doRegister();
+    else window.addEventListener('load', doRegister, { once: true });
+  } catch {}
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+  registerServiceWorker();
   applyTheme();
   TTSEngine.init();
   if ('speechSynthesis' in window) {

@@ -12,6 +12,7 @@ const LS_KEYS = {
   stats: 'qabas_stats_v3',
   apiKey: 'qabas_gemini_api_key',
   customSessions: 'qabas_custom_sessions_v1',
+  contentVersion: 'qabas_content_version_v1',
   migration122: 'qabas_migration_v122_done'
 };
 
@@ -509,9 +510,10 @@ let archiveSection = 'sentences';
 let archiveTab = 'content'; // content, import, audio
 let archiveSearchQuery = '';
 let lastImportReport = null; // { sec, added, skipped, fileName }
+let lastContentPackReport = null; // { mode, contentVersion, added, skipped, total, fileName }
 let statsResetFilter = '';
 let statsSelectedCards = new Set();
-let settingsSubPage = null; // null | 'backup' | 'dictation' | 'audio' | 'appearance' | 'about'
+let settingsSubPage = null; // null | 'backup' | 'share' | 'dictation' | 'audio' | 'appearance' | 'about'
 let returnToSettings = false;
 let speechRate = 1;
 

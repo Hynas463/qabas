@@ -1,0 +1,150 @@
+/* Qabas PWA Service Worker — offline app shell with strict API/TTS cache exclusions */
+const CACHE_NAME = 'qabas-shell-v1';
+
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './css/styles.css',
+  './js/security.js',
+  './js/data.js',
+  './js/db.js',
+  './js/sm2.js',
+  './js/dictation.js',
+  './js/imports.js',
+  './js/app.js',
+  './icons/favicon.svg',
+  './icons/favicon.ico',
+  './icons/favicon-32.png',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
+];
+
+const UI_CDN_HOSTS = new Set([
+  'cdn.tailwindcss.com',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com'
+]);
+
+function isExcludedRequest(request, url) {
+  if (request.method !== 'GET') return true;
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
+
+  const p = url.pathname;
+  // Never cache local TTS server or dynamic API endpoints
+  if (
+    p === '/tts' || p.startsWith('/tts/') || p.endsWith('/tts') ||
+    p === '/health' || p.endsWith('/health') ||
+    p === '/imports' || p.startsWith('/imports/') || p.includes('/imports/') ||
+    p === '/api' || p.startsWith('/api/') || p.includes('/api/')
+  ) {
+    return true;
+  }
+
+  // Never cache external AI / Gemini API calls
+  if (url.hostname.includes('generativelanguage.googleapis.com')) {
+    return true;
+  }
+
+  // Never cache cross-origin calls to a local TTS server from a hosted PWA
+  if (url.origin !== self.location.origin && (url.hostname === '127.0.0.1' || url.hostname === 'localhost')) {
+    return true;
+  }
+
+  return false;
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        CORE_ASSETS.map((asset) =>
+          fetch(new Request(asset, { cache: 'reload' }))
+            .then((res) => {
+              if (res && res.ok) return cache.put(asset, res);
+            })
+            .catch(() => {})
+        )
+      )
+    ).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  let url;
+  try {
+    url = new URL(event.request.url);
+  } catch {
+    return;
+  }
+
+  if (isExcludedRequest(event.request, url)) return;
+
+  const isLocalHost = self.location.hostname === '127.0.0.1' || self.location.hostname === 'localhost';
+
+  // Same-origin app shell assets
+  if (url.origin === self.location.origin) {
+    const isNav = event.request.mode === 'navigate';
+
+    const fetchAndCache = () =>
+      fetch(event.request).then((res) => {
+        if (res && res.ok && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        }
+        return res;
+      });
+
+    const matchFallback = () =>
+      caches.match(event.request, { ignoreSearch: true }).then((hit) => {
+        if (hit) return hit;
+        if (isNav) {
+          return caches.match('./index.html').then((idx) => idx || caches.match('./'));
+        }
+        return Response.error();
+      });
+
+    if (isLocalHost) {
+      // Network-first on localhost so local edits show up immediately, falling back to cache offline
+      event.respondWith(fetchAndCache().catch(matchFallback));
+    } else {
+      // Stale-while-revalidate on phone / remote hosting for instant offline-first startup
+      event.respondWith(
+        caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+          const net = fetchAndCache().catch(() => cached);
+          return cached || net.then((r) => r || matchFallback());
+        })
+      );
+    }
+    return;
+  }
+
+  // Optional UI CDN runtime caching (Tailwind CDN & Google Fonts) so styling works offline after first visit
+  if (UI_CDN_HOSTS.has(url.hostname)) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        const net = fetch(event.request)
+          .then((res) => {
+            if (res && (res.ok || res.type === 'opaque')) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || net;
+      })
+    );
+  }
+});

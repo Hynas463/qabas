@@ -10,6 +10,7 @@ __pycache__/
 imports/
 save/
 qabas_backup_*.json
+qabas_content_pack_*.json
 qabas_tts_manifest.json
 qabas_mp3/
 
