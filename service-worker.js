@@ -1,5 +1,5 @@
-/* Qabas PWA Service Worker — offline app shell with strict API/TTS cache exclusions */
-const CACHE_NAME = 'qabas-shell-v2';
+/* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
+const CACHE_NAME = 'qabas-shell-v3';
 
 const CORE_ASSETS = [
   './',
@@ -26,6 +26,16 @@ const UI_CDN_HOSTS = new Set([
   'fonts.googleapis.com',
   'fonts.gstatic.com'
 ]);
+
+function isPacksManifestOrCatalog(url) {
+  const p = url.pathname;
+  return (
+    p === '/packs/manifest.json' ||
+    p.endsWith('/packs/manifest.json') ||
+    p.startsWith('/packs/') ||
+    p.includes('/packs/')
+  );
+}
 
 function isExcludedRequest(request, url) {
   if (request.method !== 'GET') return true;
@@ -56,6 +66,7 @@ function isExcludedRequest(request, url) {
 }
 
 self.addEventListener('install', (event) => {
+  // Pre-cache core app shell, then enter `waiting` politely until user clicks "تحديث الآن"
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.all(
@@ -67,8 +78,14 @@ self.addEventListener('install', (event) => {
             .catch(() => {})
         )
       )
-    ).then(() => self.skipWaiting())
+    )
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && (event.data === 'SKIP_WAITING' || event.data.type === 'SKIP_WAITING')) {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -90,6 +107,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isExcludedRequest(event.request, url)) return;
+
+  // Exclude packs/manifest.json & downloadable packs from permanent cache (Network-First)
+  if (url.origin === self.location.origin && isPacksManifestOrCatalog(url)) {
+    event.respondWith(
+      fetch(new Request(event.request, { cache: 'no-store' }))
+    );
+    return;
+  }
 
   const isLocalHost = self.location.hostname === '127.0.0.1' || self.location.hostname === 'localhost';
 

@@ -268,6 +268,7 @@ function navigate(view, param = null, fromHistory = false) {
 }
 
 function getSettingsHeaderTitle() {
+  if (settingsSubPage === 'updates') return 'التحديثات وحزم المحتوى';
   if (settingsSubPage === 'backup') return 'الأرشيف والنسخ الاحتياطي';
   if (settingsSubPage === 'share') return 'مشاركة وحزمة الهاتف';
   if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
@@ -313,6 +314,7 @@ function updateHeaderAndNav() {
  *************************************************************************/
 function render() {
   updateHeaderAndNav();
+  renderSwUpdateBanner();
   const main = document.getElementById('mainContent');
   if (currentView === 'home') main.innerHTML = renderHome();
   else if (currentView === 'section') main.innerHTML = activeDialogueId ? renderDialogueDetail(activeDialogueId) : renderSection();
@@ -1225,6 +1227,9 @@ function openSettingsSubPage(sub) {
   pushNavHistoryStep();
   settingsSubPage = sub;
   if (sub === 'audio') checkStorageStatus(false);
+  if (sub === 'updates' && !updatesState.checking && !updatesState.lastCheckedAt) {
+    checkUpdatesAndPacks(true);
+  }
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -1246,6 +1251,310 @@ function renderSettingsRow(id, icon, title, subtitle, onclickCode) {
       </div>
       <span class="text-slate-400 dark:text-slate-500 font-extrabold text-base shrink-0 leading-none">&lt;</span>
     </button>
+  `;
+}
+
+function normalizeVerStr(v) {
+  return String(v ?? '').trim().replace(/^[vV]/, '');
+}
+
+function compareVersions(vA, vB) {
+  const a = normalizeVerStr(vA);
+  const b = normalizeVerStr(vB);
+  if (!a && !b) return 0;
+  if (a === b) return 0;
+  const pa = a.split('.').map(x => parseInt(x, 10));
+  const pb = b.split('.').map(x => parseInt(x, 10));
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const na = Number.isFinite(pa[i]) ? pa[i] : 0;
+    const nb = Number.isFinite(pb[i]) ? pb[i] : 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return a > b ? 1 : (a < b ? -1 : 0);
+}
+
+function getInstalledPackVersion(packId) {
+  const entry = installedPacks && installedPacks[packId];
+  if (!entry) return '';
+  if (typeof entry === 'string') return entry.trim();
+  if (typeof entry === 'object' && entry.version) return String(entry.version).trim();
+  return '';
+}
+
+function getPackInstallState(pack) {
+  const instVer = getInstalledPackVersion(pack.id);
+  const remoteVer = String(pack.version || '1.0.0').trim();
+  if (!instVer) return { code: 'not_installed', label: 'غير منزّلة', installedVer: '', remoteVer };
+  if (compareVersions(remoteVer, instVer) > 0) {
+    return { code: 'update_available', label: 'يتوفر تحديث', installedVer: instVer, remoteVer };
+  }
+  return { code: 'up_to_date', label: 'محدّثة', installedVer: instVer, remoteVer };
+}
+
+function sanitizePackFetchUrl(rawUrl) {
+  const u = String(rawUrl ?? '').trim();
+  if (!u || u.includes('..') || u.includes('\\')) return '';
+  try {
+    const resolved = new URL(u, window.location.href);
+    if (resolved.origin !== window.location.origin) return '';
+    if (!resolved.pathname.toLowerCase().endsWith('.json')) return '';
+    return resolved.href;
+  } catch {
+    return '';
+  }
+}
+
+async function checkUpdatesAndPacks(silentAuto = false) {
+  if (updatesState.checking) return;
+  updatesState.checking = true;
+  updatesState.offlineNotice = '';
+  updatesState.errorNotice = '';
+  if (currentView === 'settings' && settingsSubPage === 'updates') render();
+
+  try {
+    if (swRegistrationRef && typeof swRegistrationRef.update === 'function') {
+      swRegistrationRef.update().catch(() => {});
+    }
+  } catch {}
+
+  if (!navigator.onLine) {
+    updatesState.checking = false;
+    updatesState.offlineNotice = 'أنت تعمل حالياً بدون إنترنت — يستمر «قبس» بالعمل محلياً بالكامل، ويمكنك فحص التحديثات وتنزيل الحزم عند توفر الاتصال.';
+    if (!silentAuto) showToast('أنت في وضع عدم الاتصال (أوفلاين)');
+    if (currentView === 'settings') render();
+    return;
+  }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 7000);
+  try {
+    const manifestUrl = `./packs/manifest.json?t=${Date.now()}`;
+    const res = await fetch(manifestUrl, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_manifest');
+
+    const catalog = {
+      appVersion: String(data.appVersion || '').trim(),
+      updatedAt: String(data.updatedAt || '').trim(),
+      releaseNotes: Array.isArray(data.releaseNotes)
+        ? data.releaseNotes.map(n => String(n ?? '').trim()).filter(Boolean)
+        : [],
+      packs: Array.isArray(data.packs)
+        ? data.packs
+            .filter(p => p && p.id && p.title && p.url)
+            .map(p => ({
+              id: sanitizeId(p.id, 'pack'),
+              title: String(p.title).trim(),
+              description: String(p.description || '').trim(),
+              version: String(p.version || '1.0.0').trim(),
+              itemCount: Math.max(0, parseInt(p.itemCount, 10) || 0),
+              url: String(p.url).trim()
+            }))
+        : []
+    };
+    updatesState.catalog = catalog;
+    try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}
+    updatesState.lastCheckedAt = new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
+
+    if (!silentAuto) {
+      const hasNewerApp = swWaitingWorker || (catalog.appVersion && compareVersions(catalog.appVersion, APP_VERSION) > 0);
+      showToast(hasNewerApp ? 'يتوفر تحديث جديد للتطبيق! راجع التفاصيل أدناه ✨' : 'تم فحص التحديثات وتحديث قائمة الحزم المتاحة ✓');
+    }
+  } catch {
+    updatesState.offlineNotice = 'تعذّر الوصول إلى فهرس التحديثات حالياً — تحقق من الاتصال بالإنترنت، بينما تبقى جميع بياناتك ومراجعاتك متاحة أوفلاين.';
+    if (!silentAuto) showToast('تعذّر الاتصال بفهرس التحديثات — التطبيق يعمل محلياً');
+  } finally {
+    clearTimeout(timer);
+    updatesState.checking = false;
+    if (currentView === 'settings') render();
+  }
+}
+
+async function downloadAndInstallPack(packId) {
+  if (!packId || updatesState.downloadingPackId) return;
+  const packs = Array.isArray(updatesState.catalog?.packs) ? updatesState.catalog.packs : [];
+  const pack = packs.find(p => p.id === packId);
+  if (!pack) {
+    showToast('اضغط «فحص التحديثات» أولاً لتحميل فهرس الحزم.');
+    return;
+  }
+  const safeUrl = sanitizePackFetchUrl(pack.url);
+  if (!safeUrl) {
+    showToast('رابط الحزمة غير صالح.');
+    return;
+  }
+  if (!navigator.onLine) {
+    updatesState.offlineNotice = 'أنت بدون إنترنت حالياً — اتصل بالإنترنت لتنزيل هذه الحزمة.';
+    if (currentView === 'settings') render();
+    showToast('تنزيل الحزمة يحتاج اتصالاً بالإنترنت');
+    return;
+  }
+
+  updatesState.downloadingPackId = pack.id;
+  updatesState.offlineNotice = '';
+  updatesState.errorNotice = '';
+  if (currentView === 'settings') render();
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const bustUrl = `${safeUrl}${safeUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    const res = await fetch(bustUrl, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const packJson = await res.json();
+    const mergeRes = mergeContentPackPayload(packJson, `${pack.title} (v${pack.version})`, { silentToast: true });
+    if (!mergeRes || !mergeRes.ok) throw new Error('merge_failed');
+
+    installedPacks[pack.id] = {
+      version: pack.version,
+      title: pack.title,
+      installedAt: new Date().toISOString()
+    };
+    persistInstalledPacks();
+    updatesState.packFeedback[pack.id] = `تم الدمج بنجاح (v${pack.version}): أُضيف ${mergeRes.added} جديد${mergeRes.updated ? ` • حُدِّث ${mergeRes.updated} ناقص` : ''} • تخطّي ${mergeRes.skipped} مكرر ✓`;
+    showToast(`تم تثبيت «${pack.title}»: أُضيف ${mergeRes.added} جديد${mergeRes.updated ? ` • حُدِّث ${mergeRes.updated} ناقص` : ''} ✓`, 4500);
+  } catch {
+    updatesState.errorNotice = `تعذّر تنزيل الحزمة «${pack.title}» — تحقق من الاتصال بالإنترنت وحاول مرة أخرى.`;
+    showToast('تعذّر تنزيل الحزمة — حاول مجدداً عند توفر الاتصال');
+  } finally {
+    clearTimeout(timer);
+    updatesState.downloadingPackId = '';
+    if (currentView === 'settings') render();
+  }
+}
+
+function renderUpdatesSettingsSubPage() {
+  const cat = (updatesState.catalog && typeof updatesState.catalog === 'object') ? updatesState.catalog : null;
+  const remoteVer = cat?.appVersion ? `v${normalizeVerStr(cat.appVersion)}` : '';
+  const hasRemoteNewer = !!(cat?.appVersion && compareVersions(cat.appVersion, APP_VERSION) > 0);
+  const hasWaitingSw = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
+  const notes = (Array.isArray(cat?.releaseNotes) && cat.releaseNotes.length)
+    ? cat.releaseNotes
+    : DEFAULT_RELEASE_NOTES;
+  const packs = Array.isArray(cat?.packs) ? cat.packs : [];
+
+  return `
+    <div id="updatesSettingsView" class="space-y-4 animate-fade">
+      ${hasWaitingSw ? `
+        <div id="settingsSwWaitingBox" class="p-4 rounded-2xl bg-teal-500/15 border border-teal-500/45 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="font-extrabold text-xs sm:text-sm text-teal-700 dark:text-teal-300">✨ يتوفر تحديث جديد للتطبيق جاهز للتفعيل</div>
+            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500 text-slate-950">اختياري</span>
+          </div>
+          <div class="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">تقدّمك في المراجعة (<span class="en-text">SM-2</span>) وبطاقاتك وصوتياتك المحفوظة محلياً لن تتأثر بالتحديث.</div>
+          <button type="button" id="btnSettingsApplySwUpdate" onclick="applyWaitingServiceWorker()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition">يتوفر تحديث جديد للتطبيق — تحديث الآن</button>
+        </div>
+      ` : ''}
+
+      <!-- App Version & Check Updates Card -->
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="space-y-0.5">
+            <div class="font-extrabold text-sm">🚀 حالة إصدار التطبيق</div>
+            <div class="text-xs text-slate-500 dark:text-[#94a3b8]">
+              الإصدار الحالي: <span class="en-text font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(APP_VERSION)}</span>
+              ${remoteVer ? ` • أحدث إصدار متاح: <span class="en-text font-extrabold ${hasRemoteNewer ? 'text-amber-500' : 'text-emerald-500'}">${escapeHtml(remoteVer)}</span>` : ''}
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${hasWaitingSw || hasRemoteNewer ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}">
+            ${hasWaitingSw || hasRemoteNewer ? '● يتوفر تحديث' : '● محدّث'}
+          </span>
+        </div>
+
+        <button type="button" id="btnCheckUpdates" onclick="checkUpdatesAndPacks(false)" ${updatesState.checking ? 'disabled' : ''} class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${updatesState.checking ? 'opacity-60 cursor-wait' : ''}">
+          ${updatesState.checking ? '⏳ جارٍ فحص التحديثات...' : '🔄 فحص التحديثات'}
+        </button>
+
+        ${updatesState.lastCheckedAt ? `<div class="text-[11px] text-slate-400 font-semibold">آخر فحص ناجح: ${escapeHtml(updatesState.lastCheckedAt)}</div>` : ''}
+
+        ${updatesState.offlineNotice ? `
+          <div id="updatesOfflineNotice" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold leading-relaxed">
+            📡 ${escapeHtml(updatesState.offlineNotice)}
+          </div>
+        ` : ''}
+
+        ${updatesState.errorNotice ? `
+          <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold leading-relaxed">
+            ⚠️ ${escapeHtml(updatesState.errorNotice)}
+          </div>
+        ` : ''}
+      </section>
+
+      <!-- What's New / Release Notes -->
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-extrabold text-sm">📋 ما الجديد؟</h2>
+          <span class="en-text text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8]">${escapeHtml(remoteVer || APP_VERSION)}</span>
+        </div>
+        <ul class="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          ${notes.map(note => `
+            <li class="flex items-start gap-2">
+              <span class="text-teal-500 font-extrabold shrink-0">•</span>
+              <span>${escapeHtml(note)}</span>
+            </li>
+          `).join('')}
+        </ul>
+      </section>
+
+      <!-- Downloadable Content Packs -->
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+        <div class="space-y-0.5">
+          <h2 class="font-extrabold text-sm">📦 حزم المحتوى الاختيارية</h2>
+          <p class="text-[11px] text-slate-500 dark:text-[#94a3b8]">تُدمج البطاقات الجديدة وتُستكمل الحقول النصية الناقصة (مثل النطق المعرّب) تلقائياً دون تكرار ودون المساس بجدول <span class="en-text">SM-2</span> أو المفضّلة.</p>
+        </div>
+
+        ${packs.length ? `
+          <div class="space-y-3">
+            ${packs.map(p => {
+              const st = getPackInstallState(p);
+              const isBusy = updatesState.downloadingPackId === p.id;
+              const badgeCls = st.code === 'up_to_date'
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                : st.code === 'update_available'
+                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                  : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8] border-slate-200 dark:border-[#24324a]';
+              const btnCls = st.code === 'up_to_date'
+                ? 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#24324a]'
+                : st.code === 'update_available'
+                  ? 'bg-indigo-500 text-white'
+                  : 'bg-teal-500 text-slate-950';
+              const btnLabel = isBusy
+                ? '⏳ جارٍ التنزيل والدمج...'
+                : st.code === 'up_to_date'
+                  ? '✓ محدّثة (إعادة دمج الناقص)'
+                  : st.code === 'update_available'
+                    ? `🔄 تحديث الحزمة (v${p.version})`
+                    : '📥 تنزيل الحزمة';
+              const fb = updatesState.packFeedback && updatesState.packFeedback[p.id];
+
+              return `
+                <article class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">${escapeHtml(p.title)}</div>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${badgeCls}">${escapeHtml(st.label)}</span>
+                  </div>
+                  ${p.description ? `<p class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">${escapeHtml(p.description)}</p>` : ''}
+                  <div class="flex items-center gap-2 flex-wrap text-[11px] font-bold">
+                    <span class="en-text px-2 py-0.5 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-teal-600 dark:text-teal-400">v${escapeHtml(p.version)}</span>
+                    ${st.installedVer && st.installedVer !== p.version ? `<span class="en-text text-[10px] text-slate-400">المثبّتة: v${escapeHtml(st.installedVer)}</span>` : ''}
+                    <span class="px-2 py-0.5 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300">${p.itemCount} عنصر</span>
+                  </div>
+                  <button type="button" data-pack-id="${escapeAttr(p.id)}" onclick="downloadPackFromBtn(this)" ${isBusy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl text-xs font-extrabold active:scale-[0.99] transition ${btnCls} ${isBusy ? 'opacity-60 cursor-wait' : ''}">${escapeHtml(btnLabel)}</button>
+                  ${fb ? `<div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">${escapeHtml(fb)}</div>` : ''}
+                </article>
+              `;
+            }).join('')}
+          </div>
+        ` : `
+          <div class="p-5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 dark:text-[#94a3b8] font-bold">
+            اضغط «فحص التحديثات» أعلاه لعرض الحزم المتاحة للتنزيل.
+          </div>
+        `}
+      </section>
+    </div>
   `;
 }
 
@@ -1283,6 +1592,10 @@ function renderSettings() {
   const audioBytes = audioList.reduce((s, a) => s + (a.size || 0), 0);
 
   // Sub-pages when a phone-style settings row is tapped
+  if (settingsSubPage === 'updates') {
+    return renderUpdatesSettingsSubPage();
+  }
+
   if (settingsSubPage === 'share') {
     return `
       <div class="space-y-4 animate-fade">
@@ -1447,6 +1760,11 @@ function renderSettings() {
 
   // Root Phone-Style Settings List
   const curPackVer = typeof getStoredContentVersion === 'function' ? getStoredContentVersion() : 0;
+  const hasSwWaiting = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
+  const installedCount = Object.keys(installedPacks || {}).length;
+  const updatesStatus = hasSwWaiting
+    ? `✨ يتوفر تحديث جديد للتطبيق — اضغط للتحديث (${APP_VERSION})`
+    : `الإصدار الحالي ${APP_VERSION} • ${installedCount > 0 ? `${installedCount} حزمة مثبّتة` : 'فحص التحديثات وتنزيل الحزم'}`;
   const statsStatus = `السلسلة: ${stats.streak} يوم • المستحقة اليوم: ${dueNow} • الإجمالي: ${stats.totalReviews} مراجعة`;
   const shareStatus = `تصدير أو تحديث المحتوى فقط بدون التقدّم الشخصي${curPackVer > 0 ? ` (v${curPackVer})` : ''}`;
   const archiveStatus = `${totalItems} عنصر محفوظ • نسخ احتياطي واستعادة شاملة (JSON)`;
@@ -1477,6 +1795,7 @@ function renderSettings() {
     <div class="space-y-5 animate-fade">
       <!-- Phone-Style Clickable Settings Rows -->
       <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
+        ${renderSettingsRow('settingsRowUpdates', '🚀', 'التحديثات وحزم المحتوى', updatesStatus, "openSettingsSubPage('updates')")}
         ${renderSettingsRow('settingsRowStats', '📊', 'التقدّم والإحصاءات', statsStatus, "openSettingsRoute('stats')")}
         ${renderSettingsRow('settingsRowSharePack', '📱', 'مشاركة وحزمة الهاتف', shareStatus, "openSettingsSubPage('share')")}
         ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف والاستيراد والنسخ الاحتياطي', archiveStatus, "openSettingsSubPage('backup')")}
@@ -1843,13 +2162,90 @@ function renderPrivacy() {
 /*************************************************************************
  * 15. INIT & EVENT LISTENERS
  *************************************************************************/
+function renderSwUpdateBanner() {
+  const slot = document.getElementById('swUpdateBannerSlot');
+  if (!slot) return;
+  const waiting = swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting);
+  const inActiveDrill = (currentView === 'globalReview' && reviewSessionActive) ||
+    (currentView === 'section' && studySession && studySession.active) ||
+    currentView === 'dictation';
+  if (!waiting || swBannerDismissed || inActiveDrill) {
+    slot.classList.add('hidden');
+    slot.innerHTML = '';
+    return;
+  }
+  slot.classList.remove('hidden');
+  slot.innerHTML = `
+    <div class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/45 shadow-sm flex items-center justify-between gap-2 text-xs">
+      <button type="button" id="btnBannerApplySwUpdate" onclick="applyWaitingServiceWorker()" class="flex-1 text-right font-extrabold text-teal-700 dark:text-teal-300 hover:underline">
+        ✨ يتوفر تحديث جديد للتطبيق — تحديث الآن
+      </button>
+      <button type="button" onclick="dismissSwUpdateBanner()" aria-label="إخفاء التنبيه مؤقتاً" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-slate-500 font-bold shrink-0">✕</button>
+    </div>
+  `;
+}
+
+function dismissSwUpdateBanner() {
+  swBannerDismissed = true;
+  renderSwUpdateBanner();
+}
+
+function onNewServiceWorkerWaiting(worker) {
+  if (!worker) return;
+  swWaitingWorker = worker;
+  swBannerDismissed = false;
+  renderSwUpdateBanner();
+  if (currentView === 'settings') {
+    const activeTag = document.activeElement?.tagName;
+    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) render();
+  }
+}
+
+function applyWaitingServiceWorker() {
+  const worker = swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting);
+  if (!worker) {
+    window.location.reload();
+    return;
+  }
+  if (swUpdateReloading) return;
+  swUpdateReloading = true;
+  try {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      window.location.reload();
+    }, { once: true });
+    worker.postMessage({ type: 'SKIP_WAITING' });
+  } catch {
+    swUpdateReloading = false;
+  }
+}
+
+function trackServiceWorkerRegistration(reg) {
+  if (!reg) return;
+  swRegistrationRef = reg;
+  if (reg.waiting && navigator.serviceWorker.controller) {
+    onNewServiceWorkerWaiting(reg.waiting);
+  }
+  reg.addEventListener('updatefound', () => {
+    const installing = reg.installing;
+    if (!installing) return;
+    installing.addEventListener('statechange', () => {
+      if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+        onNewServiceWorkerWaiting(reg.waiting || installing);
+      }
+    });
+  });
+}
+
 function registerServiceWorker() {
   try {
     if (!('serviceWorker' in navigator)) return;
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     const doRegister = () => {
       try {
-        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+        navigator.serviceWorker
+          .register('./service-worker.js')
+          .then(trackServiceWorkerRegistration)
+          .catch(() => {});
       } catch {}
     };
     if (document.readyState === 'complete') doRegister();

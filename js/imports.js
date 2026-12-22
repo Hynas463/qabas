@@ -1354,7 +1354,7 @@ function isContentPackPayload(p) {
   );
 }
 
-function mergeContentPackPayload(parsed, fileName = 'content_pack.json') {
+function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = {}) {
   if (!parsed || typeof parsed !== 'object') {
     showToast('صيغة حزمة المحتوى غير مدعومة.');
     return false;
@@ -1485,8 +1485,10 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json') {
   render();
   const verTag = verLabel ? ` (v${verLabel})` : '';
   const updTag = updated > 0 ? ` • حُدِّث ${updated} ناقص` : '';
-  showToast(`تحديث المحتوى${verTag}: أُضيف ${added} جديد${updTag} • تخطّي ${skipped} مكرر — دون المساس بتقدّمك ✓`, 4600);
-  return true;
+  if (!opts.silentToast) {
+    showToast(`تحديث المحتوى${verTag}: أُضيف ${added} جديد${updTag} • تخطّي ${skipped} مكرر — دون المساس بتقدّمك ✓`, 4600);
+  }
+  return { ok: true, added, updated, skipped, contentVersion: verLabel };
 }
 
 function handleImportContentPackJson(event) {

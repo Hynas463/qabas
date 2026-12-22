@@ -179,3 +179,9 @@ function selectDictScopeModeFromBtn(el) {
   const mode = el.getAttribute('data-dict-scope') || 'all';
   setDictationScopeMode(mode);
 }
+
+function downloadPackFromBtn(el) {
+  if (!el) return;
+  const packId = el.getAttribute('data-pack-id') || '';
+  if (packId) downloadAndInstallPack(packId);
+}

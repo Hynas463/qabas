@@ -24,6 +24,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CSS_DIR = os.path.join(BASE_DIR, "css")
 JS_DIR = os.path.join(BASE_DIR, "js")
 ICONS_DIR = os.path.join(BASE_DIR, "icons")
+PACKS_DIR = os.path.join(BASE_DIR, "packs")
 IMPORTS_DIR = os.path.join(BASE_DIR, "imports")
 DONE_DIR = os.path.join(IMPORTS_DIR, "done")
 LOG_PATH = os.path.join(BASE_DIR, "qabas_server.log")
@@ -117,6 +118,10 @@ def resolve_static_asset(raw_url_path: str):
             return None, None
         allowed_root = ICONS_DIR
         ctype = ICON_MIME_TYPES[ext]
+    elif clean.startswith("/packs/") and clean.lower().endswith(".json"):
+        rel = clean[len("/packs/"):]
+        allowed_root = PACKS_DIR
+        ctype = "application/json; charset=utf-8"
     else:
         return None, None
     if not rel or "/" in rel or os.path.basename(rel) != rel:
@@ -233,7 +238,7 @@ class QabasHandler(BaseHTTPRequestHandler):
                 return
             with open(os.path.join(BASE_DIR, latest), "rb") as fh:
                 self._send(200, fh.read(), "text/html; charset=utf-8")
-        elif path in ROOT_STATIC_FILES or path.startswith(("/css/", "/js/", "/icons/")):
+        elif path in ROOT_STATIC_FILES or path.startswith(("/css/", "/js/", "/icons/", "/packs/")):
             asset_path, ctype = resolve_static_asset(self.path)
             if not asset_path:
                 self._send(404)

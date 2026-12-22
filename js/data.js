@@ -13,8 +13,18 @@ const LS_KEYS = {
   apiKey: 'qabas_gemini_api_key',
   customSessions: 'qabas_custom_sessions_v1',
   contentVersion: 'qabas_content_version_v1',
+  installedPacks: 'qabas_installed_packs',
+  packsCatalogCache: 'qabas_packs_catalog_v1',
   migration122: 'qabas_migration_v122_done'
 };
+
+const DEFAULT_RELEASE_NOTES = [
+  'دعم تثبيت «قبس» كتطبيق PWA يعمل بالكامل بدون إنترنت على الهاتف والحاسوب.',
+  'إضافة النطق المعرّب التقريبي (pronAr) بتقسيم مقطعي أسفل الترجمة في بطاقات الدراسة مع خيار الإخفاء.',
+  'تطوير قسم الإملاء بمفتاح نطاق (بطاقات المراجعة فقط / الكل شامل) ومشاركة الجلسات المخصصة.',
+  'دعم زر الرجوع في أندرويد، وزر نسخ النص الإنجليزي، وإعادة تسمية وتثبيت الجلسات المخصصة.',
+  'إضافة مركز التحديثات الاختيارية وتنزيل حزم المحتوى الجاهزة دون المساس بتقدّم SM-2.'
+];
 
 const IDB_NAME = 'qabas_audio_db_v3';
 const IDB_AUDIO_STORE = 'audioFiles';
@@ -534,7 +544,7 @@ let lastImportReport = null; // { sec, added, skipped, fileName }
 let lastContentPackReport = null; // { mode, contentVersion, added, skipped, total, fileName }
 let statsResetFilter = '';
 let statsSelectedCards = new Set();
-let settingsSubPage = null; // null | 'backup' | 'share' | 'dictation' | 'audio' | 'appearance' | 'about'
+let settingsSubPage = null; // null | 'updates' | 'backup' | 'share' | 'dictation' | 'audio' | 'appearance' | 'about'
 let returnToSettings = false;
 let speechRate = 1;
 
@@ -585,9 +595,27 @@ let customSessions = (() => {
   const v = safeJsonGet(LS_KEYS.customSessions, []);
   return Array.isArray(v) ? v.filter(s => s && s.id && s.name) : [];
 })();
+let installedPacks = (() => {
+  const v = safeJsonGet(LS_KEYS.installedPacks, {});
+  return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+})();
+let updatesState = {
+  checking: false,
+  offlineNotice: '',
+  errorNotice: '',
+  lastCheckedAt: '',
+  catalog: safeJsonGet(LS_KEYS.packsCatalogCache, null),
+  downloadingPackId: '',
+  packFeedback: {}
+};
+let swWaitingWorker = null;
+let swRegistrationRef = null;
+let swBannerDismissed = false;
+let swUpdateReloading = false;
 let reviewSessionActive = false;
 let activeReviewScope = 'all';
 function persistCustomSessions() { safeJsonSet(LS_KEYS.customSessions, customSessions); }
+function persistInstalledPacks() { safeJsonSet(LS_KEYS.installedPacks, installedPacks); }
 
 function persistItems() { safeJsonSet(LS_KEYS.items, items); }
 function persistProgress() { safeJsonSet(LS_KEYS.progress, progressMap); }
