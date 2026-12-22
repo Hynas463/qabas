@@ -442,15 +442,17 @@ function saveItemModal(sec, id) {
   const msa = document.getElementById('mMsa').value.trim();
   if (!en || !msa) { showToast('أدخل النص الإنجليزي والمعنى العربي.'); return; }
   const pronVal = (document.getElementById('mPronAr')?.value || '').trim();
+  const nowTs = Date.now();
   const obj = {
-    id: id || `${sec[0]}_${Date.now()}`,
+    id: id || `${sec[0]}_${nowTs}`,
     en, msa,
     iraqi: document.getElementById('mIraqi').value.trim(),
     topic: document.getElementById('mTopic').value.trim() || 'عام',
     note: document.getElementById('mNote').value.trim(),
     favorite: false,
     status: 'new',
-    inReview: false
+    inReview: false,
+    updatedAt: nowTs
   };
   if (pronVal) obj.pronAr = pronVal;
   else if (id) obj.pronAr = '';
@@ -1064,7 +1066,7 @@ function commitAiPreview() {
       id: `${aiTargetSection[0]}_${now}_${i}`,
       en: cleanEn, msa: String(r.msa).trim(), iraqi: String(r.iraqi || '').trim(),
       topic: String(r.topic || 'مستورد AI').trim() || 'مستورد AI', note: String(r.note || '').trim(),
-      favorite: false, status: 'new', inReview: false
+      favorite: false, status: 'new', inReview: false, updatedAt: now
     };
     if (r.pronAr !== undefined && String(r.pronAr).trim()) obj.pronAr = String(r.pronAr).trim();
     if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
@@ -1113,6 +1115,7 @@ function pickImportTopic(r, forceTopic) {
 }
 
 function buildImportedObject(r, cleanEn, id, topic, favorite) {
+  const ts = (typeof r.updatedAt === 'number' && r.updatedAt > 0) ? Math.floor(r.updatedAt) : Date.now();
   const obj = {
     id,
     en: cleanEn,
@@ -1122,7 +1125,8 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
     note: String(r.note || '').trim(),
     favorite: !!favorite,
     status: 'new',
-    inReview: false
+    inReview: false,
+    updatedAt: ts
   };
   if (r.pronAr !== undefined && String(r.pronAr).trim()) obj.pronAr = String(r.pronAr).trim();
   if (r.audioUrl !== undefined && String(r.audioUrl).trim()) obj.audioUrl = String(r.audioUrl).trim();
@@ -1140,7 +1144,7 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
 
 // Fills missing optional text/content fields (such as pronAr & audioUrl) on an existing card
 // WITHOUT duplicating the card and WITHOUT touching SM-2 progressMap, due dates, status, or favorite.
-function fillMissingCardTextFields(prev, r) {
+function fillMissingCardTextFields(prev, r, keepTimestamp = false) {
   if (!prev || !r || typeof r !== 'object') return false;
   let updated = false;
   const textKeys = ['pronAr', 'audioUrl', 'iraqi', 'note', 'pos', 'kind', 'role', 'formula'];
@@ -1166,10 +1170,11 @@ function fillMissingCardTextFields(prev, r) {
       updated = true;
     }
   }
+  if (updated && !keepTimestamp) prev.updatedAt = Date.now();
   return updated;
 }
 
-function fillMissingDialogueLineFields(existingDlg, cleanDlg) {
+function fillMissingDialogueLineFields(existingDlg, cleanDlg, keepTimestamp = false) {
   if (!existingDlg || !cleanDlg || !Array.isArray(existingDlg.lines) || !Array.isArray(cleanDlg.lines)) return false;
   let updated = false;
   existingDlg.lines.forEach((line, idx) => {
@@ -1178,6 +1183,7 @@ function fillMissingDialogueLineFields(existingDlg, cleanDlg) {
     if (!line.audioUrl && inc.audioUrl) { line.audioUrl = inc.audioUrl; updated = true; }
     if (!line.gender && inc.gender) { line.gender = inc.gender; updated = true; }
   });
+  if (updated && !keepTimestamp) existingDlg.updatedAt = Date.now();
   return updated;
 }
 
@@ -1229,7 +1235,7 @@ function handleImportFile(event, sec) {
               skipped++;
               return;
             }
-            const obj = { id: `${defSec[0]}_${now}_${i}`, en: cleanEn, msa: parts[1].trim(), iraqi: (parts[2] || '').trim(), topic: 'مستورد', note: '', favorite: false, status: 'new', inReview: false };
+            const obj = { id: `${defSec[0]}_${now}_${i}`, en: cleanEn, msa: parts[1].trim(), iraqi: (parts[2] || '').trim(), topic: 'مستورد', note: '', favorite: false, status: 'new', inReview: false, updatedAt: now };
             existingMap.set(norm, obj);
             (addedBySec[defSec] = addedBySec[defSec] || []).push(obj);
             added++;

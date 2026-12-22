@@ -6,9 +6,13 @@ __pycache__/
 # Server logs & runtime files
 *.log
 
-# Personal imports, backups, and offline audio packs
+# Personal imports, backups, local Wi-Fi sync state/PIN, and offline audio packs
 imports/
 save/
+sync_state.json
+sync_state.json.tmp
+.sync_pin
+sync_pin.txt
 qabas_backup_*.json
 qabas_content_pack_*.json
 qabas_tts_manifest.json

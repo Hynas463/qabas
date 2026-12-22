@@ -283,6 +283,7 @@ function navigate(view, param = null, fromHistory = false) {
 
 function getSettingsHeaderTitle() {
   if (settingsSubPage === 'updates') return 'التحديثات وحزم المحتوى';
+  if (settingsSubPage === 'wifiSync') return 'المزامنة المحلية عبر Wi-Fi';
   if (settingsSubPage === 'backup') return 'الأرشيف والنسخ الاحتياطي';
   if (settingsSubPage === 'share') return 'مشاركة وحزمة الهاتف';
   if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
@@ -776,16 +777,19 @@ function nextStudyCard() {
 function markCardStudied(sec, cardId) {
   const it = (items[sec] || []).find(x => x.id === cardId);
   if (!it || !isCardNew(it)) return;
+  const nowMs = Date.now();
   const firstDue = tomorrowIso();
   it.status = 'review';
   it.inReview = true;
+  it.updatedAt = nowMs;
   progressMap[cardId] = {
     reps: 0,
     interval: 1,
     ease: 2.5,
     due: firstDue,
     suspended: false,
-    studiedAt: Date.now()
+    studiedAt: nowMs,
+    updatedAt: nowMs
   };
   const t = todayIso();
   if (stats.lastStudyDate !== t) {
@@ -1055,6 +1059,7 @@ function toggleFavorite(sec, id) {
   const it = (items[sec] || []).find(x => x.id === id);
   if (!it) return;
   it.favorite = !it.favorite;
+  it.updatedAt = Date.now();
   persistItems();
   render();
   showToast(it.favorite ? 'أُضيف إلى المفضّلة ⭐' : 'أُزيل من المفضّلة');
@@ -1334,10 +1339,11 @@ function addDialogueWordToVocab(dlgId, wordIdx) {
   if ((items.words || []).some(x => normalizeEnKey(x.en) === normalizeEnKey(w.en))) {
     showToast('الكلمة موجودة بالفعل في قسم الكلمات'); return;
   }
+  const nowTs = Date.now();
   items.words.unshift({
-    id: 'w_' + Date.now(),
+    id: 'w_' + nowTs,
     en: w.en, pos: w.pos || '', msa: w.msa, iraqi: w.iraqi || '',
-    topic: d.topic || 'محادثات', note: `من محادثة: ${d.title}`, favorite: false, status: 'new', inReview: false
+    topic: d.topic || 'محادثات', note: `من محادثة: ${d.title}`, favorite: false, status: 'new', inReview: false, updatedAt: nowTs
   });
   persistItems();
   showToast('تمت إضافة الكلمة إلى قسم الكلمات ✓');
@@ -1703,6 +1709,80 @@ function renderUpdatesSettingsSubPage() {
   `;
 }
 
+function renderWifiSyncSettingsSubPage() {
+  const autoOn = !!wifiSyncConfig.autoSync;
+  const isBusy = !!wifiSyncRuntime.running;
+  const hasCreds = !!(normalizeWifiServerUrl(wifiSyncConfig.serverUrl) && String(wifiSyncConfig.pin || '').trim());
+
+  return `
+    <div id="wifiSyncSettingsView" class="space-y-4 animate-fade">
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="font-extrabold text-sm">📡 المزامنة المحلية عبر Wi-Fi</div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${hasCreds ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500'}">${hasCreds ? 'جاهز للمزامنة' : 'غير مُعدّ بعد'}</span>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">
+          مزامنة البطاقات والمحادثات وتقدّم المراجعة (<span class="en-text">SM-2</span>) مباشرةً بين الهاتف والحاسوب على نفس شبكة <span class="en-text">Wi-Fi</span> دون سحابة خارجية وبحماية رمز <span class="en-text">PIN</span>.
+        </p>
+
+        <div class="space-y-2.5 text-xs font-bold">
+          <div class="space-y-1">
+            <label for="wifiSyncUrlInput" class="block text-slate-600 dark:text-slate-300">عنوان الخادم المحلي</label>
+            <input id="wifiSyncUrlInput" type="url" dir="ltr" autocomplete="off" spellcheck="false" value="${escapeAttr(wifiSyncConfig.serverUrl)}" placeholder="http://192.168.1.10:8765" class="en-text w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
+          </div>
+
+          <div class="space-y-1">
+            <label for="wifiSyncPinInput" class="block text-slate-600 dark:text-slate-300">رمز الـ PIN (6 أرقام)</label>
+            <div class="flex gap-2">
+              <input id="wifiSyncPinInput" type="${wifiSyncRuntime.showPinPlain ? 'text' : 'password'}" dir="ltr" inputmode="numeric" maxlength="16" autocomplete="off" value="${escapeAttr(wifiSyncConfig.pin)}" placeholder="••••••" class="en-text flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold tracking-widest focus:outline-none focus:border-teal-400" />
+              <button type="button" onclick="wifiSyncRuntime.showPinPlain=!wifiSyncRuntime.showPinPlain; saveWifiSyncSettings(false); render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold shrink-0">${wifiSyncRuntime.showPinPlain ? 'إخفاء' : 'إظهار'}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button type="button" id="btnSaveWifiSyncCfg" onclick="saveWifiSyncSettings(true)" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">💾 حفظ العنوان والـ PIN</button>
+          <button type="button" id="btnRunWifiSyncNow" onclick="triggerManualWifiSync()" ${isBusy ? 'disabled' : ''} class="py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${isBusy ? 'opacity-60 cursor-wait' : ''}">${isBusy ? '⏳ جارٍ المزامنة...' : '🔄 مزامنة الآن'}</button>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-[#24324a] flex items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <div class="text-xs font-extrabold">المزامنة التلقائية عند فتح التطبيق</div>
+            <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">مزامنة صامتة بالخلفية بمهلة 3 ثوانٍ دون إبطاء الفتح أوفلاين</div>
+          </div>
+          <button type="button" id="btnToggleWifiAutoSync" onclick="toggleWifiAutoSync()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${autoOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${autoOn ? 'مفعّل ✓' : 'معطّل'}</button>
+        </div>
+
+        ${wifiSyncRuntime.errorMsg ? `
+          <div id="wifiSyncErrorBox" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-600 dark:text-rose-300 text-xs font-bold leading-relaxed">
+            ⚠️ ${escapeHtml(wifiSyncRuntime.errorMsg)}
+          </div>
+        ` : ''}
+
+        ${wifiSyncConfig.lastSyncAt ? `
+          <div id="wifiSyncSummaryBox" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
+            <div class="flex items-center justify-between gap-2 font-extrabold text-emerald-700 dark:text-emerald-300">
+              <span>✓ آخر مزامنة ناجحة</span>
+              <span>${escapeHtml(wifiSyncConfig.lastSyncAt)}</span>
+            </div>
+            ${wifiSyncConfig.lastSummary ? `<div dir="rtl" class="text-[11px] font-bold text-slate-700 dark:text-slate-200">${escapeHtml(wifiSyncConfig.lastSummary)}</div>` : ''}
+          </div>
+        ` : ''}
+      </section>
+
+      <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-2">
+        <summary class="font-extrabold cursor-pointer">📘 كيف أشغّل خادم المزامنة على الحاسوب؟</summary>
+        <div class="pt-2 space-y-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+          <div>١) وصّل الحاسوب والهاتف بنفس شبكة <span class="en-text font-bold">Wi-Fi</span>.</div>
+          <div>٢) شغّل الخادم على الحاسوب مع خيار الشبكة المحلية:</div>
+          <div class="en-text p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] font-mono text-[11px] font-bold">python qabas_tts_server.py --lan</div>
+          <div>٣) سيطبع الخادم في الطرفية عنوان الشبكة (مثل <span class="en-text">http://192.168.1.x:8765</span>) ورمز <span class="en-text">PIN</span> من 6 أرقام — أدخلهما أعلاه واضغط <b>مزامنة الآن</b>.</div>
+        </div>
+      </details>
+    </div>
+  `;
+}
+
 function renderContentPackSettingsCard() {
   const curVer = typeof getStoredContentVersion === 'function' ? getStoredContentVersion() : 0;
   const rpt = lastContentPackReport;
@@ -1739,6 +1819,10 @@ function renderSettings() {
   // Sub-pages when a phone-style settings row is tapped
   if (settingsSubPage === 'updates') {
     return renderUpdatesSettingsSubPage();
+  }
+
+  if (settingsSubPage === 'wifiSync') {
+    return renderWifiSyncSettingsSubPage();
   }
 
   if (settingsSubPage === 'share') {
@@ -1910,6 +1994,12 @@ function renderSettings() {
   const updatesStatus = hasSwWaiting
     ? `✨ يتوفر تحديث جديد للتطبيق — اضغط للتحديث (${APP_VERSION})`
     : `الإصدار الحالي ${APP_VERSION} • ${installedCount > 0 ? `${installedCount} حزمة مثبّتة` : 'فحص التحديثات وتنزيل الحزم'}`;
+  const wifiConfigured = !!(normalizeWifiServerUrl(wifiSyncConfig.serverUrl) && String(wifiSyncConfig.pin || '').trim());
+  const wifiSyncStatus = wifiSyncConfig.lastSyncAt
+    ? `آخر مزامنة: ${wifiSyncConfig.lastSyncAt} • التلقائية: ${wifiSyncConfig.autoSync ? 'مفعّلة' : 'معطّلة'}`
+    : (wifiConfigured
+      ? `${wifiSyncConfig.serverUrl} • التلقائية: ${wifiSyncConfig.autoSync ? 'مفعّلة' : 'معطّلة'}`
+      : 'مزامنة البطاقات وتقدّم SM-2 مع الحاسوب عبر رمز PIN');
   const statsStatus = `السلسلة: ${stats.streak} يوم • المستحقة اليوم: ${dueNow} • الإجمالي: ${stats.totalReviews} مراجعة`;
   const shareStatus = `تصدير أو تحديث المحتوى فقط بدون التقدّم الشخصي${curPackVer > 0 ? ` (v${curPackVer})` : ''}`;
   const archiveStatus = `${totalItems} عنصر محفوظ • نسخ احتياطي واستعادة شاملة (JSON)`;
@@ -1951,6 +2041,7 @@ function renderSettings() {
       <!-- Phone-Style Clickable Settings Rows -->
       <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
         ${renderSettingsRow('settingsRowUpdates', '🚀', 'التحديثات وحزم المحتوى', updatesStatus, "openSettingsSubPage('updates')")}
+        ${renderSettingsRow('settingsRowWifiSync', '📡', 'المزامنة المحلية عبر Wi-Fi', wifiSyncStatus, "openSettingsSubPage('wifiSync')")}
         ${renderSettingsRow('settingsRowStats', '📊', 'التقدّم والإحصاءات', statsStatus, "openSettingsRoute('stats')")}
         ${renderSettingsRow('settingsRowSharePack', '📱', 'مشاركة وحزمة الهاتف', shareStatus, "openSettingsSubPage('share')")}
         ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف والاستيراد والنسخ الاحتياطي', archiveStatus, "openSettingsSubPage('backup')")}
@@ -2627,4 +2718,5 @@ window.addEventListener('DOMContentLoaded', () => {
   render();
   hideAppSplash();
   checkAutoImports();
+  runStartupAutoWifiSync();
 });

@@ -141,6 +141,7 @@ function applySm2(cardId, quality) {
   if (next.dueAt) p.dueAt = next.dueAt;
   else delete p.dueAt;
   p.lastReviewed = nowMs;
+  p.updatedAt = nowMs;
   progressMap[cardId] = p;
   persistProgress();
   scheduleNextDueRefresh();
@@ -165,7 +166,10 @@ function undoLastReview() {
   const last = reviewUndoStack.pop();
   if (!last) { showToast('لا توجد عملية للتراجع عنها'); return; }
   if (last.hadPrev === false) delete progressMap[last.cardId];
-  else progressMap[last.cardId] = last.prev;
+  else {
+    progressMap[last.cardId] = last.prev;
+    progressMap[last.cardId].updatedAt = Date.now();
+  }
   persistProgress();
   scheduleNextDueRefresh();
 
@@ -186,6 +190,7 @@ function undoLastReview() {
 function toggleSuspendCard(cardId) {
   const p = getProgress(cardId);
   p.suspended = !p.suspended;
+  p.updatedAt = Date.now();
   persistProgress();
   scheduleNextDueRefresh();
   showToast(p.suspended ? 'تم تعليق البطاقة ⏸️' : 'تم إلغاء تعليق البطاقة ▶️');

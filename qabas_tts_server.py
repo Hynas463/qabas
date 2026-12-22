@@ -1,21 +1,26 @@
 """Qabas local server.
 
-- Serves index.html + manifest.json + service-worker.js + icons/* + css/*.css + js/*.js
-  (or fallback qabas_v<N>.html) at http://127.0.0.1:8765/
-  (stable origin so localStorage / IndexedDB survive upgrades).
+- Serves index.html + manifest.json + service-worker.js + icons/* + css/*.css + js/*.js + packs/*
+  (or fallback qabas_v<N>.html) at http://127.0.0.1:8765/ (or 0.0.0.0:8765 with --lan).
 - GET  /health           -> status + active app file name
 - POST /tts              -> edge-tts MP3 synthesis
 - GET  /imports/pending  -> contents of every *.json waiting in imports/
 - POST /imports/ack      -> moves acknowledged files from imports/ to imports/done/
+- POST /sync             -> PIN-protected bidirectional Wi-Fi sync (items + SM-2 progressMap)
 
 Safe to run under pythonw.exe (no console): stdout/stderr are redirected to a log file.
 """
+import argparse
 import asyncio
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
+import socket
 import sys
+import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +34,13 @@ PACKS_AUDIO_DIR = os.path.join(PACKS_DIR, "audio")
 IMPORTS_DIR = os.path.join(BASE_DIR, "imports")
 DONE_DIR = os.path.join(IMPORTS_DIR, "done")
 LOG_PATH = os.path.join(BASE_DIR, "qabas_server.log")
+SYNC_STATE_PATH = os.path.join(BASE_DIR, "sync_state.json")
+SYNC_PIN_PATH = os.path.join(BASE_DIR, ".sync_pin")
+
+SYNC_LOCK = threading.Lock()
+ACTIVE_SYNC_PIN = ""
+CONTENT_SECTIONS = ("sentences", "words", "tenses", "dialogues")
+CARD_SECTIONS = ("sentences", "words", "tenses")
 
 ICON_MIME_TYPES = {
     ".png": "image/png",
@@ -200,13 +212,299 @@ async def synthesize_mp3(text: str, voice: str, rate: str) -> bytes:
     return b"".join(chunks)
 
 
+def detect_lan_ip() -> str:
+    """Best-effort detection of the primary LAN IPv4 address without sending network traffic."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            ip = s.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except OSError:
+        pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    return "127.0.0.1"
+
+
+def load_or_create_sync_pin(cli_pin: str = "") -> str:
+    """Load saved local 6-digit PIN from .sync_pin, generate one securely, or honor --pin."""
+    cleaned_cli = str(cli_pin or "").strip()
+    if cleaned_cli:
+        return cleaned_cli
+    if os.path.isfile(SYNC_PIN_PATH):
+        try:
+            with open(SYNC_PIN_PATH, "r", encoding="utf-8") as fh:
+                saved = fh.read().strip()
+                if len(saved) >= 4:
+                    return saved
+        except OSError:
+            pass
+    pin = f"{secrets.randbelow(1_000_000):06d}"
+    try:
+        with open(SYNC_PIN_PATH, "w", encoding="utf-8") as fh:
+            fh.write(pin + "\n")
+    except OSError as exc:
+        log(f"could not persist .sync_pin: {exc}")
+    return pin
+
+
+def verify_sync_pin(candidate) -> bool:
+    """Constant-time PIN comparison via hmac.compare_digest."""
+    expected = str(ACTIVE_SYNC_PIN or "").strip()
+    if not expected:
+        return False
+    cand_str = str(candidate or "").strip()
+    if not cand_str:
+        return False
+    return hmac.compare_digest(cand_str.encode("utf-8"), expected.encode("utf-8"))
+
+
+def _norm_key(val) -> str:
+    return re.sub(r"\s+", " ", str(val or "").strip()).lower()
+
+
+def _extract_ts(obj, fallback_keys=()) -> int:
+    if not isinstance(obj, dict):
+        return 0
+    for key in ("updatedAt", *fallback_keys):
+        raw = obj.get(key)
+        if isinstance(raw, (int, float)) and raw > 0:
+            return int(raw)
+        if isinstance(raw, str) and raw.strip().isdigit():
+            return int(raw.strip())
+    return 0
+
+
+def _empty_sync_state() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": 0,
+        "items": {sec: [] for sec in CONTENT_SECTIONS},
+        "progressMap": {},
+    }
+
+
+def _load_sync_state_unlocked() -> dict:
+    if not os.path.isfile(SYNC_STATE_PATH):
+        return _empty_sync_state()
+    try:
+        with open(SYNC_STATE_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict):
+            return _empty_sync_state()
+        raw_items = data.get("items") if isinstance(data.get("items"), dict) else {}
+        items_out = {
+            sec: [x for x in (raw_items.get(sec) or []) if isinstance(x, dict)]
+            for sec in CONTENT_SECTIONS
+        }
+        raw_prog = data.get("progressMap") if isinstance(data.get("progressMap"), dict) else {}
+        prog_out = {str(k): v for k, v in raw_prog.items() if isinstance(v, dict)}
+        return {
+            "version": 1,
+            "updatedAt": int(data.get("updatedAt") or 0),
+            "items": items_out,
+            "progressMap": prog_out,
+        }
+    except Exception as exc:  # noqa: BLE001
+        log(f"failed reading sync_state.json, starting fresh: {exc}")
+        return _empty_sync_state()
+
+
+def _save_sync_state_unlocked(state: dict):
+    tmp_path = SYNC_STATE_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        json.dump(state, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp_path, SYNC_STATE_PATH)
+
+
+def _fill_missing_optional_fields(target: dict, source: dict):
+    for opt_key in ("pronAr", "audioUrl", "iraqi", "note", "pos", "kind", "role", "formula"):
+        if not str(target.get(opt_key) or "").strip() and str(source.get(opt_key) or "").strip():
+            target[opt_key] = str(source[opt_key]).strip()
+    for arr_key in ("examples", "exampleAudioUrls"):
+        if not target.get(arr_key) and isinstance(source.get(arr_key), list) and source[arr_key]:
+            target[arr_key] = source[arr_key]
+
+
+def merge_with_local_sync_state(client_payload: dict) -> dict:
+    """Thread-safely merge incoming items & SM-2 progressMap into sync_state.json by latest updatedAt."""
+    now_ms = int(time.time() * 1000)
+    inc_items = client_payload.get("items") if isinstance(client_payload.get("items"), dict) else {}
+    inc_prog = client_payload.get("progressMap") if isinstance(client_payload.get("progressMap"), dict) else {}
+
+    with SYNC_LOCK:
+        state = _load_sync_state_unlocked()
+        srv_items = state["items"]
+        srv_prog = state["progressMap"]
+
+        added_count = 0
+        updated_count = 0
+        id_remap = {}  # incoming duplicate-text ID -> canonical server ID
+
+        # 1. Merge study/review cards (sentences, words, tenses)
+        for sec in CARD_SECTIONS:
+            existing_list = srv_items.get(sec) or []
+            by_id = {}
+            by_norm = {}
+            for idx, item in enumerate(existing_list):
+                cid = str(item.get("id") or "").strip()
+                nk = _norm_key(item.get("en"))
+                if cid:
+                    by_id[cid] = idx
+                if nk and nk not in by_norm:
+                    by_norm[nk] = idx
+
+            for raw_card in inc_items.get(sec) or []:
+                if not isinstance(raw_card, dict):
+                    continue
+                en = str(raw_card.get("en") or "").strip()
+                msa = str(raw_card.get("msa") or "").strip()
+                if not en or not msa:
+                    continue
+                cid = re.sub(r"[^A-Za-z0-9_.:-]", "_", str(raw_card.get("id") or "").strip()) or f"{sec[0]}_{now_ms}"
+                nk = _norm_key(en)
+                card_copy = dict(raw_card)
+                card_copy["id"] = cid
+                card_copy["en"] = en
+                card_copy["msa"] = msa
+
+                match_idx = by_id.get(cid)
+                if match_idx is None and nk in by_norm:
+                    match_idx = by_norm[nk]
+
+                if match_idx is None:
+                    existing_list.append(card_copy)
+                    new_idx = len(existing_list) - 1
+                    by_id[cid] = new_idx
+                    if nk:
+                        by_norm[nk] = new_idx
+                    added_count += 1
+                else:
+                    srv_card = existing_list[match_idx]
+                    canon_id = str(srv_card.get("id") or cid)
+                    if cid != canon_id:
+                        id_remap[cid] = canon_id
+                    inc_ts = _extract_ts(card_copy)
+                    srv_ts = _extract_ts(srv_card)
+                    if inc_ts > srv_ts:
+                        merged_card = dict(srv_card)
+                        merged_card.update(card_copy)
+                        merged_card["id"] = canon_id
+                        _fill_missing_optional_fields(merged_card, srv_card)
+                        existing_list[match_idx] = merged_card
+                        updated_count += 1
+                    else:
+                        _fill_missing_optional_fields(srv_card, card_copy)
+
+            srv_items[sec] = existing_list
+
+        # 2. Merge dialogues
+        dlg_list = srv_items.get("dialogues") or []
+        dlg_by_id = {}
+        dlg_by_title = {}
+        for idx, dlg in enumerate(dlg_list):
+            did = str(dlg.get("id") or "").strip()
+            tk = _norm_key(dlg.get("title"))
+            if did:
+                dlg_by_id[did] = idx
+            if tk and tk not in dlg_by_title:
+                dlg_by_title[tk] = idx
+
+        for raw_dlg in inc_items.get("dialogues") or []:
+            if not isinstance(raw_dlg, dict):
+                continue
+            title = str(raw_dlg.get("title") or "").strip()
+            if not title:
+                continue
+            did = re.sub(r"[^A-Za-z0-9_.:-]", "_", str(raw_dlg.get("id") or "").strip()) or f"d_{now_ms}"
+            tk = _norm_key(title)
+            dlg_copy = dict(raw_dlg)
+            dlg_copy["id"] = did
+            dlg_copy["title"] = title
+            dlg_copy["audioId"] = None  # local IndexedDB blob IDs are device-specific
+
+            match_idx = dlg_by_id.get(did)
+            if match_idx is None and tk in dlg_by_title:
+                match_idx = dlg_by_title[tk]
+
+            if match_idx is None:
+                dlg_list.append(dlg_copy)
+                new_idx = len(dlg_list) - 1
+                dlg_by_id[did] = new_idx
+                if tk:
+                    dlg_by_title[tk] = new_idx
+                added_count += 1
+            else:
+                srv_dlg = dlg_list[match_idx]
+                canon_did = str(srv_dlg.get("id") or did)
+                inc_ts = _extract_ts(dlg_copy)
+                srv_ts = _extract_ts(srv_dlg)
+                if inc_ts > srv_ts:
+                    dlg_copy["id"] = canon_did
+                    dlg_list[match_idx] = dlg_copy
+                    updated_count += 1
+
+        srv_items["dialogues"] = dlg_list
+
+        # 3. Merge SM-2 progressMap by latest updatedAt (with fallback to lastReviewed / studiedAt)
+        for raw_cid, p_val in inc_prog.items():
+            if not isinstance(p_val, dict):
+                continue
+            clean_cid = id_remap.get(str(raw_cid), str(raw_cid))
+            inc_pts = _extract_ts(p_val, ("lastReviewed", "studiedAt"))
+            p_copy = dict(p_val)
+            if inc_pts > 0 and not p_copy.get("updatedAt"):
+                p_copy["updatedAt"] = inc_pts
+
+            if clean_cid not in srv_prog:
+                srv_prog[clean_cid] = p_copy
+                added_count += 1
+            else:
+                srv_pts = _extract_ts(srv_prog[clean_cid], ("lastReviewed", "studiedAt"))
+                if inc_pts > srv_pts:
+                    srv_prog[clean_cid] = p_copy
+                    updated_count += 1
+
+        # 4. Reconcile card review flags with merged SM-2 schedules
+        for sec in CARD_SECTIONS:
+            for card in srv_items.get(sec) or []:
+                cid = str(card.get("id") or "")
+                p = srv_prog.get(cid)
+                if isinstance(p, dict) and (p.get("due") or p.get("dueAt")):
+                    card["status"] = "review"
+                    card["inReview"] = True
+
+        total_items = sum(len(srv_items.get(sec) or []) for sec in CONTENT_SECTIONS)
+        state["updatedAt"] = now_ms
+        _save_sync_state_unlocked(state)
+
+        return {
+            "ok": True,
+            "serverTime": now_ms,
+            "items": srv_items,
+            "progressMap": srv_prog,
+            "summary": {
+                "added": added_count,
+                "updated": updated_count,
+                "total": total_items,
+                "totalProgress": len(srv_prog),
+            },
+        }
+
+
 class QabasHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Qabas-Pin")
         self.send_header("Access-Control-Allow-Private-Network", "true")
 
     def _send(self, code, body=b"", ctype=None):
@@ -269,6 +567,8 @@ class QabasHandler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/tts":
             self._handle_tts()
+        elif path == "/sync":
+            self._handle_sync()
         elif path == "/imports/ack":
             try:
                 data = self._read_json_body()
@@ -278,6 +578,23 @@ class QabasHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(exc)})
         else:
             self._send(404)
+
+    def _handle_sync(self):
+        try:
+            data = self._read_json_body()
+            if not isinstance(data, dict):
+                self._json(400, {"ok": False, "error": "invalid_json", "message": "بيانات المزامنة غير صالحة"})
+                return
+            header_pin = self.headers.get("X-Qabas-Pin")
+            candidate_pin = header_pin if header_pin is not None else data.get("pin")
+            if not verify_sync_pin(candidate_pin):
+                self._json(401, {"ok": False, "error": "invalid_pin", "message": "رمز PIN غير صحيح"})
+                return
+            merged = merge_with_local_sync_state(data)
+            self._json(200, merged)
+        except Exception as exc:  # noqa: BLE001
+            log(f"sync error: {exc}")
+            self._json(400, {"ok": False, "error": "sync_failed", "message": str(exc)[:200]})
 
     def _handle_tts(self):
         try:
@@ -312,17 +629,40 @@ class QabasServer(ThreadingHTTPServer):
         log(f"socket error from {client_address}: {exc!r}")
 
 
-def main():
+def main(argv=None):
+    global ACTIVE_SYNC_PIN
+    parser = argparse.ArgumentParser(description="Qabas local TTS & Wi-Fi Sync server")
+    parser.add_argument("--lan", action="store_true", help="Listen on 0.0.0.0 so phones on the same Wi-Fi can sync")
+    parser.add_argument("--pin", type=str, default="", help="Custom 6-digit PIN for POST /sync (optional)")
+    parser.add_argument("--port", type=int, default=PORT, help=f"TCP port to bind (default: {PORT})")
+    args = parser.parse_args(argv)
+
     _setup_silent_streams()
     ensure_import_dirs()
+    ACTIVE_SYNC_PIN = load_or_create_sync_pin(args.pin)
+    bind_host = "0.0.0.0" if args.lan else HOST
+    bind_port = args.port
+
     try:
-        server = QabasServer((HOST, PORT), QabasHandler)
+        server = QabasServer((bind_host, bind_port), QabasHandler)
     except OSError as exc:
-        log(f"cannot bind {HOST}:{PORT} (already running?): {exc}")
-        print(f"Port {PORT} unavailable (server already running?): {exc}")
+        log(f"cannot bind {bind_host}:{bind_port} (already running?): {exc}")
+        print(f"Port {bind_port} unavailable (server already running?): {exc}")
         return 1
-    log(f"server started on http://{HOST}:{PORT} serving {find_latest_app()}")
-    print(f"Qabas server running at http://{HOST}:{PORT}  (app: {find_latest_app()})")
+
+    app_name = find_latest_app()
+    log(f"server started on http://{bind_host}:{bind_port} (lan={args.lan}) serving {app_name}")
+    print(f"Qabas server running at http://127.0.0.1:{bind_port}  (app: {app_name})")
+    if args.lan:
+        lan_ip = detect_lan_ip()
+        print("=" * 54)
+        print("  Qabas Local Wi-Fi Sync Enabled (--lan)")
+        print(f"  LAN Address : http://{lan_ip}:{bind_port}")
+        print(f"  Sync PIN    : {ACTIVE_SYNC_PIN}")
+        print("=" * 54)
+    else:
+        print(f"Local Sync PIN: {ACTIVE_SYNC_PIN}  (pass --lan to sync with phone over Wi-Fi)")
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:

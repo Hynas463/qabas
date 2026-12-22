@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v7';
+const CACHE_NAME = 'qabas-shell-v8';
 
 const CORE_ASSETS = [
   './',
@@ -49,9 +49,10 @@ function isExcludedRequest(request, url) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
 
   const p = url.pathname;
-  // Never cache local TTS server or dynamic API endpoints
+  // Never cache local TTS / Wi-Fi Sync server or dynamic API endpoints
   if (
     p === '/tts' || p.startsWith('/tts/') || p.endsWith('/tts') ||
+    p === '/sync' || p.startsWith('/sync/') || p.endsWith('/sync') ||
     p === '/health' || p.endsWith('/health') ||
     p === '/imports' || p.startsWith('/imports/') || p.includes('/imports/') ||
     p === '/api' || p.startsWith('/api/') || p.includes('/api/')
@@ -64,8 +65,8 @@ function isExcludedRequest(request, url) {
     return true;
   }
 
-  // Never cache cross-origin calls to a local TTS server from a hosted PWA
-  if (url.origin !== self.location.origin && (url.hostname === '127.0.0.1' || url.hostname === 'localhost')) {
+  // Never cache cross-origin calls to a local/LAN server from a hosted PWA
+  if (url.origin !== self.location.origin && !UI_CDN_HOSTS.has(url.hostname)) {
     return true;
   }
 

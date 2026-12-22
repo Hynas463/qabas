@@ -1286,3 +1286,400 @@ function closeMiniAudio() {
   document.getElementById('miniAudioPlayer').classList.add('hidden');
 }
 
+/*************************************************************************
+ * 7b. PIN-PROTECTED LOCAL WI-FI SYNC ENGINE (POST /sync + updatedAt Merge)
+ *************************************************************************/
+function normalizeWifiServerUrl(raw) {
+  let s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    let base = `${u.protocol}//${u.host}${u.pathname || ''}`.replace(/\/+$/, '');
+    if (base.toLowerCase().endsWith('/sync')) base = base.slice(0, -5);
+    return base;
+  } catch {
+    return '';
+  }
+}
+
+function getItemUpdatedAt(obj) {
+  if (!obj || typeof obj !== 'object') return 0;
+  const v = Number(obj.updatedAt);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+function getProgUpdatedAt(p) {
+  if (!p || typeof p !== 'object') return 0;
+  for (const k of ['updatedAt', 'lastReviewed', 'studiedAt']) {
+    const v = Number(p[k]);
+    if (Number.isFinite(v) && v > 0) return Math.floor(v);
+  }
+  return 0;
+}
+
+function isMixedContentWifiTarget(cleanBaseUrl) {
+  try {
+    if (window.location.protocol !== 'https:') return false;
+    const u = new URL(cleanBaseUrl);
+    if (u.protocol !== 'http:') return false;
+    // Browsers allow https -> http://127.0.0.1 / localhost as potentially trustworthy loopback
+    if (u.hostname === '127.0.0.1' || u.hostname === 'localhost') return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function saveWifiSyncSettings(showFeedback = true) {
+  const urlInp = document.getElementById('wifiSyncUrlInput');
+  const pinInp = document.getElementById('wifiSyncPinInput');
+  const rawUrl = urlInp ? urlInp.value.trim() : wifiSyncConfig.serverUrl;
+  const rawPin = (pinInp ? pinInp.value : wifiSyncConfig.pin).trim();
+
+  if (!rawUrl) {
+    wifiSyncConfig.serverUrl = '';
+    wifiSyncConfig.pin = rawPin;
+    persistWifiSyncConfig();
+    if (showFeedback) showToast('أدخل عنوان الخادم المحلي أولاً (مثل http://192.168.1.10:8765)');
+    return false;
+  }
+
+  const cleanUrl = normalizeWifiServerUrl(rawUrl);
+  if (!cleanUrl) {
+    if (showFeedback) showToast('صيغة عنوان الخادم غير صحيحة — مثال: http://192.168.1.10:8765');
+    return false;
+  }
+
+  wifiSyncConfig.serverUrl = cleanUrl;
+  wifiSyncConfig.pin = rawPin;
+  if (urlInp && urlInp.value !== cleanUrl) urlInp.value = cleanUrl;
+
+  // Enable auto-sync automatically once both URL & PIN are saved (unless user manually toggled it off)
+  if (cleanUrl && rawPin && !wifiSyncConfig.autoSyncTouched) {
+    wifiSyncConfig.autoSync = true;
+  }
+  persistWifiSyncConfig();
+  wifiSyncRuntime.errorMsg = '';
+  if (showFeedback) {
+    if (currentView === 'settings') render();
+    showToast(rawPin ? 'تم حفظ إعدادات المزامنة عبر Wi-Fi ✓' : 'تم حفظ عنوان الخادم — أدخل رمز الـ PIN للمزامنة');
+  }
+  return !!(cleanUrl && rawPin);
+}
+
+function toggleWifiAutoSync() {
+  wifiSyncConfig.autoSync = !wifiSyncConfig.autoSync;
+  wifiSyncConfig.autoSyncTouched = true;
+  persistWifiSyncConfig();
+  if (currentView === 'settings') render();
+  showToast(wifiSyncConfig.autoSync ? 'تم تفعيل المزامنة التلقائية عند فتح التطبيق ✓' : 'تم إيقاف المزامنة التلقائية عند الفتح');
+}
+
+function mergeSyncResponseIntoLocal(serverData) {
+  if (!serverData || serverData.ok !== true || !serverData.items || typeof serverData.items !== 'object') {
+    return null;
+  }
+  const sItems = serverData.items;
+  const sProg = (serverData.progressMap && typeof serverData.progressMap === 'object') ? serverData.progressMap : {};
+
+  let localAdded = 0;
+  let localUpdated = 0;
+  const idRemap = new Map();
+  const usedIds = new Set();
+  Object.values(items).forEach(arr => (arr || []).forEach(x => x && x.id && usedIds.add(x.id)));
+
+  // 1. Merge sentences, words, tenses by ID or normalized English text using latest updatedAt
+  ['sentences', 'words', 'tenses'].forEach(sec => {
+    const locList = Array.isArray(items[sec]) ? items[sec] : (items[sec] = []);
+    const byId = new Map();
+    const byNorm = new Map();
+    locList.forEach(it => {
+      if (!it) return;
+      if (it.id) byId.set(it.id, it);
+      const nk = normalizeEnKey(it.en);
+      if (nk && !byNorm.has(nk)) byNorm.set(nk, it);
+    });
+
+    (Array.isArray(sItems[sec]) ? sItems[sec] : []).forEach(inc => {
+      if (!inc || !inc.en || !inc.msa) return;
+      const cleanEn = String(inc.en).trim();
+      const nk = normalizeEnKey(cleanEn);
+      if (!nk) return;
+      const incId = sanitizeId(inc.id, sec[0]);
+      const locCard = byId.get(incId) || byNorm.get(nk);
+
+      if (!locCard) {
+        let finalId = incId;
+        if (usedIds.has(finalId)) finalId = `${sec[0]}_${Date.now()}_sy_${localAdded}`;
+        usedIds.add(finalId);
+        if (inc.id && inc.id !== finalId) idRemap.set(String(inc.id), finalId);
+        const clone = buildImportedObject(inc, cleanEn, finalId, String(inc.topic || 'عام').trim() || 'عام', !!inc.favorite);
+        clone.updatedAt = getItemUpdatedAt(inc);
+        locList.push(clone);
+        byId.set(finalId, clone);
+        byNorm.set(nk, clone);
+        localAdded++;
+      } else {
+        if (inc.id && inc.id !== locCard.id) idRemap.set(String(inc.id), locCard.id);
+        const incTs = getItemUpdatedAt(inc);
+        const locTs = getItemUpdatedAt(locCard);
+        if (incTs > locTs) {
+          const keepId = locCard.id;
+          locCard.en = cleanEn;
+          locCard.msa = String(inc.msa).trim();
+          locCard.iraqi = String(inc.iraqi || '').trim();
+          locCard.topic = String(inc.topic || locCard.topic || 'عام').trim() || 'عام';
+          locCard.note = String(inc.note || '').trim();
+          locCard.favorite = !!inc.favorite;
+          if (inc.pronAr && String(inc.pronAr).trim()) locCard.pronAr = String(inc.pronAr).trim();
+          if (inc.audioUrl && String(inc.audioUrl).trim()) locCard.audioUrl = String(inc.audioUrl).trim();
+          if (inc.pos !== undefined) locCard.pos = String(inc.pos || '').trim();
+          if (inc.kind !== undefined) locCard.kind = String(inc.kind || '').trim();
+          if (inc.role !== undefined) locCard.role = String(inc.role || '').trim();
+          if (inc.formula !== undefined) locCard.formula = String(inc.formula || '').trim();
+          if (Array.isArray(inc.examples)) locCard.examples = inc.examples.map(x => String(x || '').trim()).filter(Boolean);
+          if (Array.isArray(inc.exampleAudioUrls)) locCard.exampleAudioUrls = inc.exampleAudioUrls.map(x => String(x || '').trim());
+          locCard.id = keepId;
+          locCard.updatedAt = incTs;
+          localUpdated++;
+        } else {
+          fillMissingCardTextFields(locCard, inc, true);
+        }
+      }
+    });
+  });
+
+  // 2. Merge dialogues by ID or normalized title using latest updatedAt (preserving device-local audioId)
+  const locDlgs = Array.isArray(items.dialogues) ? items.dialogues : (items.dialogues = []);
+  const dlgById = new Map();
+  const dlgByTitle = new Map();
+  locDlgs.forEach(d => {
+    if (!d) return;
+    if (d.id) dlgById.set(d.id, d);
+    const tk = normalizeEnKey(d.title);
+    if (tk && !dlgByTitle.has(tk)) dlgByTitle.set(tk, d);
+  });
+
+  (Array.isArray(sItems.dialogues) ? sItems.dialogues : []).forEach(incD => {
+    const cleanDlg = sanitizePackDialogue(incD);
+    if (!cleanDlg) return;
+    const tk = normalizeEnKey(cleanDlg.title);
+    const locD = dlgById.get(cleanDlg.id) || dlgByTitle.get(tk);
+    const incTs = getItemUpdatedAt(incD);
+
+    if (!locD) {
+      let finalId = cleanDlg.id;
+      if (usedIds.has(finalId)) finalId = `d_${Date.now()}_sy_${localAdded}`;
+      usedIds.add(finalId);
+      cleanDlg.id = finalId;
+      cleanDlg.favorite = !!incD.favorite;
+      cleanDlg.audioId = null;
+      cleanDlg.updatedAt = incTs;
+      locDlgs.push(cleanDlg);
+      dlgById.set(finalId, cleanDlg);
+      if (tk) dlgByTitle.set(tk, cleanDlg);
+      localAdded++;
+    } else {
+      const locTs = getItemUpdatedAt(locD);
+      if (incTs > locTs) {
+        const keepId = locD.id;
+        const keepAudioId = locD.audioId || null;
+        Object.assign(locD, cleanDlg, {
+          id: keepId,
+          audioId: keepAudioId,
+          favorite: !!incD.favorite,
+          updatedAt: incTs
+        });
+        localUpdated++;
+      } else {
+        fillMissingDialogueLineFields(locD, cleanDlg, true);
+      }
+    }
+  });
+
+  // 3. Merge SM-2 progressMap by latest updatedAt (with lastReviewed / studiedAt fallback)
+  Object.entries(sProg).forEach(([rawId, incP]) => {
+    if (!incP || typeof incP !== 'object') return;
+    const targetId = idRemap.get(rawId) || rawId;
+    const incPTs = getProgUpdatedAt(incP);
+    const curP = progressMap[targetId];
+    if (!curP) {
+      progressMap[targetId] = JSON.parse(JSON.stringify(incP));
+      localAdded++;
+    } else {
+      const curPTs = getProgUpdatedAt(curP);
+      if (incPTs > curPTs) {
+        progressMap[targetId] = JSON.parse(JSON.stringify(incP));
+        localUpdated++;
+      }
+    }
+  });
+
+  // 4. Reconcile status / inReview flags with merged SM-2 schedules
+  ['sentences', 'words', 'tenses'].forEach(sec => {
+    (items[sec] || []).forEach(it => {
+      if (it && hasSm2Schedule(it)) {
+        it.status = 'review';
+        it.inReview = true;
+      }
+    });
+  });
+
+  persistItems();
+  persistProgress();
+  scheduleNextDueRefresh();
+
+  const srvSum = serverData.summary || {};
+  const totalItemsCount = Object.values(items).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0);
+  const totalProgCount = Object.keys(progressMap).length;
+  const combinedAdded = Math.max(localAdded, Number(srvSum.added) || 0);
+  const combinedUpdated = Math.max(localUpdated, Number(srvSum.updated) || 0);
+
+  return {
+    localAdded,
+    localUpdated,
+    serverAdded: Number(srvSum.added) || 0,
+    serverUpdated: Number(srvSum.updated) || 0,
+    added: combinedAdded,
+    updated: combinedUpdated,
+    totalItems: totalItemsCount,
+    totalProgress: totalProgCount
+  };
+}
+
+async function runWifiSync(opts = {}) {
+  const silent = !!opts.silent;
+  const timeoutMs = Number(opts.timeoutMs) || (silent ? 3000 : 8000);
+
+  if (wifiSyncRuntime.running) return false;
+
+  if (!silent) {
+    saveWifiSyncSettings(false);
+  }
+
+  const cleanUrl = normalizeWifiServerUrl(wifiSyncConfig.serverUrl);
+  const pin = String(wifiSyncConfig.pin || '').trim();
+
+  if (!cleanUrl || !pin) {
+    if (!silent) {
+      wifiSyncRuntime.statusOk = false;
+      wifiSyncRuntime.errorMsg = 'أدخل عنوان الخادم المحلي (مثل http://192.168.1.10:8765) ورمز الـ PIN المكوّن من 6 أرقام أولاً.';
+      if (currentView === 'settings') render();
+      showToast('أدخل عنوان الخادم ورمز الـ PIN أولاً');
+    }
+    return false;
+  }
+
+  wifiSyncRuntime.running = true;
+  if (!silent) {
+    wifiSyncRuntime.errorMsg = '';
+    if (currentView === 'settings' && settingsSubPage === 'wifiSync') render();
+  }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${cleanUrl}/sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Qabas-Pin': pin
+      },
+      body: JSON.stringify({
+        app: APP_NAME,
+        version: APP_VERSION,
+        sentAt: Date.now(),
+        items,
+        progressMap
+      }),
+      signal: ctrl.signal
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      if (!silent) {
+        wifiSyncRuntime.statusOk = false;
+        wifiSyncRuntime.errorMsg = 'رمز الـ PIN غير صحيح — تأكد من مطابقة الرمز المكوّن من 6 أرقام الظاهر في نافذة الخادم على الحاسوب.';
+        showToast('رمز الـ PIN غير صحيح ✕', 4000);
+      }
+      return false;
+    }
+
+    if (!res.ok) {
+      if (!silent) {
+        wifiSyncRuntime.statusOk = false;
+        wifiSyncRuntime.errorMsg = `ردّ الخادم برمز خطأ (${res.status}) — لم تتأثر بياناتك المحلية.`;
+        showToast(`تعذّرت المزامنة (${res.status})`, 3800);
+      }
+      return false;
+    }
+
+    const data = await res.json();
+    const merged = mergeSyncResponseIntoLocal(data);
+    if (!merged) {
+      if (!silent) {
+        wifiSyncRuntime.statusOk = false;
+        wifiSyncRuntime.errorMsg = 'استجابة غير متوقعة من الخادم — بقيت بياناتك المحلية محفوظة دون تغيير.';
+        showToast('تعذّر قراءة استجابة المزامنة');
+      }
+      return false;
+    }
+
+    const stamp = new Date().toLocaleString('ar', {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    wifiSyncConfig.lastSyncAt = stamp;
+    wifiSyncConfig.lastSummary = `مضاف: ${merged.added} • محدّث: ${merged.updated} • الإجمالي: ${merged.totalItems} عنصر (${merged.totalProgress} في المراجعة)`;
+    persistWifiSyncConfig();
+
+    wifiSyncRuntime.statusOk = true;
+    wifiSyncRuntime.errorMsg = '';
+
+    const activeTag = document.activeElement?.tagName;
+    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) {
+      render();
+    }
+    if (!silent) {
+      showToast(`تمت المزامنة بنجاح: مضاف ${merged.added} • محدّث ${merged.updated} ✓`, 4200);
+    }
+    return true;
+  } catch (err) {
+    if (!silent) {
+      wifiSyncRuntime.statusOk = false;
+      if (isMixedContentWifiTarget(cleanUrl)) {
+        wifiSyncRuntime.errorMsg = `منع المتصفح الاتصال غير الآمن (Mixed Content) من صفحة HTTPS إلى عنوان HTTP محلي (${cleanUrl}). افتح ${cleanUrl} مباشرة في متصفح الهاتف عبر Wi-Fi أو اسمح بالمحتوى غير الآمن لهذا الموقع من إعدادات المتصفح — بياناتك المحلية لم تتأثر.`;
+        showToast('حظر المتصفح اتصال HTTP من صفحة HTTPS (Mixed Content)', 4800);
+      } else if (err && err.name === 'AbortError') {
+        wifiSyncRuntime.errorMsg = `انتهت مهلة الاتصال بالخادم (${cleanUrl}) — تأكد أن الهاتف والحاسوب على نفس شبكة Wi-Fi وأن الخادم يعمل بخيار --lan.`;
+        showToast('انتهت مهلة الاتصال بالخادم المحلي', 4000);
+      } else {
+        wifiSyncRuntime.errorMsg = `تعذّر الوصول إلى الخادم المحلي (${cleanUrl}) — تحقق من تشغيل python qabas_tts_server.py --lan واتصال الجهازين بنفس شبكة Wi-Fi. بياناتك المحلية بأمان.`;
+        showToast('تعذّر الاتصال بخادم المزامنة المحلي', 4000);
+      }
+    }
+    return false;
+  } finally {
+    clearTimeout(timer);
+    wifiSyncRuntime.running = false;
+    if (!silent && currentView === 'settings' && settingsSubPage === 'wifiSync') {
+      const activeTag = document.activeElement?.tagName;
+      if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) render();
+    }
+  }
+}
+
+function triggerManualWifiSync() {
+  runWifiSync({ silent: false, timeoutMs: 8000 });
+}
+
+function runStartupAutoWifiSync() {
+  if (!wifiSyncConfig.autoSync) return;
+  if (!normalizeWifiServerUrl(wifiSyncConfig.serverUrl) || !String(wifiSyncConfig.pin || '').trim()) return;
+  // Silent 3s background sync; never blocks UI startup and silently ignores offline/network errors
+  setTimeout(() => {
+    runWifiSync({ silent: true, timeoutMs: 3000 }).catch(() => {});
+  }, 150);
+}
+
