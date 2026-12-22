@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with strict API/TTS cache exclusions */
-const CACHE_NAME = 'qabas-shell-v1';
+const CACHE_NAME = 'qabas-shell-v2';
 
 const CORE_ASSETS = [
   './',
