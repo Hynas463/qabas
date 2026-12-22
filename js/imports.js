@@ -1125,20 +1125,25 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
     inReview: false
   };
   if (r.pronAr !== undefined && String(r.pronAr).trim()) obj.pronAr = String(r.pronAr).trim();
+  if (r.audioUrl !== undefined && String(r.audioUrl).trim()) obj.audioUrl = String(r.audioUrl).trim();
   if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
   if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
   if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
   if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
   if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+  if (Array.isArray(r.exampleAudioUrls)) {
+    const eau = r.exampleAudioUrls.map(x => String(x || '').trim());
+    if (eau.some(Boolean)) obj.exampleAudioUrls = eau;
+  }
   return obj;
 }
 
-// Fills missing optional text/content fields (such as pronAr) on an existing card
+// Fills missing optional text/content fields (such as pronAr & audioUrl) on an existing card
 // WITHOUT duplicating the card and WITHOUT touching SM-2 progressMap, due dates, status, or favorite.
 function fillMissingCardTextFields(prev, r) {
   if (!prev || !r || typeof r !== 'object') return false;
   let updated = false;
-  const textKeys = ['pronAr', 'iraqi', 'note', 'pos', 'kind', 'role', 'formula'];
+  const textKeys = ['pronAr', 'audioUrl', 'iraqi', 'note', 'pos', 'kind', 'role', 'formula'];
   textKeys.forEach(k => {
     const cur = prev[k] !== undefined && prev[k] !== null ? String(prev[k]).trim() : '';
     const inc = r[k] !== undefined && r[k] !== null ? String(r[k]).trim() : '';
@@ -1154,6 +1159,25 @@ function fillMissingCardTextFields(prev, r) {
       updated = true;
     }
   }
+  if ((!Array.isArray(prev.exampleAudioUrls) || !prev.exampleAudioUrls.some(Boolean)) && Array.isArray(r.exampleAudioUrls)) {
+    const eau = r.exampleAudioUrls.map(x => String(x || '').trim());
+    if (eau.some(Boolean)) {
+      prev.exampleAudioUrls = eau;
+      updated = true;
+    }
+  }
+  return updated;
+}
+
+function fillMissingDialogueLineFields(existingDlg, cleanDlg) {
+  if (!existingDlg || !cleanDlg || !Array.isArray(existingDlg.lines) || !Array.isArray(cleanDlg.lines)) return false;
+  let updated = false;
+  existingDlg.lines.forEach((line, idx) => {
+    const inc = cleanDlg.lines[idx];
+    if (!line || !inc || normalizeEnKey(line.en) !== normalizeEnKey(inc.en)) return;
+    if (!line.audioUrl && inc.audioUrl) { line.audioUrl = inc.audioUrl; updated = true; }
+    if (!line.gender && inc.gender) { line.gender = inc.gender; updated = true; }
+  });
   return updated;
 }
 
@@ -1250,6 +1274,7 @@ function sanitizePackCard(it, sec) {
   };
   if (!card.en || !card.msa) return null;
   if (it.pronAr !== undefined && String(it.pronAr).trim()) card.pronAr = String(it.pronAr).trim();
+  if (it.audioUrl !== undefined && String(it.audioUrl).trim()) card.audioUrl = String(it.audioUrl).trim();
   if (it.pos !== undefined && String(it.pos).trim()) card.pos = String(it.pos).trim();
   if (it.kind !== undefined && String(it.kind).trim()) card.kind = String(it.kind).trim();
   if (it.role !== undefined && String(it.role).trim()) card.role = String(it.role).trim();
@@ -1257,6 +1282,10 @@ function sanitizePackCard(it, sec) {
   if (Array.isArray(it.examples)) {
     const ex = it.examples.map(x => String(x || '').trim()).filter(Boolean);
     if (ex.length) card.examples = ex;
+  }
+  if (Array.isArray(it.exampleAudioUrls)) {
+    const eau = it.exampleAudioUrls.map(x => String(x || '').trim());
+    if (eau.some(Boolean)) card.exampleAudioUrls = eau;
   }
   return card;
 }
@@ -1283,6 +1312,9 @@ function sanitizePackDialogue(d) {
         const rawG = String(l.gender ?? '').trim().toLowerCase();
         if (rawG === 'male' || rawG === 'female' || rawG === 'unknown') {
           cleanLine.gender = rawG;
+        }
+        if (l.audioUrl !== undefined && String(l.audioUrl).trim()) {
+          cleanLine.audioUrl = String(l.audioUrl).trim();
         }
         return cleanLine;
       }),
@@ -1420,9 +1452,13 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
       const cleanDlg = sanitizePackDialogue(d);
       if (!cleanDlg) return;
       const normTitle = normalizeEnKey(cleanDlg.title);
-      const isDup = (items.dialogues || []).some(x => normalizeEnKey(x.title) === normTitle) ||
-        addedDialogues.some(x => normalizeEnKey(x.title) === normTitle);
-      if (isDup) {
+      const existingDlg = (items.dialogues || []).find(x => normalizeEnKey(x.title) === normTitle);
+      if (existingDlg) {
+        if (fillMissingDialogueLineFields(existingDlg, cleanDlg)) updated++;
+        else skipped++;
+        return;
+      }
+      if (addedDialogues.some(x => normalizeEnKey(x.title) === normTitle)) {
         skipped++;
         return;
       }

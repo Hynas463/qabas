@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v4';
+const CACHE_NAME = 'qabas-shell-v5';
 
 const CORE_ASSETS = [
   './',
@@ -18,7 +18,8 @@ const CORE_ASSETS = [
   './icons/favicon-32.png',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './packs/audio-map.json'
 ];
 
 const UI_CDN_HOSTS = new Set([
@@ -27,8 +28,14 @@ const UI_CDN_HOSTS = new Set([
   'fonts.gstatic.com'
 ]);
 
-function isPacksManifestOrCatalog(url) {
+function isAudioMapRequest(url) {
   const p = url.pathname;
+  return p === '/packs/audio-map.json' || p.endsWith('/packs/audio-map.json');
+}
+
+function isPacksDynamicOrAudio(url) {
+  const p = url.pathname;
+  if (isAudioMapRequest(url)) return false;
   return (
     p === '/packs/manifest.json' ||
     p.endsWith('/packs/manifest.json') ||
@@ -108,8 +115,9 @@ self.addEventListener('fetch', (event) => {
 
   if (isExcludedRequest(event.request, url)) return;
 
-  // Exclude packs/manifest.json & downloadable packs from permanent cache (Network-First)
-  if (url.origin === self.location.origin && isPacksManifestOrCatalog(url)) {
+  // Exclude packs/manifest.json, pack JSONs, and packs/audio/*.mp3 from permanent SW cache
+  // (MP3 blobs are stored directly once inside IndexedDB ttsCache by TTSEngine)
+  if (url.origin === self.location.origin && isPacksDynamicOrAudio(url)) {
     event.respondWith(
       fetch(new Request(event.request, { cache: 'no-store' }))
     );
@@ -118,7 +126,7 @@ self.addEventListener('fetch', (event) => {
 
   const isLocalHost = self.location.hostname === '127.0.0.1' || self.location.hostname === 'localhost';
 
-  // Same-origin app shell assets
+  // Same-origin app shell assets (and packs/audio-map.json)
   if (url.origin === self.location.origin) {
     const isNav = event.request.mode === 'navigate';
 
@@ -140,8 +148,8 @@ self.addEventListener('fetch', (event) => {
         return Response.error();
       });
 
-    if (isLocalHost) {
-      // Network-first on localhost so local edits show up immediately, falling back to cache offline
+    if (isLocalHost || isAudioMapRequest(url)) {
+      // Network-first so fresh audio-map & localhost edits load immediately, falling back to cache offline
       event.respondWith(fetchAndCache().catch(matchFallback));
     } else {
       // Stale-while-revalidate on phone / remote hosting for instant offline-first startup

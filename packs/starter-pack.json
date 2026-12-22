@@ -2,8 +2,8 @@
   "type": "qabas-content-pack",
   "app": "قبس",
   "packId": "starter-pack",
-  "version": "1.0.0",
-  "contentVersion": 1,
+  "version": "1.1.0",
+  "contentVersion": 2,
   "exportedAt": "2026-12-22T17:20:00Z",
   "topics": {
     "sentences": [
@@ -40,7 +40,8 @@
         "iraqi": "تكدر توضّح شنو تقصد بهذا الشي؟",
         "pronAr": "كُد يو كلا-رِ-فاي وَت يو مين باي ذات؟",
         "topic": "التواصل اليومي",
-        "note": "صيغة لبقة لطلب التوضيح في النقاشات والاجتماعات."
+        "note": "صيغة لبقة لطلب التوضيح في النقاشات والاجتماعات.",
+        "audioUrl": "packs/audio/sp_s_1.mp3"
       },
       {
         "id": "sp_s_2",
@@ -49,7 +50,8 @@
         "iraqi": "راح عن بالي الوقت كلش وأني أقرأ.",
         "pronAr": "آي كَم-بليت-لي لوست تراك أوف تايم وايل ري-دِنغ",
         "topic": "التواصل اليومي",
-        "note": "تعبير lose track of time يعني الانشغال حتى نسيان الوقت."
+        "note": "تعبير lose track of time يعني الانشغال حتى نسيان الوقت.",
+        "audioUrl": "packs/audio/sp_s_2.mp3"
       },
       {
         "id": "sp_s_3",
@@ -58,7 +60,8 @@
         "iraqi": "خل أتأكد من الأرقام مرة ثانية قبل ما نكمّل.",
         "pronAr": "لِت مي دَب-ل تشِك ذَ فِغ-َرز بي-فور وي برو-سيد",
         "topic": "العمل",
-        "note": "figures هنا تعني الأرقام أو الإحصاءات."
+        "note": "figures هنا تعني الأرقام أو الإحصاءات.",
+        "audioUrl": "packs/audio/sp_s_3.mp3"
       },
       {
         "id": "sp_s_4",
@@ -67,7 +70,8 @@
         "iraqi": "واجهتنا مشكلة ما متوقعيها وقت الفحص.",
         "pronAr": "وي ران إن-تو آن أَن-إكس-بِك-تِد إش-يو ديو-رِنغ تِس-تِنغ",
         "topic": "العمل",
-        "note": "run into تعني يواجه أو يصادف مشكلة."
+        "note": "run into تعني يواجه أو يصادف مشكلة.",
+        "audioUrl": "packs/audio/sp_s_4.mp3"
       },
       {
         "id": "sp_s_5",
@@ -76,7 +80,8 @@
         "iraqi": "شكد يطوّل الطريق لحد صالة المطار؟",
         "pronAr": "هاو لونغ دَز إت تيك تو غِت تو ذَ تير-مِ-نَل؟",
         "topic": "السفر",
-        "note": "قالب عملي للسؤال عن المدة الزمنية لأي رحلة."
+        "note": "قالب عملي للسؤال عن المدة الزمنية لأي رحلة.",
+        "audioUrl": "packs/audio/sp_s_5.mp3"
       },
       {
         "id": "sp_s_6",
@@ -85,7 +90,8 @@
         "iraqi": "أريد مقعد يم الشباك إذا متوفّر.",
         "pronAr": "آيد لايك أ وِن-دو سيت إف وَن إز أ-فاي-لَ-بَل",
         "topic": "السفر",
-        "note": "عكسها aisle seat أي مقعد بجانب الممر."
+        "note": "عكسها aisle seat أي مقعد بجانب الممر.",
+        "audioUrl": "packs/audio/sp_s_6.mp3"
       },
       {
         "id": "sp_s_7",
@@ -94,7 +100,8 @@
         "iraqi": "الكثافة تتعرّف بأنها الكتلة على وحدة الحجم.",
         "pronAr": "دِن-سِ-تي إز دي-فايند آز ماس بير يو-نِت فول-يوم",
         "topic": "جمل علمية وتعريفات",
-        "note": "صيغة المبني للمجهول is defined as شائعة في التعريفات العلمية."
+        "note": "صيغة المبني للمجهول is defined as شائعة في التعريفات العلمية.",
+        "audioUrl": "packs/audio/sp_s_7.mp3"
       },
       {
         "id": "sp_s_8",
@@ -103,7 +110,8 @@
         "iraqi": "درجة الحرارة تأثّر مباشرة على لزوجة النفط الخام.",
         "pronAr": "تِم-برَ-تْشَر داي-رِكت-لي أ-فِكتس ذَ فِس-كو-سِ-تي أوف كرود أويل",
         "topic": "جمل علمية وتعريفات",
-        "note": "لاحظ الفرق بين affect (فعل: يؤثر) و effect (اسم: أثر)."
+        "note": "لاحظ الفرق بين affect (فعل: يؤثر) و effect (اسم: أثر).",
+        "audioUrl": "packs/audio/sp_s_8.mp3"
       }
     ],
     "words": [
@@ -115,7 +123,8 @@
         "iraqi": "آخر موعد للتسليم",
         "pronAr": "دِد-لاين",
         "topic": "العمل",
-        "note": "We must submit the project before Friday's deadline."
+        "note": "We must submit the project before Friday's deadline.",
+        "audioUrl": "packs/audio/sp_w_1.mp3"
       },
       {
         "id": "sp_w_2",
@@ -125,7 +134,8 @@
         "iraqi": "يأجّل لوقت ثاني",
         "pronAr": "بوست-بون",
         "topic": "العمل",
-        "note": "رادف رسمي لـ put off."
+        "note": "رادف رسمي لـ put off.",
+        "audioUrl": "packs/audio/sp_w_2.mp3"
       },
       {
         "id": "sp_w_3",
@@ -135,7 +145,8 @@
         "iraqi": "يوضّح الفكرة",
         "pronAr": "كلا-رِ-فاي",
         "topic": "التواصل",
-        "note": "الاسم منها clarification (توضيح)."
+        "note": "الاسم منها clarification (توضيح).",
+        "audioUrl": "packs/audio/sp_w_3.mp3"
       },
       {
         "id": "sp_w_4",
@@ -145,7 +156,8 @@
         "iraqi": "ضروري وأساسي كلش",
         "pronAr": "إ-سِن-شَل",
         "topic": "التواصل",
-        "note": "Safety equipment is essential inside the laboratory."
+        "note": "Safety equipment is essential inside the laboratory.",
+        "audioUrl": "packs/audio/sp_w_4.mp3"
       },
       {
         "id": "sp_w_5",
@@ -155,7 +167,8 @@
         "iraqi": "توازن / حالة اتزان",
         "pronAr": "إي-كوِ-لِب-ري-يَم",
         "topic": "مصطلحات الدراسة",
-        "note": "Thermal equilibrium occurs when heat flow stops."
+        "note": "Thermal equilibrium occurs when heat flow stops.",
+        "audioUrl": "packs/audio/sp_w_5.mp3"
       },
       {
         "id": "sp_w_6",
@@ -165,7 +178,8 @@
         "iraqi": "نسبة التشبّع بالسوائل",
         "pronAr": "سا-تْشُ-راي-شَن",
         "topic": "مصطلحات الدراسة",
-        "note": "Fluid saturation is expressed as a fraction of pore volume."
+        "note": "Fluid saturation is expressed as a fraction of pore volume.",
+        "audioUrl": "packs/audio/sp_w_6.mp3"
       },
       {
         "id": "sp_w_7",
@@ -175,7 +189,8 @@
         "iraqi": "تدرّج (مثل تدرّج الضغط أو الحرارة)",
         "pronAr": "غراي-دي-يَنت",
         "topic": "مصطلحات الدراسة",
-        "note": "Pressure gradient drives fluid flow through porous media."
+        "note": "Pressure gradient drives fluid flow through porous media.",
+        "audioUrl": "packs/audio/sp_w_7.mp3"
       },
       {
         "id": "sp_w_8",
@@ -185,7 +200,8 @@
         "iraqi": "ممكن تطبيقه عملياً",
         "pronAr": "في-زِ-بَل",
         "topic": "العمل",
-        "note": "الاسم منها feasibility (جدوى)."
+        "note": "الاسم منها feasibility (جدوى).",
+        "audioUrl": "packs/audio/sp_w_8.mp3"
       },
       {
         "id": "sp_w_9",
@@ -195,7 +211,8 @@
         "iraqi": "فرضية نختبرها بالتجربة",
         "pronAr": "هاي-بو-ثِ-سِس",
         "topic": "مصطلحات الدراسة",
-        "note": "الجمع منها hypotheses (تُنطق هاي-بو-ثِ-سيز)."
+        "note": "الجمع منها hypotheses (تُنطق هاي-بو-ثِ-سيز).",
+        "audioUrl": "packs/audio/sp_w_9.mp3"
       }
     ],
     "dialogues": [
@@ -211,28 +228,32 @@
             "name": "Agent",
             "gender": "female",
             "en": "Good morning! May I see your passport and booking reference?",
-            "ar": "صباح الخير! هل يمكنني رؤية جواز سفرك ورقم الحجز؟"
+            "ar": "صباح الخير! هل يمكنني رؤية جواز سفرك ورقم الحجز؟",
+            "audioUrl": "packs/audio/sp_d_1_0.mp3"
           },
           {
             "speaker": "B",
             "name": "Traveler",
             "gender": "male",
             "en": "Sure, here you go. I'd like a window seat if one is available.",
-            "ar": "بالتأكيد، تفضل. أودّ مقعداً بجانب النافذة إن كان متاحاً."
+            "ar": "بالتأكيد، تفضل. أودّ مقعداً بجانب النافذة إن كان متاحاً.",
+            "audioUrl": "packs/audio/sp_d_1_1.mp3"
           },
           {
             "speaker": "A",
             "name": "Agent",
             "gender": "female",
             "en": "Seat 14A is free. Are you checking in any luggage today?",
-            "ar": "المقعد 14A شاغر. هل ستسجّل أي أمتعة اليوم؟"
+            "ar": "المقعد 14A شاغر. هل ستسجّل أي أمتعة اليوم؟",
+            "audioUrl": "packs/audio/sp_d_1_2.mp3"
           },
           {
             "speaker": "B",
             "name": "Traveler",
             "gender": "male",
             "en": "Just this suitcase, and I'll take my backpack as carry-on.",
-            "ar": "هذه الحقيبة فقط، وسآخذ حقيبة الظهر معي إلى المقصورة."
+            "ar": "هذه الحقيبة فقط، وسآخذ حقيبة الظهر معي إلى المقصورة.",
+            "audioUrl": "packs/audio/sp_d_1_3.mp3"
           }
         ],
         "newWords": [
@@ -271,6 +292,11 @@
         "examples": [
           "If the pressure drops, the alarm will sound automatically.",
           "If we finish early, we will review the next topic."
+        ],
+        "audioUrl": "packs/audio/sp_t_1.mp3",
+        "exampleAudioUrls": [
+          "packs/audio/sp_t_1_ex0.mp3",
+          "packs/audio/sp_t_1_ex1.mp3"
         ]
       },
       {
@@ -285,6 +311,11 @@
         "examples": [
           "Samples are tested at room temperature.",
           "Porosity is measured as a percentage."
+        ],
+        "audioUrl": "packs/audio/sp_t_2.mp3",
+        "exampleAudioUrls": [
+          "packs/audio/sp_t_2_ex0.mp3",
+          "packs/audio/sp_t_2_ex1.mp3"
         ]
       }
     ]

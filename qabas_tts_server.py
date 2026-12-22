@@ -25,6 +25,7 @@ CSS_DIR = os.path.join(BASE_DIR, "css")
 JS_DIR = os.path.join(BASE_DIR, "js")
 ICONS_DIR = os.path.join(BASE_DIR, "icons")
 PACKS_DIR = os.path.join(BASE_DIR, "packs")
+PACKS_AUDIO_DIR = os.path.join(PACKS_DIR, "audio")
 IMPORTS_DIR = os.path.join(BASE_DIR, "imports")
 DONE_DIR = os.path.join(IMPORTS_DIR, "done")
 LOG_PATH = os.path.join(BASE_DIR, "qabas_server.log")
@@ -118,6 +119,10 @@ def resolve_static_asset(raw_url_path: str):
             return None, None
         allowed_root = ICONS_DIR
         ctype = ICON_MIME_TYPES[ext]
+    elif clean.startswith("/packs/audio/") and clean.lower().endswith(".mp3"):
+        rel = clean[len("/packs/audio/"):]
+        allowed_root = PACKS_AUDIO_DIR
+        ctype = "audio/mpeg"
     elif clean.startswith("/packs/") and clean.lower().endswith(".json"):
         rel = clean[len("/packs/"):]
         allowed_root = PACKS_DIR

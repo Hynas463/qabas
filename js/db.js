@@ -234,11 +234,129 @@ function ttsMemSet(key, blob) {
   while (ttsMemUrls.size > TTS_MEM_MAX) ttsMemDrop(ttsMemUrls.keys().next().value);
   return url;
 }
+async function loadPregenAudioMap() {
+  try {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    const res = await fetch('./packs/audio-map.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const map = (data && typeof data === 'object' && data.items && typeof data.items === 'object')
+      ? data.items
+      : ((data && typeof data === 'object' && !Array.isArray(data)) ? data : null);
+    if (map) {
+      pregenAudioMap = Object.assign({}, pregenAudioMap, map);
+      try { localStorage.setItem(LS_KEYS.audioMapCache, JSON.stringify(pregenAudioMap)); } catch {}
+    }
+  } catch {}
+}
+
+function sanitizeAudioAssetUrl(rawUrl) {
+  const u = String(rawUrl ?? '').trim();
+  if (!u || u.includes('..') || u.includes('\\')) return '';
+  try {
+    const resolved = new URL(u, window.location.href);
+    if (resolved.origin !== window.location.origin) return '';
+    if (!/\.(mp3|wav|ogg|m4a)$/i.test(resolved.pathname)) return '';
+    return resolved.href;
+  } catch {
+    return '';
+  }
+}
+
+function resolveCardAudioUrl(cardId, explicitUrl = '') {
+  if (explicitUrl) {
+    const cleanExp = sanitizeAudioAssetUrl(explicitUrl);
+    if (cleanExp) return cleanExp;
+  }
+  const id = String(cardId ?? '').trim();
+  if (!id) return '';
+
+  if (pregenAudioMap && pregenAudioMap[id]) {
+    const mapped = sanitizeAudioAssetUrl(pregenAudioMap[id]);
+    if (mapped) return mapped;
+  }
+
+  // Check card audioUrl / exampleAudioUrls / dialogue line audioUrl in items
+  for (const sec of ['sentences', 'words', 'tenses']) {
+    const found = (items[sec] || []).find(x => x && x.id === id);
+    if (found && found.audioUrl) {
+      const u = sanitizeAudioAssetUrl(found.audioUrl);
+      if (u) return u;
+    }
+  }
+
+  const exMatch = id.match(/^(.+)_ex(\d+)$/);
+  if (exMatch) {
+    const baseId = exMatch[1];
+    const exIdx = parseInt(exMatch[2], 10);
+    for (const sec of ['sentences', 'words', 'tenses']) {
+      const found = (items[sec] || []).find(x => x && x.id === baseId);
+      const exUrl = found?.exampleAudioUrls?.[exIdx];
+      if (exUrl) {
+        const u = sanitizeAudioAssetUrl(exUrl);
+        if (u) return u;
+      }
+    }
+  }
+
+  const dlgMatch = id.match(/^(.+)_L(\d+)$/);
+  if (dlgMatch) {
+    const dlgId = dlgMatch[1];
+    const lIdx = parseInt(dlgMatch[2], 10);
+    const dlg = (items.dialogues || []).find(d => d && d.id === dlgId);
+    const lineUrl = dlg?.lines?.[lIdx]?.audioUrl;
+    if (lineUrl) {
+      const u = sanitizeAudioAssetUrl(lineUrl);
+      if (u) return u;
+    }
+  }
+
+  return '';
+}
+
+async function fetchPregenAudioBlob(safeAudioUrl, timeoutMs = 6000) {
+  if (!safeAudioUrl) return null;
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(safeAudioUrl, { signal: ctrl.signal });
+    if (!r.ok) return null;
+    const b = await r.blob();
+    if (!b || !b.size) return null;
+    return (b.type || '').startsWith('audio/') ? b : new Blob([b], { type: 'audio/mpeg' });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function prefetchTts(text, cardId, accent = settings.dialect) {
   const key = buildTtsCacheKey(cardId, accent, text);
-  if (ttsMemUrls.has(key) || !ttsCachedKeys.has(key)) return;
-  const rec = await idbGetTtsCache(key);
-  if (rec && rec.blob) ttsMemSet(key, rec.blob);
+  if (ttsMemUrls.has(key)) return;
+  if (ttsCachedKeys.has(key)) {
+    const rec = await idbGetTtsCache(key);
+    if (rec && rec.blob) ttsMemSet(key, rec.blob);
+    return;
+  }
+  const readyUrl = resolveCardAudioUrl(cardId);
+  if (readyUrl && navigator.onLine) {
+    const blob = await fetchPregenAudioBlob(readyUrl, 4000);
+    if (blob) {
+      await idbPutTtsCache({
+        key,
+        cardId,
+        accent,
+        text: String(text || '').trim(),
+        blob,
+        size: blob.size,
+        createdAt: new Date().toISOString(),
+        source: 'pack-mp3'
+      });
+      ttsMemSet(key, blob);
+    }
+  }
 }
 function prefetchNextCardTts() {
   try {
@@ -654,69 +772,17 @@ function buildDialogueVoicePlan(dialogue, accent = settings.dialect) {
     return { sp, chosen, vKey, occ, gSlot, edgeVoice };
   });
 
-  // 3. Apply subtle, balanced pitch/rate differentiation ONLY when speakers share one voice
-  //    (e.g. offline device with a single English voice, or two characters of same gender sharing 1 voice)
-  const sharedOffsets = [
-    { pitch: 1.00, rateMul: 1.00 },
-    { pitch: 0.91, rateMul: 0.97 },
-    { pitch: 1.09, rateMul: 1.03 },
-    { pitch: 0.95, rateMul: 1.02 }
-  ];
-  const maleSharedOffsets = [
-    { pitch: 0.90, rateMul: 0.98 },
-    { pitch: 0.96, rateMul: 1.02 },
-    { pitch: 0.87, rateMul: 0.96 }
-  ];
-  const femaleSharedOffsets = [
-    { pitch: 1.09, rateMul: 1.02 },
-    { pitch: 1.03, rateMul: 0.98 },
-    { pitch: 1.12, rateMul: 1.03 }
-  ];
-
+  // 3. No artificial pitch/rate shifts (avoids voice distortion when only one browser voice exists);
+  //    rely strictly on distinct real voices when available.
   assignments.forEach((a) => {
     const totalSharing = usageCounts.get(a.vKey) || 1;
-    const voiceGender = classifyWebVoiceGender(a.chosen);
-    let pitch = 1.0;
-    let rateMul = 1.0;
-
-    if (totalSharing > 1) {
-      if (a.sp.gender === 'male') {
-        // If underlying voice is already male and this is first male speaker, keep natural 1.0 unless mixed with female on same voice
-        const otherDiffGender = assignments.some(x => x.vKey === a.vKey && x.sp.gender !== 'male');
-        if (voiceGender === 'male' && !otherDiffGender) {
-          const prof = sharedOffsets[a.occ % sharedOffsets.length];
-          pitch = prof.pitch; rateMul = prof.rateMul;
-        } else {
-          const prof = maleSharedOffsets[a.gSlot % maleSharedOffsets.length];
-          pitch = prof.pitch; rateMul = prof.rateMul;
-        }
-      } else if (a.sp.gender === 'female') {
-        const otherDiffGender = assignments.some(x => x.vKey === a.vKey && x.sp.gender !== 'female');
-        if (voiceGender === 'female' && !otherDiffGender) {
-          const prof = sharedOffsets[a.occ % sharedOffsets.length];
-          pitch = prof.pitch; rateMul = prof.rateMul;
-        } else {
-          const prof = femaleSharedOffsets[a.gSlot % femaleSharedOffsets.length];
-          pitch = prof.pitch; rateMul = prof.rateMul;
-        }
-      } else {
-        const prof = sharedOffsets[a.occ % sharedOffsets.length];
-        pitch = prof.pitch;
-        rateMul = prof.rateMul;
-      }
-    } else if (a.chosen && a.sp.gender !== 'unknown' && voiceGender !== 'unknown' && voiceGender !== a.sp.gender) {
-      // Single speaker of a gender where device only had the opposite gender voice
-      pitch = a.sp.gender === 'male' ? 0.90 : 1.09;
-      rateMul = a.sp.gender === 'male' ? 0.98 : 1.02;
-    }
-
     plan.set(a.sp.key, {
       speaker: a.sp.key,
       name: a.sp.name,
       gender: a.sp.gender,
       voice: a.chosen,
-      pitch,
-      rateMul,
+      pitch: 1.0,
+      rateMul: 1.0,
       sharedVoice: totalSharing > 1,
       edgeVoice: a.edgeVoice
     });
@@ -741,10 +807,8 @@ async function speakWithWebSpeech(cleanText, accent, onEnd, speechProfile = null
         }
       }
       if (voice) { u.voice = voice; u.lang = voice.lang; } else { u.lang = accent; }
-      const rateMul = (speechProfile && Number.isFinite(speechProfile.rateMul)) ? speechProfile.rateMul : 1;
-      const pitchVal = (speechProfile && Number.isFinite(speechProfile.pitch)) ? speechProfile.pitch : 1;
-      u.rate = Math.min(2, Math.max(0.35, Number((speechRate * rateMul).toFixed(2))));
-      u.pitch = Math.min(1.5, Math.max(0.6, Number(pitchVal.toFixed(2))));
+      u.rate = speechRate;
+      u.pitch = 1;
       u.onend = () => {
         if (activeWebUtterance === u) activeWebUtterance = null;
         if (onEnd) onEnd();
@@ -1014,7 +1078,7 @@ const TTSEngine = {
     const token = this._tok;
     prefetchNextCardTts();
 
-    // Tier 1: in-memory Blob URL -> IndexedDB ttsCache
+    // Priority 1: IndexedDB ttsCache (or pre-generated audioUrl stored into IndexedDB on first load for offline use)
     if (!opts.forceRefresh) {
       let url = ttsMemGet(cacheKey);
       if (!url) {
@@ -1023,9 +1087,29 @@ const TTSEngine = {
         if (cached?.blob) url = ttsMemSet(cacheKey, cached.blob);
       }
       if (url) return await this.playUrl(url, opts.onEnd);
+
+      const readyAudioUrl = resolveCardAudioUrl(cardId, opts.audioUrl || '');
+      if (readyAudioUrl) {
+        const preBlob = await fetchPregenAudioBlob(readyAudioUrl, 6000);
+        if (token !== this._tok) return false;
+        if (preBlob) {
+          await idbPutTtsCache({
+            key: cacheKey,
+            cardId,
+            accent,
+            text: cleanText,
+            blob: preBlob,
+            size: preBlob.size,
+            createdAt: new Date().toISOString(),
+            source: 'pack-mp3'
+          });
+          if (token !== this._tok) return false;
+          return await this.playUrl(ttsMemSet(cacheKey, preBlob), opts.onEnd);
+        }
+      }
     }
 
-    // Tier 2: local server (only when known healthy) with a short deadline; late/failed -> device voice below
+    // Priority 2: local server qabas_tts_server.py (only when known healthy) with a short deadline
     if (settings.localTtsEnabled && localTts.ok === true) {
       const pending = fetchLocalTtsBlob(cleanText, accent, opts.edgeVoice || '').then(async res => {
         if (!(res.ok && res.blob)) return null;

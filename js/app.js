@@ -1117,6 +1117,7 @@ async function playDialogueSingleLine(dlgId, lineIdx) {
   const lineCardId = `${d.id}_L${lineIdx}`;
   await TTSEngine.speak(line.en, {
     cardId: lineCardId,
+    audioUrl: line.audioUrl || '',
     edgeVoice: spPlan?.edgeVoice || '',
     speechProfile: spPlan
   });
@@ -1156,6 +1157,7 @@ async function toggleDialogueSequence(dlgId) {
 
     const ok = await TTSEngine.speak(line.en, {
       cardId: lineCardId,
+      audioUrl: line.audioUrl || '',
       edgeVoice: spPlan?.edgeVoice || '',
       speechProfile: spPlan
     });
@@ -2389,6 +2391,7 @@ window.addEventListener('DOMContentLoaded', () => {
     try { window.speechSynthesis.addEventListener('voiceschanged', () => { refreshWebVoices(); updateVoicePanel(); }); } catch {}
   }
   initIndexedDB();
+  loadPregenAudioMap();
   checkLocalTts(false);
   checkStorageStatus(true);
   updateOnlinePill();

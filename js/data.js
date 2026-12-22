@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.2.2';
+const APP_VERSION = 'v1.2.3';
 const PAGE_SIZE = 25;
 
 const LS_KEYS = {
@@ -15,15 +15,16 @@ const LS_KEYS = {
   contentVersion: 'qabas_content_version_v1',
   installedPacks: 'qabas_installed_packs',
   packsCatalogCache: 'qabas_packs_catalog_v1',
+  audioMapCache: 'qabas_audio_map_v1',
   migration122: 'qabas_migration_v122_done'
 };
 
 const DEFAULT_RELEASE_NOTES = [
-  'دعم تثبيت «قبس» كتطبيق PWA يعمل بالكامل بدون إنترنت على الهاتف والحاسوب.',
+  'ترقية جودة النطق بملفات MP3 مولّدة مسبقاً بأصوات Microsoft Neural الحقيقية وتخزينها في IndexedDB للعمل أوفلاين.',
+  'توزيع أصوات بشرية طبيعية متعددة بين شخصيات المحادثات (رجالية ونسائية) وإلغاء تشويه طبقة الصوت (pitch).',
+  'دعم تثبيت «قبس» كتطبيق PWA يعمل بالكامل بدون إنترنت مع تلاشي هادئ لشاشة البداية.',
   'إضافة النطق المعرّب التقريبي (pronAr) بتقسيم مقطعي أسفل الترجمة في بطاقات الدراسة مع خيار الإخفاء.',
-  'تطوير قسم الإملاء بمفتاح نطاق (بطاقات المراجعة فقط / الكل شامل) ومشاركة الجلسات المخصصة.',
-  'دعم زر الرجوع في أندرويد، وزر نسخ النص الإنجليزي، وإعادة تسمية وتثبيت الجلسات المخصصة.',
-  'إضافة مركز التحديثات الاختيارية وتنزيل حزم المحتوى الجاهزة دون المساس بتقدّم SM-2.'
+  'تطوير قسم الإملاء بمفتاح نطاق (بطاقات المراجعة فقط / الكل شامل) ومشاركة الجلسات المخصصة.'
 ];
 
 const IDB_NAME = 'qabas_audio_db_v3';
@@ -610,6 +611,10 @@ let customSessions = (() => {
 })();
 let installedPacks = (() => {
   const v = safeJsonGet(LS_KEYS.installedPacks, {});
+  return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+})();
+let pregenAudioMap = (() => {
+  const v = safeJsonGet(LS_KEYS.audioMapCache, {});
   return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
 })();
 let updatesState = {
