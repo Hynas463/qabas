@@ -59,14 +59,23 @@ function updateFavBadges() {
 }
 
 function handleHeaderLeftAction() {
-  if (currentView === 'home' || currentView === 'dictation' || currentView === 'archive' || currentView === 'settings') {
+  if (currentView === 'home' || currentView === 'globalReview' || currentView === 'dictation') {
     openDrawer();
   } else if (currentView === 'section' && activeDialogueId) {
     activeDialogueId = null;
     render();
   } else if (currentView === 'section' && currentSectionTab === 'study' && studySession.active) {
     exitStudySession();
+  } else if (currentView === 'settings' && settingsSubPage) {
+    settingsSubPage = null;
+    render();
+  } else if ((currentView === 'stats' || currentView === 'archive') && returnToSettings) {
+    returnToSettings = false;
+    settingsSubPage = null;
+    navigate('settings');
   } else {
+    returnToSettings = false;
+    settingsSubPage = null;
     navigate('home');
   }
 }
@@ -90,6 +99,8 @@ function navigate(view, param = null) {
     archiveRenderLimit = PAGE_SIZE;
   } else if (view === 'offline') {
     checkStorageStatus(false);
+  } else if (view === 'settings') {
+    checkStorageStatus(false);
   } else if (view === 'globalReview') {
     startReview('all');
   } else if (view === 'dictation') {
@@ -99,45 +110,43 @@ function navigate(view, param = null) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
+function getSettingsHeaderTitle() {
+  if (settingsSubPage === 'backup') return 'الأرشيف والنسخ الاحتياطي';
+  if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
+  if (settingsSubPage === 'audio') return 'الصوت والخادم المحلي';
+  if (settingsSubPage === 'appearance') return 'المظهر';
+  if (settingsSubPage === 'about') return 'حول التطبيق';
+  return 'الإعدادات';
+}
+
 function updateHeaderAndNav() {
   const leftBtn = document.getElementById('headerLeftBtn');
   const titleEl = document.getElementById('headerTitle');
-  const isMain = (currentView === 'home' || currentView === 'dictation' || currentView === 'archive' || currentView === 'settings');
+  const isMain = (currentView === 'home' || currentView === 'globalReview' || currentView === 'dictation');
   leftBtn.textContent = isMain ? '☰' : '→';
 
   if (currentView === 'home') titleEl.textContent = APP_NAME;
   else if (currentView === 'section') {
     titleEl.textContent = activeDialogueId ? 'تفاصيل المحادثة' : (SECTION_META[currentSection]?.label || APP_NAME);
-  } else if (currentView === 'dictation') titleEl.textContent = 'الإملاء والتدريب';
+  } else if (currentView === 'dictation') titleEl.textContent = 'الإملاء';
   else if (currentView === 'archive') titleEl.textContent = 'الأرشيف والاستيراد';
-  else if (currentView === 'settings') titleEl.textContent = 'الإعدادات';
+  else if (currentView === 'settings') titleEl.textContent = getSettingsHeaderTitle();
   else if (currentView === 'offline') titleEl.textContent = 'التخزين بدون إنترنت';
-  else if (currentView === 'stats') titleEl.textContent = 'الإحصائيات والتقدّم';
+  else if (currentView === 'stats') titleEl.textContent = 'التقدّم والإحصاءات';
   else if (currentView === 'favorites') titleEl.textContent = 'المفضّلة الشاملة';
   else if (currentView === 'privacy') titleEl.textContent = 'الخصوصية والأمان';
   else if (currentView === 'globalReview') titleEl.textContent = 'المراجعة الشاملة';
 
+  const dueAll = getDueItems('all').length;
+  const isStudyActive = (currentView === 'home' || currentView === 'section');
   const nav = document.getElementById('bottomNav');
-  if (currentView === 'section' && !activeDialogueId) {
-    const dueCount = currentSection === 'dialogues' ? 0 : getDueItems(currentSection).length;
-    const favCount = (items[currentSection] || []).filter(x => x.favorite).length;
-    nav.innerHTML = `
-      <div class="h-16 max-w-3xl mx-auto grid grid-cols-3 text-xs font-bold">
-        <button onclick="currentSectionTab='study'; studySession.active=false; studyRenderLimit=PAGE_SIZE; render()" class="flex flex-col items-center justify-center gap-0.5 ${currentSectionTab==='study'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>📖</span><span>دراسة</span></button>
-        <button onclick="currentSectionTab='review'; startReview('${currentSection}'); render()" class="relative flex flex-col items-center justify-center gap-0.5 ${currentSectionTab==='review'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>🧠</span><span>مراجعة</span>${dueCount>0?`<span class="absolute top-2 left-1/2 translate-x-3 px-1.5 rounded-full bg-rose-500 text-white text-[10px]">${dueCount}</span>`:''}</button>
-        <button onclick="currentSectionTab='fav'; render()" class="relative flex flex-col items-center justify-center gap-0.5 ${currentSectionTab==='fav'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>⭐</span><span>المفضّلة</span>${favCount>0?`<span class="absolute top-2 left-1/2 translate-x-3 px-1.5 rounded-full bg-amber-500 text-slate-950 text-[10px]">${favCount}</span>`:''}</button>
-      </div>
-    `;
-  } else {
-    nav.innerHTML = `
-      <div class="h-16 max-w-3xl mx-auto grid grid-cols-4 text-xs font-bold">
-        <button id="navBtnHome" onclick="navigate('home')" class="flex flex-col items-center justify-center gap-0.5 ${currentView==='home'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>🏠</span><span>الرئيسية</span></button>
-        <button id="navBtnDictation" onclick="navigate('dictation')" class="flex flex-col items-center justify-center gap-0.5 ${currentView==='dictation'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>✍️</span><span>الإملاء</span></button>
-        <button id="navBtnArchive" onclick="navigate('archive')" class="flex flex-col items-center justify-center gap-0.5 ${currentView==='archive'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>🗂️</span><span>الأرشيف</span></button>
-        <button id="navBtnSettings" onclick="navigate('settings')" class="flex flex-col items-center justify-center gap-0.5 ${currentView==='settings'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>⚙️</span><span>الإعدادات</span></button>
-      </div>
-    `;
-  }
+  nav.innerHTML = `
+    <div class="h-16 max-w-3xl mx-auto grid grid-cols-3 text-xs font-bold">
+      <button id="navBtnStudy" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="flex flex-col items-center justify-center gap-0.5 ${isStudyActive?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>📖</span><span>دراسة</span></button>
+      <button id="navBtnReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('globalReview')" class="relative flex flex-col items-center justify-center gap-0.5 ${currentView==='globalReview'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>🧠</span><span>مراجعة</span>${dueAll > 0 ? `<span id="navReviewDueBadge" class="absolute top-1.5 left-1/2 translate-x-3.5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] leading-tight">${dueAll}</span>` : ''}</button>
+      <button id="navBtnDictation" onclick="returnToSettings=false; settingsSubPage=null; navigate('dictation')" class="flex flex-col items-center justify-center gap-0.5 ${currentView==='dictation'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>✍️</span><span>إملاء</span></button>
+    </div>
+  `;
   updateFavBadges();
 }
 
@@ -150,7 +159,7 @@ function render() {
   if (currentView === 'home') main.innerHTML = renderHome();
   else if (currentView === 'section') main.innerHTML = activeDialogueId ? renderDialogueDetail(activeDialogueId) : renderSection();
   else if (currentView === 'dictation') main.innerHTML = renderDictationTab();
-  else if (currentView === 'globalReview') main.innerHTML = renderReviewUI('all');
+  else if (currentView === 'globalReview') main.innerHTML = renderGlobalReviewTab();
   else if (currentView === 'archive') main.innerHTML = renderArchive();
   else if (currentView === 'offline') main.innerHTML = renderOffline();
   else if (currentView === 'settings') { main.innerHTML = renderSettings(); renderApiTestStatusBox(); }
@@ -160,8 +169,24 @@ function render() {
   updateCacheDotsOnly();
 }
 
-function renderHome() {
+function renderGlobalReviewTab() {
   const dueAll = getDueItems('all').length;
+  return `
+    <div class="space-y-4 animate-fade">
+      <div id="inlineAudioNoticeSlot"></div>
+      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
+        <div class="space-y-0.5">
+          <div class="font-extrabold text-sm sm:text-base">🧠 مراجعة شاملة (SM-2)</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">المستحقة اليوم: <span class="font-extrabold text-rose-500">${dueAll}</span> • راجعت اليوم: <span class="font-extrabold text-teal-500">${stats.reviewedToday || 0}</span></div>
+        </div>
+        <button type="button" onclick="startReview('all'); render()" class="px-3.5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold shrink-0 active:scale-95 transition">🔄 تحديث الجلسة</button>
+      </div>
+      ${renderReviewUI('all')}
+    </div>
+  `;
+}
+
+function renderHome() {
   const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
   return `
     <div class="space-y-4 animate-fade">
@@ -169,17 +194,15 @@ function renderHome() {
         <div class="space-y-1">
           <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">مرحباً بك في قبس</div>
           <div class="text-xl sm:text-2xl font-extrabold">السلسلة: <span class="text-teal-500">${stats.streak} يوم</span></div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">${stats.reviewedToday} مراجعة اليوم • ${totalItems} عنصر محفوظ</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">${stats.newToday || 0} دُرست اليوم • ${stats.reviewedToday || 0} مراجعة اليوم • ${totalItems} عنصر محفوظ</div>
         </div>
-        <button onclick="navigate('globalReview')" class="px-4 py-3 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-xs shrink-0 active:scale-95 transition">
-          🧠 مراجعة شاملة<br/><span class="text-[11px] opacity-85">${dueAll} مستحقة</span>
-        </button>
+        <div class="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-500/30 text-2xl flex items-center justify-center shrink-0">🔥</div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${Object.entries(SECTION_META).map(([key, m]) => {
           const cnt = (items[key] || []).length;
-          const due = key === 'dialogues' ? 0 : getDueItems(key).length;
+          const newCnt = key === 'dialogues' ? 0 : (items[key] || []).filter(isCardNew).length;
           return `
             <button onclick="navigate('section','${key}')" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition flex items-center justify-between gap-3 active:scale-[0.99]">
               <div class="flex items-center gap-3 min-w-0">
@@ -191,7 +214,7 @@ function renderHome() {
               </div>
               <div class="text-left shrink-0 space-y-1">
                 <div class="text-xs font-extrabold text-teal-600 dark:text-teal-400">${cnt} عنصر</div>
-                ${due > 0 ? `<div class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-500">${due} مستحقة</div>` : ''}
+                ${newCnt > 0 ? `<div class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${newCnt} جديدة</div>` : ''}
               </div>
             </button>
           `;
@@ -201,26 +224,32 @@ function renderHome() {
   `;
 }
 
+function renderSectionSubTabs() {
+  const favCount = (items[currentSection] || []).filter(x => x.favorite).length;
+  return `
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
+      <button type="button" onclick="currentSectionTab='study'; studySession.active=false; studyRenderLimit=PAGE_SIZE; render()" class="py-2 rounded-xl transition ${currentSectionTab==='study'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📖 بطاقات الدراسة</button>
+      <button type="button" onclick="currentSectionTab='fav'; render()" class="py-2 rounded-xl transition ${currentSectionTab==='fav'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">⭐ المفضّلة (${favCount})</button>
+    </div>
+  `;
+}
+
 function renderSection() {
-  if (currentSectionTab === 'review') {
-    if (currentSection === 'dialogues') {
-      return `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm font-bold text-slate-500">المراجعة المتباعدة مفعّلة للأقسام النصية (الجمل، الكلمات، القواعد، الدراسة).</div>`;
-    }
-    return renderReviewUI(currentSection);
-  }
   if (currentSectionTab === 'fav') {
     const favs = (items[currentSection] || []).filter(x => x.favorite);
-    if (!favs.length) return `<div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد عناصر مفضّلة في هذا القسم بعد.</div>`;
-    return `<div class="space-y-3">${currentSection === 'dialogues' ? favs.map(renderDialogueSummaryCard).join('') : favs.map(it => renderStudyCard(currentSection, it)).join('')}</div>`;
+    const favBody = !favs.length
+      ? `<div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد عناصر مفضّلة في هذا القسم بعد.</div>`
+      : `<div class="space-y-3">${currentSection === 'dialogues' ? favs.map(renderDialogueSummaryCard).join('') : favs.map(it => renderStudyCard(currentSection, it)).join('')}</div>`;
+    return `<div class="space-y-3.5 animate-fade">${renderSectionSubTabs()}${favBody}</div>`;
   }
   if (currentSection === 'dialogues') {
-    return `<div class="space-y-3 animate-fade">${(items.dialogues || []).map(renderDialogueSummaryCard).join('')}</div>`;
+    return `<div class="space-y-3.5 animate-fade">${renderSectionSubTabs()}<div class="space-y-3">${(items.dialogues || []).map(renderDialogueSummaryCard).join('')}</div></div>`;
   }
   if (studySession.active && studySession.sec === currentSection) {
     return renderStudySessionView();
   }
   if (studyModeView === 'topics') {
-    return renderStudyTopicsView();
+    return `<div class="space-y-3.5 animate-fade">${renderSectionSubTabs()}${renderStudyTopicsView()}</div>`;
   }
 
   // Study view with cached shuffle, debounced search, and pagination
@@ -233,6 +262,7 @@ function renderSection() {
 
   return `
     <div class="space-y-3.5 animate-fade">
+      ${renderSectionSubTabs()}
       <div id="inlineAudioNoticeSlot"></div>
       <div class="flex items-center gap-2">
         <button onclick="studyModeView='topics'; render()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">📂 المواضيع</button>
@@ -746,111 +776,273 @@ function addDialogueWordToVocab(dlgId, wordIdx) {
 
 
 /*************************************************************************
- * 14. SETTINGS, OFFLINE STORAGE, STATS, FAVORITES & PRIVACY
+ * 14. PHONE-STYLE SETTINGS, READ-ONLY STATS, OFFLINE STORAGE & MODALS
  *************************************************************************/
-function renderSettings() {
+function openSettingsSubPage(sub) {
+  settingsSubPage = sub;
+  if (sub === 'audio') checkStorageStatus(false);
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function openSettingsRoute(view) {
+  returnToSettings = true;
+  navigate(view);
+}
+
+function renderSettingsRow(id, icon, title, subtitle, onclickCode) {
   return `
-    <div class="space-y-4 animate-fade">
-      <!-- Optional legacy Gemini API Key Card (collapsed) -->
-      <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <summary class="flex items-center justify-between cursor-pointer font-extrabold text-sm">
-          <span>🔑 مفتاح Gemini API (اختياري / غير مطلوب للنطق)</span>
-          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
-        </summary>
-        <div class="pt-3 space-y-3">
-          <div class="flex gap-2">
-            <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs" />
-            <button onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
-          </div>
-          <button onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح (x-goog-api-key)</button>
-          <div id="apiTestStatusBox" class="hidden"></div>
+    <button type="button" id="${escapeAttr(id)}" onclick="${onclickCode}" class="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-right hover:bg-slate-50 dark:hover:bg-[#182338] active:bg-slate-100 dark:active:bg-[#1c2840] transition">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-lg flex items-center justify-center shrink-0">${icon}</div>
+        <div class="min-w-0">
+          <div class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(title)}</div>
+          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate mt-0.5">${escapeHtml(subtitle)}</div>
         </div>
-      </details>
+      </div>
+      <span class="text-slate-400 dark:text-slate-500 font-extrabold text-base shrink-0 leading-none">&lt;</span>
+    </button>
+  `;
+}
 
-      <!-- Speech & Appearance -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
-        <div class="font-extrabold text-sm">🎨 المظهر والنطق</div>
-        <div class="flex items-center justify-between">
-          <span>المظهر</span>
-          <button onclick="toggleTheme()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1c2840]">${settings.theme==='light'?'فاتح ☀️':'داكن 🌙'}</button>
+function renderSettings() {
+  const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
+  const dueNow = getDueItems('all').length;
+  const audioBytes = audioList.reduce((s, a) => s + (a.size || 0), 0);
+
+  // Sub-pages when a phone-style settings row is tapped
+  if (settingsSubPage === 'backup') {
+    return `
+      <div class="space-y-4 animate-fade">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+          <div class="font-extrabold text-sm">💾 النسخ الاحتياطي والاستعادة (JSON)</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">تصدير نسخة احتياطية كاملة لبياناتك أو استيراد ملف JSON مع منع التكرار تلقائياً (يُستثنى مفتاح API للأمان).</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button type="button" id="btnExportBackupJson" onclick="exportBackupJson()" class="py-3 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">📥 تصدير نسخة احتياطية JSON</button>
+            <label class="py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold text-center cursor-pointer">📤 استيراد ملف JSON<input type="file" accept=".json,application/json" onchange="handleImportBackupJson(event)" class="hidden" /></label>
+          </div>
+          ${lastImportReport ? `
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold">
+              آخر استيراد (${escapeHtml(lastImportReport.fileName)}): أُضيف <span class="text-emerald-500">${lastImportReport.added}</span> • تخطّي <span class="text-amber-500">${lastImportReport.skipped}</span> مكرر
+            </div>
+          ` : ''}
         </div>
-        <div class="flex items-center justify-between">
-          <span>اللهجة</span>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+          <div class="font-extrabold text-sm">🗂️ إدارة الأرشيف الكاملة</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">إضافة وتعديل وحذف العناصر، واستيراد CSV/TXT، وتوليد صوتيات البطاقات.</div>
+          <button type="button" onclick="openSettingsRoute('archive')" class="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">فتح شاشة الأرشيف والاستيراد &lt;</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (settingsSubPage === 'dictation') {
+    const isOn = !!settings.dictationIgnorePunctuation;
+    return `
+      <div class="space-y-4 animate-fade">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="font-extrabold text-sm">✍️ التساهل مع علامات الترقيم في الإملاء</div>
+              <div class="text-xs text-slate-500 dark:text-[#94a3b8]">الحالة الحالية: <span class="font-extrabold ${isOn ? 'text-teal-500' : 'text-amber-500'}">${isOn ? 'مفعّل' : 'غير مفعّل'}</span></div>
+            </div>
+            <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${isOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${isOn ? 'مفعّل ✓' : 'غير مفعّل'}</button>
+          </div>
+          <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8] pt-2 border-t border-slate-100 dark:border-[#24324a]">
+            عند التفعيل، يتجاهل تقييم الإملاء الفواصل والنقاط وعلامات الاستفهام والتعجب وعلامات الاقتباس أثناء حسم النتيجة، مع الاستمرار في عرض المقارنة البصرية الملونة عبر خوارزمية <span class="en-text">Damerau-Levenshtein</span>.
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (settingsSubPage === 'audio') {
+    return `
+      <div class="space-y-4 animate-fade">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold">
+          <span>اللهجة المعتمدة للنطق</span>
           <div class="flex gap-1">
-            <button onclick="settings.dialect='en-US'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-US'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">أمريكية (US)</button>
-            <button onclick="settings.dialect='en-GB'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-GB'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">بريطانية (UK)</button>
+            <button type="button" onclick="settings.dialect='en-US'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-US'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">أمريكية (US)</button>
+            <button type="button" onclick="settings.dialect='en-GB'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-GB'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">بريطانية (UK)</button>
           </div>
         </div>
-        <div class="flex items-center justify-between">
-          <span>حجم الخط الإنجليزي</span>
-          <div class="flex gap-1">
-            <button onclick="settings.fontSize='normal'; persistSettings(); render()" class="px-3 py-1.5 rounded-lg ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
-            <button onclick="settings.fontSize='large'; persistSettings(); render()" class="px-3 py-1.5 rounded-lg ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
+          <div class="flex items-center justify-between">
+            <div class="font-extrabold text-sm">🖥️ خادم TTS المحلي</div>
+            <span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">127.0.0.1:8765</span>
+          </div>
+          <div id="localTtsBox" class="space-y-2.5">${renderLocalTtsBoxInner()}</div>
+          <div class="text-[11px] leading-relaxed font-normal text-slate-500 dark:text-[#94a3b8]">يدعم <span class="en-text">GET /health</span> و<span class="en-text">POST /tts</span> ويحفظ MP3 في <span class="en-text">IndexedDB</span> تلقائياً.</div>
+        </div>
+
+        ${renderOffline()}
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
+          <div class="flex items-center justify-between">
+            <div class="font-extrabold text-sm">🔈 أصوات الجهاز (النطق المحلي)</div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">أوفلاين</span>
+          </div>
+          <div id="voicePanel" class="space-y-3">${renderVoicePanelInner()}</div>
+        </div>
+
+        <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+          <summary class="flex items-center justify-between cursor-pointer font-extrabold text-sm">
+            <span>🔑 مفتاح Gemini API (اختياري / احتياطي)</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
+          </summary>
+          <div class="pt-3 space-y-3">
+            <div class="flex gap-2">
+              <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs" />
+              <button type="button" onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
+            </div>
+            <button type="button" onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح (x-goog-api-key)</button>
+            <div id="apiTestStatusBox" class="hidden"></div>
+          </div>
+        </details>
+      </div>
+    `;
+  }
+
+  if (settingsSubPage === 'appearance') {
+    return `
+      <div class="space-y-4 animate-fade">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
+          <div class="font-extrabold text-sm">🎨 المظهر وحجم الخط</div>
+          <div class="flex items-center justify-between">
+            <span>وضع المظهر</span>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="if(settings.theme==='light') toggleTheme(); else render();" class="px-3.5 py-2 rounded-xl ${settings.theme!=='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الداكن 🌙</button>
+              <button type="button" onclick="if(settings.theme!=='light') toggleTheme(); else render();" class="px-3.5 py-2 rounded-xl ${settings.theme==='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الفاتح ☀️</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#24324a]">
+            <span>حجم الخط الإنجليزي</span>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
+              <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
+            </div>
           </div>
         </div>
-        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#24324a]">
-          <div>
-            <div>التساهل مع علامات الترقيم في الإملاء</div>
-            <div class="text-[11px] font-normal text-slate-500 dark:text-[#94a3b8]">تجاهل النقاط والفواصل وعلامات الاستفهام والاقتباس عند الحسم</div>
+      </div>
+    `;
+  }
+
+  if (settingsSubPage === 'about') {
+    return `
+      <div class="space-y-4 animate-fade">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+          <div class="font-extrabold text-sm">ℹ️ حول التطبيق</div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-500 dark:text-[#94a3b8]">اسم التطبيق</span>
+            <span class="font-extrabold">${APP_NAME}</span>
           </div>
-          <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" class="px-3 py-1.5 rounded-lg font-extrabold shrink-0 ${settings.dictationIgnorePunctuation ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500'}">${settings.dictationIgnorePunctuation ? 'مفعّل ✓' : 'معطّل'}</button>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-500 dark:text-[#94a3b8]">الإصدار</span>
+            <span class="en-text font-extrabold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-400 border border-teal-500/25">${APP_VERSION}</span>
+          </div>
+          <div class="pt-2 border-t border-slate-100 dark:border-[#24324a] text-[11px] text-slate-500 dark:text-[#94a3b8] space-y-1">
+            <div class="font-bold text-slate-700 dark:text-slate-200">أبرز تحديثات ${APP_VERSION}:</div>
+            <div>• تنظيم الشريط السفلي في 3 تبويبات مركّزة (دراسة، مراجعة بشارة المستحقات، إملاء)، وفصل مهام الدراسة عن التعديل والحذف، وتحويل التقدّم والإحصاءات لشاشة قراءة فقط، وبناء قائمة الإعدادات بأسلوب صفوف الهاتف مع قسم تحذيري منفصل للتصفير ونافذة تأكيد واضحة.</div>
+            <div>• تقسيم التطبيق إلى هيكلة ملفات معيارية نظيفة (index.html و css/styles.css ووحدات js/) مع تبويب «الإملاء» المستقل بـ 3 مستويات ومقارنة Damerau-Levenshtein والتحصين الشامل ضد XSS عبر سمات data-*.</div>
+            <div>• استيراد تلقائي عند الفتح من مجلد imports/ مع منع التكرار ونقل الملفات إلى imports/done/ على الرابط الثابت http://127.0.0.1:8765/.</div>
+          </div>
         </div>
+        ${renderPrivacy()}
+      </div>
+    `;
+  }
+
+  // Root Phone-Style Settings List
+  const statsStatus = `السلسلة: ${stats.streak} يوم • المستحقة اليوم: ${dueNow} • الإجمالي: ${stats.totalReviews} مراجعة`;
+  const archiveStatus = `${totalItems} عنصر محفوظ • تصدير واستيراد JSON`;
+  const dictStatus = `التساهل مع علامات الترقيم: ${settings.dictationIgnorePunctuation ? 'مفعّل' : 'غير مفعّل'}`;
+  const srvState = !settings.localTtsEnabled ? 'معطّل'
+    : localTts.ok === true ? 'متصل ✓'
+    : localTts.ok === false ? 'غير متاح'
+    : 'جاهز للفحص';
+  const audioStatus = `127.0.0.1:8765 (${srvState}) • IndexedDB: ${ttsCacheStats.count} مقطع (${formatBytes(ttsCacheStats.bytes + audioBytes)})`;
+  const themeStatus = settings.theme === 'light' ? 'الفاتح' : 'الداكن';
+  const aboutStatus = 'معلومات التطبيق والخصوصية وسجل التحديثات';
+
+  const reviewedEntries = [];
+  ['sentences', 'words', 'tenses', 'academic'].forEach(sec => {
+    (items[sec] || []).forEach(it => {
+      if (progressMap[it.id]) reviewedEntries.push({ sec, item: it, p: progressMap[it.id] });
+    });
+  });
+  const fq = statsResetFilter.trim().toLowerCase();
+  const filteredReviewed = fq
+    ? reviewedEntries.filter(x =>
+        String(x.item.en || '').toLowerCase().includes(fq) ||
+        String(x.item.msa || '').toLowerCase().includes(fq)
+      )
+    : reviewedEntries;
+
+  return `
+    <div class="space-y-5 animate-fade">
+      <!-- Phone-Style Clickable Settings Rows -->
+      <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
+        ${renderSettingsRow('settingsRowStats', '📊', 'التقدّم والإحصاءات', statsStatus, "openSettingsRoute('stats')")}
+        ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف والاستيراد والنسخ الاحتياطي', archiveStatus, "openSettingsSubPage('backup')")}
+        ${renderSettingsRow('settingsRowDictation', '✍️', 'الإملاء والترقيم', dictStatus, "openSettingsSubPage('dictation')")}
+        ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت والخادم المحلي', audioStatus, "openSettingsSubPage('audio')")}
+        ${renderSettingsRow('settingsRowAppearance', '🎨', 'المظهر', themeStatus, "openSettingsSubPage('appearance')")}
+        ${renderSettingsRow('settingsRowAbout', 'ℹ️', 'حول التطبيق', aboutStatus, "openSettingsSubPage('about')")}
       </div>
 
-      <!-- Local TTS server -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
-        <div class="flex items-center justify-between">
-          <div class="font-extrabold text-sm">🖥️ خادم TTS المحلي</div>
-          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">localhost:8765</span>
+      <!-- Separate Bottom Warning Section: Reset Actions -->
+      <section id="settingsDangerZone" class="p-4 rounded-2xl bg-rose-500/5 dark:bg-rose-950/20 border border-rose-500/35 space-y-3">
+        <div class="space-y-0.5">
+          <h2 class="font-extrabold text-sm text-rose-600 dark:text-rose-400">⚠️ منطقة التصفير وإعادة الضبط</h2>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300">لا يمسّ التصفير الجمل أو الكلمات أو المحادثات أو الصوتيات المحفوظة في IndexedDB.</p>
         </div>
-        <div id="localTtsBox" class="space-y-2.5">${renderLocalTtsBoxInner()}</div>
-        <div class="text-[11px] leading-relaxed font-normal text-slate-500 dark:text-[#94a3b8]">يدعم <span class="en-text">GET /health</span> و<span class="en-text">POST /tts</span> بجسم <span class="en-text">{text, accent, rate}</span> ويحفظ MP3 في <span class="en-text">IndexedDB</span> تلقائياً. عند عدم توفره أو تعطيله يعمل صوت الجهاز مباشرةً.</div>
-      </div>
 
-      <!-- Device voices (Web Speech) -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
-        <div class="flex items-center justify-between">
-          <div class="font-extrabold text-sm">🔈 أصوات الجهاز (النطق المحلي)</div>
-          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">أوفلاين</span>
-        </div>
-        <div id="voicePanel" class="space-y-3">${renderVoicePanelInner()}</div>
-      </div>
+        <div class="space-y-2.5">
+          <button type="button" id="btnResetStudyOnly" onclick="openResetConfirmModal('study')" class="w-full p-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-right transition space-y-0.5">
+            <div class="text-xs font-extrabold text-amber-700 dark:text-amber-300">🔄 تصفير بطاقات الدراسة فقط</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-300">إرجاع جميع البطاقات إلى حالة جديدة وحذف جداول المراجعة مع بقاء الإحصاءات والصوتيات.</div>
+          </button>
 
-      <!-- Backup -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2">
-        <div class="font-extrabold text-sm">💾 النسخ الاحتياطي (بدون مفتاح API)</div>
-        <button onclick="exportBackupJson()" class="w-full py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">تصدير نسخة احتياطية JSON</button>
-      </div>
+          <button type="button" id="btnResetAllProgress" onclick="openResetConfirmModal('all')" class="w-full p-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-right transition space-y-0.5">
+            <div class="text-xs font-extrabold text-rose-600 dark:text-rose-400">🗑️ تصفير التقدّم بالكامل</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-300">تصفير حالة البطاقات وجداول المراجعة وعدّادات الإحصاءات بالكامل دون حذف الأرشيف أو الصوتيات.</div>
+          </button>
+        </div>
 
-      <!-- ABOUT (الموضع الوحيد لعرض رقم الإصدار) -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
-        <div class="font-extrabold text-sm">ℹ️ حول التطبيق</div>
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-slate-500 dark:text-[#94a3b8]">اسم التطبيق</span>
-          <span class="font-extrabold">${APP_NAME}</span>
-        </div>
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-slate-500 dark:text-[#94a3b8]">الإصدار</span>
-          <span class="en-text font-extrabold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-400 border border-teal-500/25">${APP_VERSION}</span>
-        </div>
-        <div class="pt-2 border-t border-slate-100 dark:border-[#24324a] text-[11px] text-slate-500 dark:text-[#94a3b8] space-y-1">
-          <div class="font-bold text-slate-700 dark:text-slate-200">أبرز تحديثات ${APP_VERSION}:</div>
-          <div>• تقسيم التطبيق إلى هيكلة ملفات معيارية نظيفة (index.html و css/styles.css ووحدات js/) مع الإبقاء على واجهة وتبويبات v1.1.5 الأصلية بالكامل، وإضافة تبويب «الإملاء» المستقل بـ 3 مستويات ومقارنة Damerau-Levenshtein والتحصين الشامل ضد XSS عبر سمات data-*.</div>
-          <div>• استيراد تلقائي عند الفتح: أي ملف .json داخل مجلد imports/ يُقرأ عبر الخادم المحلي ويُدمج مع منع التكرار ثم يُنقل إلى imports/done/، وتقديم التطبيق على الرابط الثابت http://127.0.0.1:8765/ ليبقى التخزين المحلي ثابتاً بين الإصدارات.</div>
-          <div>• تنظيم صفحة التقدّم والإحصاءات (ملخص اليوم والأرشيف، الإحصاءات، إدارة التقدّم والتصفير) مع زرّين منفصلين للتصفير (بطاقات الدراسة فقط / التقدّم والإحصاءات بالكامل)، وإصلاح خوارزمية SM-2 بترتيب صارم (أعد 10 دقائق &lt; صعب &lt; جيد &lt; سهل)، واعتماد التوقيت المحلي للجهاز بدل UTC، وإصلاح التراجع لإنقاص عدّادات المراجعة.</div>
-          <div>• إصلاح حالة البطاقات في قسم الدراسة باعتماد وجود جدول مراجعة فعلي في progressMap ضمن isCardNew وrenderStudySessionView، ومزامنة حالة البطاقات عند تصفير التقدّم أو التعديل أو إعادة استيراد بيانات v1.1.1.</div>
-          <div>• منع التكرار عند الاستيراد بفحص حقل en عبر الأرشيف وداخل الملف مع ملخص المضاف والمتخطّى، وفصل الدراسة عن المراجعة بحالة new وعرض المواضيع وجلسة دراسة بأزرار السابق/التالي/درستُها، ودعم الشارة الاختيارية kind/role.</div>
-          <div>• ترتيب قسم الأرشيف في 3 تبويبات (المحتوى / الاستيراد / الصوتيات)، تحويل زر ↻ للخادم المحلي، طيّ بطاقة API، وإضافة التصفير الكامل وبحسب الوقت وبالتحديد في الإحصائيات.</div>
-          <div>• إصلاح صوت أسطر المحادثات المحتوية على فاصلة عليا، وتمييز فترات SM-2 في المراجعة الأولى (1 / 3 / 5 أيام).</div>
-          <div>• إصلاح تشغيل صوت الجمل المحتوية على فاصلة عليا، إزالة استدعاء Gemini API أثناء النطق، عرض حالة توليد كل لهجة (US/GB) منفصلة، وحصر إظهار الإجابة في المراجعة بزر صريح.</div>
-          <div>• إزالة تأخير التشغيل (كاش IndexedDB ثم صوت الجهاز فوراً)، حصر التوليد بالأرشيف فقط، إضافة أزرار صوت وتصفية فردية لأمثلة القواعد والأزمنة، وفصل زر الاستماع في المراجعة.</div>
-          <div>• دعم خادم TTS محلي (127.0.0.1:8765): فحص من الإعدادات، وتوليد الناقص دفعة واحدة من الأرشيف (بما يشمل أسطر المحادثات)، وجلب تلقائي عند النطق مع حفظه في IndexedDB وبديل صوت الجهاز.</div>
-          <div>• أصوات الجهاز: اختيار تلقائي لأفضل صوت en-GB / en-US (المحلي أوفلاين، والطبيعي أونلاين) مع قائمة الأصوات المتاحة وزر تجربة ودليل تنزيل.</div>
-          <div>• استيراد حزمة MP3 من اللابتوب (edge-tts) وربطها تلقائياً بالبطاقات بمفتاح IndexedDB نفسه، مع تصدير قائمة المطلوب وسكربت Python جاهز.</div>
-          <div>• محرّر صور خفيف قبل التحليل: تدوير 90° وميلان وقصّ وسطوع وتباين وأبيض/أسود، مع OCR محلي تجريبي.</div>
-          <div>• فحص المفتاح يجرّب generateContent عند رفض ListModels، وإيقاف مؤقت لـ Gemini بعد 401/403 لتبقى المراجعة سريعة.</div>
-        </div>
-      </div>
+        <details class="rounded-xl bg-white/80 dark:bg-[#0b1220] border border-rose-500/25 p-3 space-y-3">
+          <summary class="text-xs font-extrabold cursor-pointer text-slate-700 dark:text-slate-200">🎯 إرجاع جزئي بحسب الوقت أو لبطاقات محددة (${reviewedEntries.length})</summary>
+          <div class="pt-2 space-y-3">
+            <div class="grid grid-cols-3 gap-2 text-xs font-extrabold">
+              <button type="button" onclick="resetProgressByWindow(1,'آخر ساعة')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر ساعة</button>
+              <button type="button" onclick="resetProgressByWindow(24,'آخر يوم')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر يوم</button>
+              <button type="button" onclick="resetProgressByWindow(168,'آخر أسبوع')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر أسبوع</button>
+            </div>
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-500">تحديد بطاقات لإرجاعها للدراسة</span>
+                <button type="button" onclick="resetSelectedStatsCards()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">إرجاع المحدد (${statsSelectedCards.size})</button>
+              </div>
+              <input type="text" value="${escapeAttr(statsResetFilter)}" oninput="statsResetFilter=this.value; render()" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
+              <div class="max-h-52 overflow-y-auto space-y-1.5">
+                ${filteredReviewed.map(({ sec, item, p }) => {
+                  const checked = statsSelectedCards.has(item.id);
+                  return `
+                    <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#131c2e] cursor-pointer text-xs">
+                      <input type="checkbox" ${checked?'checked':''} data-card-id="${escapeAttr(item.id)}" onchange="toggleStatsSelectFromEl(this)" class="accent-teal-500 w-4 h-4 shrink-0" />
+                      <div class="min-w-0 flex-1">
+                        <div class="en-text font-bold truncate">${escapeHtml(item.en)}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${SECTION_META[sec]?.label || sec} • الاستحقاق: ${escapeHtml(formatProgressDue(p))}</div>
+                      </div>
+                    </label>
+                  `;
+                }).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد بطاقات مُراجَعة حالياً.</div>`}
+              </div>
+            </div>
+          </div>
+        </details>
+      </section>
     </div>
   `;
 }
@@ -913,8 +1105,7 @@ function syncCardsToNewState(targetIdSet = null) {
   persistItems();
 }
 
-function resetStudyCardsOnly() {
-  if (!confirm('هل تريد تصفير بطاقات الدراسة فقط؟\nسيتم إرجاع جميع البطاقات إلى حالة جديدة (status: new) وحذف جداول مراجعتها من progressMap، مع إبقاء النصوص والأرشيف والإحصاءات والصوتيات كما هي.')) return false;
+function executeResetStudyCardsOnly() {
   progressMap = {};
   syncCardsToNewState(null);
   statsSelectedCards.clear();
@@ -926,13 +1117,13 @@ function resetStudyCardsOnly() {
   if (typeof dictState === 'object' && dictState) { dictState.queue = []; dictState.idx = 0; }
   scheduleNextDueRefresh();
   persistProgress();
+  closeModal();
   render();
   showToast('تم تصفير بطاقات الدراسة فقط مع الحفاظ على الأرشيف والصوتيات ✓');
   return true;
 }
 
-function resetAllProgress() {
-  if (!confirm('هل تريد تصفير التقدّم والإحصاءات بالكامل؟\nسيتم تصفير حالة جميع البطاقات وجداول المراجعة وعدّادات الإحصاءات بالكامل، دون حذف الجمل أو الأرشيف أو الصوتيات.')) return false;
+function executeResetAllProgress() {
   progressMap = {};
   syncCardsToNewState(null);
   stats = { streak: 0, lastStudyDate: '', reviewedToday: 0, newToday: 0, totalReviews: 0, history: {} };
@@ -946,9 +1137,55 @@ function resetAllProgress() {
   scheduleNextDueRefresh();
   persistProgress();
   persistStats();
+  closeModal();
   render();
   showToast('تم تصفير التقدّم والإحصاءات بالكامل دون حذف الأرشيف أو الصوتيات ✓');
   return true;
+}
+
+function openResetConfirmModal(mode) {
+  const isAll = mode === 'all';
+  const box = document.getElementById('modalBox');
+  if (!box) return;
+  box.innerHTML = `
+    <div id="resetConfirmModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-9 h-9 rounded-xl ${isAll ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'} flex items-center justify-center text-lg">⚠️</span>
+          <h3 class="font-extrabold text-sm sm:text-base ${isAll ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-300'}">${isAll ? 'تأكيد تصفير التقدّم بالكامل' : 'تأكيد تصفير بطاقات الدراسة فقط'}</h3>
+        </div>
+        <button type="button" id="btnCloseResetModal" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs leading-relaxed space-y-1.5">
+        ${isAll ? `
+          <div class="font-bold text-rose-600 dark:text-rose-400">سيتم تنفيذ الآتي:</div>
+          <div>• إعادة جميع بطاقات الدراسة إلى حالة جديدة (<span class="en-text">new</span>).</div>
+          <div>• مسح جميع جداول ومواعيد المراجعة (<span class="en-text">progressMap</span>).</div>
+          <div>• تصفير جميع عدّادات الإحصاءات والسلسلة اليومية بالكامل.</div>
+        ` : `
+          <div class="font-bold text-amber-600 dark:text-amber-300">سيتم تنفيذ الآتي:</div>
+          <div>• إعادة جميع بطاقات الدراسة إلى حالة جديدة (<span class="en-text">new</span>).</div>
+          <div>• مسح جداول ومواعيد المراجعة (<span class="en-text">progressMap</span>) مع بقاء عدّادات الإحصاءات العامة.</div>
+        `}
+        <div class="pt-1.5 border-t border-slate-200/70 dark:border-[#24324a] text-emerald-600 dark:text-emerald-400 font-bold">✓ لن يُحذف أي نص أو جملة أو محادثة أو ملف صوتي في IndexedDB.</div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+        <button type="button" id="btnConfirmResetExec" onclick="${isAll ? 'executeResetAllProgress()' : 'executeResetStudyCardsOnly()'}" class="py-3 rounded-xl ${isAll ? 'bg-rose-500 text-white' : 'bg-amber-500 text-slate-950'}">نعم، نفّذ التصفير</button>
+        <button type="button" id="btnCancelResetModal" onclick="closeModal()" class="py-3 rounded-xl bg-slate-200 dark:bg-[#1c2840]">إلغاء</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+function resetStudyCardsOnly() {
+  if (!confirm('هل تريد تصفير بطاقات الدراسة فقط؟\nسيتم إرجاع جميع البطاقات إلى حالة جديدة (status: new) وحذف جداول مراجعتها من progressMap، مع إبقاء النصوص والأرشيف والإحصاءات والصوتيات كما هي.')) return false;
+  return executeResetStudyCardsOnly();
+}
+
+function resetAllProgress() {
+  if (!confirm('هل تريد تصفير التقدّم والإحصاءات بالكامل؟\nسيتم تصفير حالة جميع البطاقات وجداول المراجعة وعدّادات الإحصاءات بالكامل، دون حذف الجمل أو الأرشيف أو الصوتيات.')) return false;
+  return executeResetAllProgress();
 }
 
 function resetProgressByWindow(hours, label) {
@@ -997,31 +1234,29 @@ function renderStats() {
   let totalStudyCards = 0;
   let newCardsCount = 0;
   let inReviewCount = 0;
-  const reviewedEntries = [];
+  const perSectionStats = [];
   studySections.forEach(sec => {
-    (items[sec] || []).forEach(it => {
+    const list = items[sec] || [];
+    let secStudied = 0;
+    list.forEach(it => {
       totalStudyCards += 1;
       if (isCardNew(it)) newCardsCount += 1;
-      else inReviewCount += 1;
-      if (progressMap[it.id]) {
-        reviewedEntries.push({ sec, item: it, p: progressMap[it.id] });
-      }
+      else { inReviewCount += 1; secStudied += 1; }
+    });
+    perSectionStats.push({
+      sec,
+      label: SECTION_META[sec]?.label || sec,
+      icon: SECTION_META[sec]?.icon || '📘',
+      total: list.length,
+      studied: secStudied
     });
   });
   const dueNowCount = getDueItems('all').length;
   const dialoguesCount = (items.dialogues || []).length;
 
-  const fq = statsResetFilter.trim().toLowerCase();
-  const filteredReviewed = fq
-    ? reviewedEntries.filter(x =>
-        String(x.item.en || '').toLowerCase().includes(fq) ||
-        String(x.item.msa || '').toLowerCase().includes(fq)
-      )
-    : reviewedEntries;
-
   return `
-    <div class="space-y-4 animate-fade">
-      <!-- Section 1: Today & Archive Summary (New / In Review / Due) -->
+    <div id="statsReadOnlyView" class="space-y-4 animate-fade">
+      <!-- Section 1: Today & Archive Summary (Read-Only) -->
       <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <h2 class="font-extrabold text-sm">📅 ملخص اليوم والأرشيف</h2>
@@ -1057,9 +1292,9 @@ function renderStats() {
         </div>
       </section>
 
-      <!-- Section 2: General Statistics -->
+      <!-- Section 2: General Statistics (Read-Only) -->
       <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <h2 class="font-extrabold text-sm">📊 الإحصاءات</h2>
+        <h2 class="font-extrabold text-sm">📊 الإحصاءات العامة</h2>
         <div class="grid grid-cols-2 gap-3">
           <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]"><div class="text-xs text-slate-400">السلسلة اليومية</div><div id="statsStreakVal" class="text-2xl font-extrabold text-teal-400 mt-1">${stats.streak} يوم</div></div>
           <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]"><div class="text-xs text-slate-400">مراجعات اليوم</div><div id="statsReviewedTodayVal" class="text-2xl font-extrabold text-indigo-400 mt-1">${stats.reviewedToday}</div></div>
@@ -1068,56 +1303,23 @@ function renderStats() {
         </div>
       </section>
 
-      <!-- Section 3: Progress & Reset Management (at the bottom) -->
-      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <div class="space-y-1">
-          <h2 class="font-extrabold text-sm">⚙️ إدارة التقدّم والتصفير</h2>
-          <p class="text-[11px] text-slate-500 dark:text-[#94a3b8]">جميع خيارات التصفير أدناه تحافظ بالكامل على الجمل والكلمات والمحادثات والأرشيف والصوتيات المحفوظة في IndexedDB.</p>
-        </div>
-
-        <div class="space-y-2.5">
-          <button id="btnResetStudyOnly" onclick="resetStudyCardsOnly()" class="w-full p-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/20 border border-amber-500/35 text-right transition space-y-0.5">
-            <div class="text-xs font-extrabold text-amber-600 dark:text-amber-400">🔄 تصفير بطاقات الدراسة فقط</div>
-            <div class="text-[11px] text-slate-600 dark:text-slate-300">يعيد جميع البطاقات إلى حالة جديدة (new) ويحذف جداول مراجعتها مع بقاء الإحصاءات والأرشيف والصوتيات.</div>
-          </button>
-
-          <button id="btnResetAllProgress" onclick="resetAllProgress()" class="w-full p-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/20 border border-rose-500/35 text-right transition space-y-0.5">
-            <div class="text-xs font-extrabold text-rose-600 dark:text-rose-400">🗑️ تصفير التقدّم والإحصاءات بالكامل</div>
-            <div class="text-[11px] text-slate-600 dark:text-slate-300">يصفّر حالة البطاقات وجداول المراجعة وعدّادات الإحصاءات بالكامل دون حذف الجمل أو الصوتيات.</div>
-          </button>
-        </div>
-
-        <details class="rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] p-3 space-y-3">
-          <summary class="text-xs font-extrabold cursor-pointer">🎯 إرجاع جزئي بحسب الوقت أو لبطاقات محددة (${reviewedEntries.length})</summary>
-          <div class="pt-2 space-y-3">
-            <div class="grid grid-cols-3 gap-2 text-xs font-extrabold">
-              <button onclick="resetProgressByWindow(1,'آخر ساعة')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر ساعة</button>
-              <button onclick="resetProgressByWindow(24,'آخر يوم')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر يوم</button>
-              <button onclick="resetProgressByWindow(168,'آخر أسبوع')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر أسبوع</button>
-            </div>
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-slate-500">تحديد بطاقات لإرجاعها للدراسة</span>
-                <button onclick="resetSelectedStatsCards()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">إرجاع المحدد (${statsSelectedCards.size})</button>
+      <!-- Section 3: Read-Only Section Breakdown -->
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+        <h2 class="font-extrabold text-sm">📚 تقدّم الأقسام</h2>
+        ${perSectionStats.map(s => {
+          const pct = s.total > 0 ? Math.round((s.studied / s.total) * 100) : 0;
+          return `
+            <div class="space-y-1 text-xs">
+              <div class="flex items-center justify-between font-bold">
+                <span>${s.icon} ${escapeHtml(s.label)}</span>
+                <span class="en-text text-[11px] text-slate-500 dark:text-[#94a3b8]">${s.studied} / ${s.total} (${pct}%)</span>
               </div>
-              <input type="text" value="${escapeAttr(statsResetFilter)}" oninput="statsResetFilter=this.value; render()" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
-              <div class="max-h-56 overflow-y-auto space-y-1.5">
-                ${filteredReviewed.map(({ sec, item, p }) => {
-                  const checked = statsSelectedCards.has(item.id);
-                  return `
-                    <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#131c2e] cursor-pointer text-xs">
-                      <input type="checkbox" ${checked?'checked':''} data-card-id="${escapeAttr(item.id)}" onchange="toggleStatsSelectFromEl(this)" class="accent-teal-500 w-4 h-4 shrink-0" />
-                      <div class="min-w-0 flex-1">
-                        <div class="en-text font-bold truncate">${escapeHtml(item.en)}</div>
-                        <div class="text-[10px] text-slate-400 truncate">${SECTION_META[sec]?.label || sec} • الاستحقاق: ${escapeHtml(formatProgressDue(p))}</div>
-                      </div>
-                    </label>
-                  `;
-                }).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد بطاقات مُراجَعة حالياً.</div>`}
+              <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-[#1c2840] overflow-hidden">
+                <div class="h-full bg-teal-500" style="width:${pct}%"></div>
               </div>
             </div>
-          </div>
-        </details>
+          `;
+        }).join('')}
       </section>
     </div>
   `;

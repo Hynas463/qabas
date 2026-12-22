@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.2.0';
+const APP_VERSION = 'v1.2.1';
 const PAGE_SIZE = 25;
 
 const LS_KEYS = {
@@ -438,6 +438,8 @@ let archiveSearchQuery = '';
 let lastImportReport = null; // { sec, added, skipped, fileName }
 let statsResetFilter = '';
 let statsSelectedCards = new Set();
+let settingsSubPage = null; // null | 'backup' | 'dictation' | 'audio' | 'appearance' | 'about'
+let returnToSettings = false;
 let speechRate = 1;
 
 // Review & SM-2 state

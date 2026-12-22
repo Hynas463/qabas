@@ -33,7 +33,7 @@ function refreshAudioList() {
         id: r.id, name: r.name, size: r.size || (r.blob ? r.blob.size : 0),
         type: r.type || 'audio/mpeg', createdAt: r.createdAt || ''
       }));
-      if (currentView === 'offline' || currentView === 'archive') render();
+      if (currentView === 'offline' || currentView === 'archive' || currentView === 'settings') render();
     };
   } catch {}
 }
@@ -91,7 +91,7 @@ function refreshTtsCacheIndex() {
       const bytes = all.reduce((s, x) => s + (x.size || (x.blob ? x.blob.size : 0)), 0);
       ttsCacheStats = { count: all.length, bytes };
       updateCacheDotsOnly();
-      if (currentView === 'offline') render();
+      if (currentView === 'offline' || currentView === 'settings') render();
     };
   } catch {}
 }
@@ -165,7 +165,7 @@ function clearTtsCacheOnly() {
       updateCacheDotsOnly();
       checkStorageStatus(false);
       showToast('تم مسح كاش النطق الصوتي فقط ✓');
-      if (currentView === 'offline') render();
+      if (currentView === 'offline' || currentView === 'settings') render();
     };
   } catch {}
 }
@@ -181,7 +181,7 @@ function clearUploadedAudioOnly() {
       persistItems();
       checkStorageStatus(false);
       showToast('تم مسح الصوتيات المرفوعة فقط ✓');
-      if (currentView === 'offline') render();
+      if (currentView === 'offline' || currentView === 'settings') render();
     };
   } catch {}
 }
@@ -209,7 +209,7 @@ async function checkStorageStatus(tryPersist = false) {
     }
   } catch {}
   storageStatus = info;
-  if (currentView === 'offline') render();
+  if (currentView === 'offline' || (currentView === 'settings' && settingsSubPage === 'audio')) render();
 }
 
 function isCardCached(cardId, text, accent) {
@@ -660,6 +660,7 @@ function renderLocalTtsBoxInner() {
 function updateLocalTtsBox() {
   const el = document.getElementById('localTtsBox');
   if (el) el.innerHTML = renderLocalTtsBoxInner();
+  else if (currentView === 'settings' && !settingsSubPage) render();
 }
 
 async function startLocalBatchTts() {

@@ -297,7 +297,7 @@ function renderReviewUI(scope) {
         <div class="flex flex-wrap items-center justify-center gap-2">
           ${dueAgainCount > 0 ? `<button onclick="startReview('${scope}'); render()" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">🔄 مراجعة المستحقة الآن (${dueAgainCount})</button>` : ''}
           ${reviewUndoStack.length > 0 ? `<button onclick="undoLastReview()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">↩️ تراجع عن آخر تقييم</button>` : ''}
-          <button onclick="navigate('home')" class="px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">العودة للرئيسية</button>
+          <button onclick="navigate('home')" class="px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">العودة للدراسة</button>
         </div>
       </div>
     `;

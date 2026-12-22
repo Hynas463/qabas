@@ -1202,6 +1202,70 @@ function exportBackupJson() {
   showToast('تم تصدير النسخة الاحتياطية (مفتاح API مستثنى للأمان) ✓');
 }
 
+function handleImportBackupJson(event) {
+  const f = event.target.files?.[0];
+  try { event.target.value = ''; } catch {}
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '').trim());
+      const rows = normalizeAutoImportPayload(parsed);
+      if (!rows) {
+        showToast('صيغة ملف JSON غير مدعومة.');
+        return;
+      }
+      const existingMap = buildArchiveEnMap();
+      const now = Date.now();
+      let added = 0, skipped = 0;
+      const addedBySec = {};
+      rows.forEach(({ sec, row: r }, i) => {
+        if (!r || !r.en || !r.msa) return;
+        const cleanEn = String(r.en).trim();
+        const norm = normalizeEnKey(cleanEn);
+        if (!norm) return;
+        if (existingMap.has(norm)) {
+          const prev = existingMap.get(norm);
+          if (prev) {
+            if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
+            if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
+            if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
+          }
+          skipped++;
+          return;
+        }
+        const obj = {
+          id: `${sec[0]}_${now}_bk_${i}`,
+          en: cleanEn,
+          msa: String(r.msa).trim(),
+          iraqi: String(r.iraqi || '').trim(),
+          topic: String(r.topic || 'مستورد').trim() || 'مستورد',
+          note: String(r.note || '').trim(),
+          favorite: !!r.favorite,
+          status: 'new',
+          inReview: false
+        };
+        if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
+        if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
+        if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
+        if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
+        if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+        existingMap.set(norm, obj);
+        (addedBySec[sec] = addedBySec[sec] || []).push(obj);
+        added++;
+      });
+      Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
+      lastImportReport = { sec: 'backup', added, skipped, fileName: f.name };
+      persistItems();
+      render();
+      showToast(`استيراد JSON: أُضيف ${added} • تخطّي ${skipped} مكرر ✓`, 4500);
+    } catch {
+      showToast('تعذّر قراءة ملف JSON — تحقق من سلامة الملف.');
+    }
+  };
+  reader.readAsText(f);
+}
+
 /*************************************************************************
  * 14b. AUTO-IMPORT FROM imports/ FOLDER (served by the local server)
  *      GET /imports/pending -> merge with duplicate prevention -> POST /imports/ack

@@ -395,7 +395,7 @@ function renderDictationTab() {
           <div class="text-3xl">✍️</div>
           <div class="font-extrabold text-base">لا توجد بطاقات مراجعة في هذا الفلتر بعد</div>
           <div class="text-xs text-slate-500 dark:text-[#94a3b8]">يسحب قسم الإملاء بطاقاته من بطاقات المراجعة فقط دون المساس بمواعيد SM-2. ادرس بعض البطاقات الجديدة أولاً من أقسام الدراسة في الرئيسية.</div>
-          <button type="button" onclick="navigate('home')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">🏠 الذهاب للرئيسية لدراسة بطاقات جديدة</button>
+          <button type="button" onclick="navigate('home')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">📖 الذهاب لتبويب الدراسة</button>
         </div>
       </div>
     `;
