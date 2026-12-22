@@ -1,0 +1,31 @@
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Server logs & runtime files
+*.log
+
+# Personal imports, backups, and offline audio packs
+imports/
+save/
+qabas_backup_*.json
+qabas_tts_manifest.json
+qabas_mp3/
+
+# Local browser / WebView profiles (if created inside project)
+AppProfile/
+*profile*/
+*Profile*/
+.webview*/
+.qabas_webview_storage/
+edge_test_profile*/
+
+# Legacy archive snapshots (kept locally as reference)
+archive/
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+*.swp
+*~

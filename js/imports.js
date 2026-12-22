@@ -1,0 +1,1324 @@
+/*************************************************************************
+ * 13. ARCHIVE, SEQUENTIAL BATCH TTS GENERATOR & AI MODAL
+ *************************************************************************/
+function getBatchCandidates(scope) {
+  const secs = scope === 'all' ? ['sentences', 'words', 'tenses', 'academic'] : [scope];
+  const arr = [];
+  secs.forEach(s => {
+    (items[s] || []).forEach(it => {
+      if (it.en) arr.push({ cardId: it.id, text: it.en, sec: s });
+    });
+  });
+  return arr;
+}
+
+function renderArchive() {
+  const candidates = getAllTtsTargets();
+  const cachedCount = candidates.filter(c => isCardCached(c.cardId, c.text, settings.dialect)).length;
+  const missingCount = Math.max(0, candidates.length - cachedCount);
+
+  const baseList = items[archiveSection] || [];
+  const aq = archiveSearchQuery.trim().toLowerCase();
+  const filteredList = aq
+    ? baseList.filter(it =>
+        String(it.en || it.title || '').toLowerCase().includes(aq) ||
+        String(it.msa || it.arabicTitle || '').toLowerCase().includes(aq) ||
+        String(it.topic || '').toLowerCase().includes(aq)
+      )
+    : baseList;
+  const visible = filteredList.slice(0, archiveRenderLimit);
+  const remaining = Math.max(0, filteredList.length - visible.length);
+
+  let tabBody = '';
+  if (archiveTab === 'content') {
+    tabBody = `
+      <div class="space-y-3">
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          ${Object.entries(SECTION_META).map(([k, m]) => `
+            <button onclick="archiveSection='${k}'; archiveRenderLimit=PAGE_SIZE; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${archiveSection===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${m.icon} ${m.label}</button>
+          `).join('')}
+        </div>
+
+        <div class="flex gap-2">
+          <input type="text" value="${escapeAttr(archiveSearchQuery)}" oninput="archiveSearchQuery=this.value; archiveRenderLimit=PAGE_SIZE; render()" placeholder="ابحث داخل القسم..." class="flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
+          <button type="button" data-sec="${escapeAttr(archiveSection)}" onclick="openItemModalFromBtn(this)" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0">+ إضافة عنصر</button>
+        </div>
+
+        <div class="space-y-2">
+          ${visible.map(it => {
+            const enTxt = it.en || it.title || '';
+            const safeEn = escapeAttr(enTxt).replace(/'/g, "\\'");
+            const cached = archiveSection !== 'dialogues' && isCardCached(it.id, enTxt, settings.dialect);
+            return `
+              <div class="cv-row p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${archiveSection !== 'dialogues' ? `<span data-cache-dot-id="${escapeAttr(it.id)}" data-cache-dot-text="${escapeAttr(enTxt)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>` : ''}
+                  <div class="min-w-0">
+                    <div class="en-text text-sm font-bold truncate">${escapeHtml(enTxt)}</div>
+                    <div class="text-xs text-slate-500 truncate">${escapeHtml(it.msa || it.arabicTitle || '')}</div>
+                  </div>
+                </div>
+                <div class="flex gap-1 shrink-0">
+                  ${archiveSection !== 'dialogues' ? `<button type="button" data-regen-id="${escapeAttr(it.id)}" data-tts-text="${escapeAttr(enTxt)}" onclick="regenerateFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold text-teal-400" title="تحديث الصوت عبر الخادم المحلي">↻</button>` : ''}
+                  ${archiveSection !== 'dialogues' ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="openItemModalFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">تعديل</button>` : ''}
+                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="deleteItemFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">حذف</button>
+                </div>
+              </div>
+            `;
+          }).join('') || `<div class="p-6 text-center text-xs text-slate-400 font-bold">لا توجد نتائج مطابقة.</div>`}
+        </div>
+        ${remaining > 0 ? `<button onclick="archiveRenderLimit+=${PAGE_SIZE}; render()" class="w-full py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
+      </div>
+    `;
+  } else if (archiveTab === 'import') {
+    tabBody = `
+      <div class="space-y-3">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+          <div class="font-extrabold text-sm">📤 استيراد محتوى نصي (بدون API)</div>
+          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">اختر القسم المستهدف ثم ارفع ملف JSON أو CSV أو TXT.</div>
+          <select onchange="archiveSection=this.value; render()" class="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-bold">
+            ${Object.entries(SECTION_META).filter(([k]) => k !== 'dialogues').map(([k, m]) => `
+              <option value="${k}" ${archiveSection===k?'selected':''}>${m.icon} ${m.label}</option>
+            `).join('')}
+          </select>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold text-center cursor-pointer">📤 رفع JSON / CSV / TXT<input type="file" accept=".json,.csv,.txt" onchange="handleImportFile(event,'${archiveSection === 'dialogues' ? 'sentences' : archiveSection}')" class="hidden" /></label>
+            <button onclick="downloadSampleJson()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📥 نموذج JSON جاهز</button>
+          </div>
+          ${lastImportReport ? `
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold space-y-1">
+              <div class="text-teal-600 dark:text-teal-400">نتيجة الاستيراد (${escapeHtml(lastImportReport.fileName)}):</div>
+              <div>أُضيف: <span class="text-emerald-500 font-extrabold">${lastImportReport.added}</span> • تخطّي بسبب التكرار: <span class="text-amber-500 font-extrabold">${lastImportReport.skipped}</span></div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold">🎧 ملفات صوت المحادثات (${audioList.length})</span>
+            <label class="px-3 py-1.5 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-[11px] font-extrabold cursor-pointer">+ رفع MP3/WAV/M4A<input type="file" accept="audio/*" onchange="handleUploadAudioFile(event)" class="hidden" /></label>
+          </div>
+          ${audioList.map(a => `
+            <div class="flex items-center justify-between gap-2 text-xs p-2 rounded-xl bg-slate-50 dark:bg-[#1c2840]">
+              <span class="truncate font-bold">${escapeHtml(a.name)} (${formatBytes(a.size)})</span>
+              <div class="flex gap-1 shrink-0">
+                <button type="button" data-audio-id="${escapeAttr(a.id)}" data-audio-title="${escapeAttr(a.name)}" onclick="playAudioFromBtn(this)" class="px-2 py-1 rounded bg-teal-500/15 text-teal-500 font-bold">▶</button>
+                <button type="button" data-audio-id="${escapeAttr(a.id)}" onclick="deleteAudioFromBtn(this)" class="px-2 py-1 rounded bg-rose-500/10 text-rose-500 font-bold">حذف</button>
+              </div>
+            </div>
+          `).join('') || `<div class="text-[11px] text-slate-400">لا توجد ملفات صوت مرفوعة بعد.</div>`}
+        </div>
+      </div>
+    `;
+  } else {
+    tabBody = `
+      <div class="space-y-3">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/30 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-extrabold text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>
+            <span class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">${settings.dialect}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center text-xs">
+            <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div class="font-extrabold">${candidates.length}</div></div>
+            <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div class="font-extrabold text-emerald-500">${cachedCount}</div></div>
+            <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div class="font-extrabold text-amber-500">${missingCount}</div></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${settings.dialect})</button>
+            <button onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
+          </div>
+          <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
+        </div>
+
+        <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-indigo-500/30 space-y-3">
+          <summary class="font-extrabold text-xs cursor-pointer">🎙️ أدوات الحزمة اليدوية (edge-tts / استيراد MP3)</summary>
+          <div class="pt-3 space-y-2.5">
+            <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">لتوليد الصوتيات خارج التطبيق واستيرادها دفعة واحدة إلى IndexedDB.</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="exportTtsManifest()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📋 تصدير قائمة الناقص</button>
+              <button onclick="downloadEdgeTtsScript()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">🐍 تنزيل سكربت Python</button>
+              <label class="col-span-2 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد ملفات MP3 (تحديد متعدد)<input type="file" accept="audio/mpeg,audio/*,.mp3" multiple onchange="handleImportTtsPack(event)" class="hidden" /></label>
+            </div>
+            <div id="ttsImportStatus" class="hidden p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed"></div>
+          </div>
+        </details>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="space-y-4 animate-fade">
+      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
+        <button onclick="archiveTab='content'; render()" class="py-2 rounded-xl transition ${archiveTab==='content'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📚 المحتوى</button>
+        <button onclick="archiveTab='import'; render()" class="py-2 rounded-xl transition ${archiveTab==='import'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📤 الاستيراد</button>
+        <button onclick="archiveTab='audio'; render()" class="py-2 rounded-xl transition ${archiveTab==='audio'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">🔊 الصوتيات</button>
+      </div>
+      ${tabBody}
+    </div>
+  `;
+}
+
+async function startBatchTts() {
+  if (!apiKey) { showToast('أضف مفتاح Gemini API في الإعدادات أولاً.'); return; }
+  const cands = getBatchCandidates(batchState.scope);
+  batchState.running = true;
+  batchState.paused = false;
+  batchState.cancelRequested = false;
+  batchState.total = cands.length;
+  batchState.done = 0; batchState.skipped = 0; batchState.failed = 0;
+  batchState.logs = [`بدء التجهيز (${cands.length} عنصر)...`];
+  render();
+
+  for (const c of cands) {
+    if (batchState.cancelRequested) { batchState.logs.push('تم الإلغاء.'); break; }
+    while (batchState.paused && !batchState.cancelRequested) {
+      await new Promise(r => setTimeout(r, 300));
+    }
+    if (isCardCached(c.cardId, c.text, settings.dialect)) {
+      batchState.skipped += 1;
+      continue;
+    }
+    const res = await fetchGeminiTtsBlob(c.text, settings.dialect);
+    if (res.ok && res.blob) {
+      await idbPutTtsCache({ key: buildTtsCacheKey(c.cardId, settings.dialect, c.text), cardId: c.cardId, accent: settings.dialect, text: c.text, blob: res.blob, size: res.blob.size, createdAt: new Date().toISOString() });
+      batchState.done += 1;
+      batchState.logs.push(`✓ ${c.text.slice(0, 28)}`);
+    } else {
+      batchState.failed += 1;
+      batchState.logs.push(`✕ ${c.text.slice(0, 20)} (${res.status || 'ERR'})`);
+    }
+    render();
+    await new Promise(r => setTimeout(r, 1200));
+  }
+  batchState.running = false;
+  batchState.logs.push(`اكتمل: ${batchState.done} جديد، ${batchState.skipped} موجود مسبقاً، ${batchState.failed} فشل.`);
+  render();
+  showToast('انتهت عملية تجهيز الصوتيات ✓');
+}
+
+/*************************************************************************
+ * 13a. OFFLINE MP3 PACK (edge-tts on laptop → import → IndexedDB ttsCache)
+ *************************************************************************/
+const EDGE_TTS_SCRIPT = String.raw`#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+قبس — توليد ملفات MP3 دفعة واحدة بصوت en-GB / en-US عبر edge-tts
+
+الاستخدام:
+  1) pip install edge-tts
+  2) في قبس: الأرشيف والاستيراد ← «تصدير قائمة النطق» لتحصل على qabas_tts_manifest.json
+  3) python qabas_edge_tts.py qabas_tts_manifest.json
+ اختياري:  --accent en-GB   |  --rate=-10%   |  --out qabas_mp3  |  --concurrency 3
+  4) في قبس: الأرشيف والاستيراد ← «استيراد ملفات MP3» ثم حدّد كل ملفات المجلد qabas_mp3
+
+اسم كل ملف = مفتاح IndexedDB نفسه:  cardId__accent__textHash.mp3
+لذلك يرتبط تلقائياً بالبطاقة الصحيحة دون أي إعداد.
+"""
+import argparse
+import asyncio
+import json
+import os
+import sys
+
+try:
+import edge_tts
+except ImportError:
+sys.exit("edge-tts غير مثبّت. نفّذ:  pip install edge-tts")
+
+DEFAULT_VOICES = {
+"en-GB": "en-GB-SoniaNeural",   # بدائل: en-GB-RyanNeural , en-GB-LibbyNeural
+"en-US": "en-US-AriaNeural",    # بدائل: en-US-GuyNeural , en-US-JennyNeural
+}
+
+
+async def generate(sem, row, voice, out_dir, rate, stats):
+path = os.path.join(out_dir, row["key"] + ".mp3")
+if os.path.exists(path) and os.path.getsize(path) > 0:
+    stats["skipped"] += 1
+    return
+async with sem:
+    for attempt in range(3):
+        try:
+            communicate = edge_tts.Communicate(row["text"], voice, rate=rate)
+            await communicate.save(path)
+            stats["ok"] += 1
+            print("OK  ", row["key"])
+            return
+        except Exception as exc:  # noqa: BLE001
+            if os.path.exists(path):
+                os.remove(path)
+            if attempt == 2:
+                stats["failed"] += 1
+                print("ERR ", row["key"], exc)
+            else:
+                await asyncio.sleep(1.5 * (attempt + 1))
+
+
+async def main():
+ap = argparse.ArgumentParser(description="Qabas edge-tts batch generator")
+ap.add_argument("manifest", help="qabas_tts_manifest.json")
+ap.add_argument("--accent", choices=["en-GB", "en-US"], help="ولّد لهجة واحدة فقط")
+ap.add_argument("--voice-gb", default=DEFAULT_VOICES["en-GB"])
+ap.add_argument("--voice-us", default=DEFAULT_VOICES["en-US"])
+ap.add_argument("--rate", default="+0%", help='مثال: --rate=-10%% لنطق أبطأ')
+ap.add_argument("--out", default="qabas_mp3")
+ap.add_argument("--concurrency", type=int, default=3)
+args = ap.parse_args()
+
+with open(args.manifest, "r", encoding="utf-8") as fh:
+    data = json.load(fh)
+rows = data["items"] if isinstance(data, dict) else data
+if args.accent:
+    rows = [r for r in rows if r["accent"] == args.accent]
+
+os.makedirs(args.out, exist_ok=True)
+voices = {"en-GB": args.voice_gb, "en-US": args.voice_us}
+stats = {"ok": 0, "skipped": 0, "failed": 0}
+sem = asyncio.Semaphore(max(1, args.concurrency))
+
+print(f"عدد المقاطع المطلوبة: {len(rows)}")
+await asyncio.gather(*[
+    generate(sem, r, voices[r["accent"]], args.out, args.rate, stats) for r in rows
+])
+print(f"انتهى: {stats['ok']} جديد، {stats['skipped']} موجود، {stats['failed']} فشل")
+print(f"الملفات في: {os.path.abspath(args.out)}")
+
+
+if __name__ == "__main__":
+asyncio.run(main())`;
+
+function getAllTtsTargets() {
+  const arr = [];
+  ['sentences', 'words', 'tenses', 'academic'].forEach(sec => {
+    (items[sec] || []).forEach(it => {
+      if (it.en) arr.push({ cardId: it.id, text: it.en });
+      if (Array.isArray(it.examples)) {
+        it.examples.forEach((ex, exIdx) => { if (ex) arr.push({ cardId: `${it.id}_ex${exIdx}`, text: ex }); });
+      }
+    });
+  });
+  (items.dialogues || []).forEach(d => {
+    (d.lines || []).forEach((l, idx) => { if (l.en) arr.push({ cardId: `${d.id}_L${idx}`, text: l.en }); });
+  });
+  return arr;
+}
+
+function downloadTextFile(name, text, mime) {
+  const blob = new Blob([text], { type: mime || 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportTtsManifest() {
+  const rows = [];
+  getAllTtsTargets().forEach(t => {
+    ['en-GB', 'en-US'].forEach(accent => {
+      const key = buildTtsCacheKey(t.cardId, accent, t.text);
+      if (ttsCachedKeys.has(key)) return; // الناقص فقط
+      rows.push({ key, cardId: t.cardId, accent, text: String(t.text).trim() });
+    });
+  });
+  if (!rows.length) { showToast('كل المقاطع موجودة محلياً — لا يوجد ناقص ✓'); return; }
+  downloadTextFile('qabas_tts_manifest.json', JSON.stringify({ app: APP_NAME, createdAt: new Date().toISOString(), items: rows }, null, 2), 'application/json');
+  showToast(`تم تصدير ${rows.length} مقطع مطلوب (الناقص فقط) ✓`);
+}
+
+function downloadEdgeTtsScript() {
+  downloadTextFile('qabas_edge_tts.py', EDGE_TTS_SCRIPT, 'text/x-python');
+  showToast('تم تنزيل سكربت Python ✓');
+}
+
+function idbPutTtsBatch(records) {
+  return new Promise((resolve) => {
+    if (!db || !records.length) return resolve(0);
+    try {
+      const tx = db.transaction(IDB_TTS_STORE, 'readwrite');
+      const st = tx.objectStore(IDB_TTS_STORE);
+      records.forEach(r => st.put(r));
+      tx.oncomplete = () => resolve(records.length);
+      const fail = () => {
+        const err = tx.error;
+        if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+          showToast('مساحة التخزين ممتلئة — احذف بعض الصوتيات أو كاش النطق من شاشة التخزين', 4500);
+        }
+        resolve(0);
+      };
+      tx.onerror = fail;
+      tx.onabort = fail;
+    } catch { resolve(0); }
+  });
+}
+
+async function handleImportTtsPack(event) {
+  const files = Array.from(event.target.files || []);
+  event.target.value = '';
+  if (!files.length) return;
+  if (!db) { showToast('IndexedDB غير متاح في هذا المتصفح'); return; }
+
+  const keyMap = new Map();
+  getAllTtsTargets().forEach(t => {
+    ['en-US', 'en-GB'].forEach(accent => {
+      keyMap.set(buildTtsCacheKey(t.cardId, accent, t.text), { cardId: t.cardId, accent, text: String(t.text).trim() });
+    });
+  });
+
+  const box = document.getElementById('ttsImportStatus');
+  const setStatus = (msg) => { if (box) { box.classList.remove('hidden'); box.textContent = msg; } };
+  let ok = 0, unmatched = 0, failed = 0;
+  const sampleUnmatched = [];
+  const CHUNK = 40;
+
+  for (let i = 0; i < files.length; i += CHUNK) {
+    const records = [];
+    files.slice(i, i + CHUNK).forEach(f => {
+      const base = f.name.replace(/\.[^.]+$/, '');
+      const meta = keyMap.get(base);
+      if (!meta) { unmatched++; if (sampleUnmatched.length < 3) sampleUnmatched.push(f.name); return; }
+      records.push({
+        key: base, cardId: meta.cardId, accent: meta.accent, text: meta.text,
+        blob: new Blob([f], { type: f.type || 'audio/mpeg' }),
+        size: f.size, createdAt: new Date().toISOString(), source: 'import'
+      });
+    });
+    const saved = await idbPutTtsBatch(records);
+    ok += saved;
+    failed += (records.length - saved);
+    setStatus(`جارٍ الاستيراد… ${Math.min(i + CHUNK, files.length)} / ${files.length}`);
+    await new Promise(r => setTimeout(r, 0));
+  }
+
+  refreshTtsCacheIndex();
+  checkStorageStatus(false);
+  let msg = `اكتمل الاستيراد: ${ok} مرتبط بالبطاقات`;
+  if (unmatched) msg += ` • ${unmatched} لا يطابق أي بطاقة حالية (نص مُعدَّل أو اسم مختلف)`;
+  if (failed) msg += ` • ${failed} فشل الحفظ`;
+  if (sampleUnmatched.length) msg += ` — مثال: ${sampleUnmatched.join('، ')}`;
+  setStatus(msg);
+  showToast(ok ? `تم ربط ${ok} ملف صوتي بالبطاقات ✓` : 'لم يُربط أي ملف — تحقق من أسماء الملفات', 4200);
+}
+
+async function handleUploadAudioFile(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const rec = { id: 'aud_' + Date.now(), name: file.name, size: file.size, type: file.type || 'audio/mpeg', blob: file, createdAt: new Date().toISOString() };
+    await putAudioRecord(rec);
+    showToast('تم حفظ الملف الصوتي محلياً ✓');
+  } catch {}
+}
+
+function deleteItem(sec, id) {
+  items[sec] = (items[sec] || []).filter(x => x.id !== id);
+  persistItems();
+  if (sec !== 'dialogues') idbInvalidateCardTts(id);
+  render();
+  showToast('تم الحذف ✓');
+}
+
+function openItemModal(sec, id = null) {
+  const existing = id ? (items[sec] || []).find(x => x.id === id) : null;
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `
+    <div class="flex items-center justify-between"><h3 class="font-extrabold text-base">${existing?'تعديل عنصر':'إضافة عنصر جديد'}</h3><button onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button></div>
+    <div class="space-y-3 text-xs font-bold">
+      <input id="mEn" type="text" value="${escapeAttr(existing?.en || '')}" placeholder="English text" class="en-text w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
+      <input id="mMsa" type="text" value="${escapeAttr(existing?.msa || '')}" placeholder="المعنى بالعربية الفصحى" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
+      <input id="mIraqi" type="text" value="${escapeAttr(existing?.iraqi || '')}" placeholder="المعنى بالعامية العراقية (اختياري)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
+      <input id="mTopic" type="text" value="${escapeAttr(existing?.topic || '')}" placeholder="الموضوع / التصنيف" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
+      <textarea id="mNote" rows="2" placeholder="ملاحظة أو مثال..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">${escapeHtml(existing?.note || '')}</textarea>
+    </div>
+    <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(id || '')}" onclick="saveItemModalFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">حفظ</button>
+  `;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+function saveItemModal(sec, id) {
+  const en = document.getElementById('mEn').value.trim();
+  const msa = document.getElementById('mMsa').value.trim();
+  if (!en || !msa) { showToast('أدخل النص الإنجليزي والمعنى العربي.'); return; }
+  const obj = {
+    id: id || `${sec[0]}_${Date.now()}`,
+    en, msa,
+    iraqi: document.getElementById('mIraqi').value.trim(),
+    topic: document.getElementById('mTopic').value.trim() || 'عام',
+    note: document.getElementById('mNote').value.trim(),
+    favorite: false,
+    status: 'new',
+    inReview: false
+  };
+  if (id) {
+    const idx = (items[sec] || []).findIndex(x => x.id === id);
+    if (idx >= 0) {
+      const prev = items[sec][idx];
+      const oldEn = prev.en;
+      obj.favorite = prev.favorite;
+      obj.status = isCardNew(prev) ? 'new' : 'review';
+      obj.inReview = !isCardNew(prev);
+      items[sec][idx] = Object.assign(prev, obj);
+      if (oldEn !== en) idbInvalidateCardTts(id);
+    }
+  } else {
+    items[sec].unshift(obj);
+  }
+  persistItems();
+  closeModal();
+  render();
+  showToast('تم الحفظ بنجاح ✓');
+}
+
+function closeModal() { imgEd = null; document.getElementById('modalOverlay').classList.add('hidden'); }
+
+function openAIModal(sec) {
+  aiTargetSection = sec;
+  aiPreviewRows = [];
+  aiImageBase64 = null;
+  aiImageMime = null;
+  imgEd = null;
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `
+    <div class="flex items-center justify-between"><h3 class="font-extrabold text-base">✨ معالجة ذكية بالذكاء الاصطناعي</h3><button onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button></div>
+    <div class="text-xs text-slate-500">أدخل نصاً أو ارفع صورة ليستخرج Gemini الكلمات/الجمل تلقائياً كـ JSON قابل للمعاينة قبل الحفظ.</div>
+    <textarea id="aiTextInput" rows="4" placeholder="الصق نصاً إنجليزياً أو ملاحظات هنا..." class="en-text w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs"></textarea>
+    <label class="block py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold text-center cursor-pointer">📷 أو اختر صورة (اختياري)<input type="file" accept="image/*" onchange="handleAiImage(event)" class="hidden" /></label>
+    <div id="aiImageSlot"></div>
+    <div id="aiErrorSlot"></div>
+    <div id="aiPreviewSlot" class="space-y-2"></div>
+    <button onclick="runAiParse()" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-sm">استخراج الآن</button>
+  `;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+/*************************************************************************
+ * 13c. LIGHTWEIGHT IMAGE EDITOR (Canvas) — rotate / tilt / crop / contrast / B&W
+ *      Preview works on a small copy (≤720px) for smooth sliders on mid-range phones;
+ *      the final export is rebuilt once from the ≤1600px working copy.
+ *************************************************************************/
+const IMG_ED_MAX_FULL = 1600;
+const IMG_ED_MAX_PREVIEW = 720;
+
+function imgEdLoadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve({ img, url });
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+function imgEdScaleToCanvas(srcEl, sw, sh, maxSide) {
+  const s = Math.min(1, maxSide / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * s));
+  c.height = Math.max(1, Math.round(sh * s));
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(srcEl, 0, 0, c.width, c.height);
+  return c;
+}
+
+function imgEdBuildBase(src, rot, tilt) {
+  const q = ((rot % 4) + 4) % 4;
+  const sw = (q % 2 === 0) ? src.width : src.height;
+  const sh = (q % 2 === 0) ? src.height : src.width;
+  const b = document.createElement('canvas');
+  b.width = sw; b.height = sh;
+  const c = b.getContext('2d');
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, sw, sh);
+  c.save();
+  c.translate(sw / 2, sh / 2);
+  c.rotate(q * Math.PI / 2 + tilt * Math.PI / 180);
+  c.drawImage(src, -src.width / 2, -src.height / 2);
+  c.restore();
+  return b;
+}
+
+function imgAdjustLut(brightness, contrast) {
+  const lut = new Uint8ClampedArray(256);
+  const k = contrast / 100;
+  for (let i = 0; i < 256; i++) lut[i] = (i - 128) * k + 128 + brightness;
+  return lut;
+}
+
+function imgApplyAdjust(data, p) {
+  const lut = imgAdjustLut(p.brightness, p.contrast);
+  const n = data.length;
+  if (p.mode === 'color') {
+    for (let i = 0; i < n; i += 4) { data[i] = lut[data[i]]; data[i + 1] = lut[data[i + 1]]; data[i + 2] = lut[data[i + 2]]; }
+  } else if (p.mode === 'gray') {
+    for (let i = 0; i < n; i += 4) {
+      const v = lut[(data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8];
+      data[i] = data[i + 1] = data[i + 2] = v;
+    }
+  } else {
+    const t = p.threshold;
+    for (let i = 0; i < n; i += 4) {
+      const v = lut[(data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8] > t ? 255 : 0;
+      data[i] = data[i + 1] = data[i + 2] = v;
+    }
+  }
+}
+
+// Otsu threshold computed only inside the crop rectangle (ignores dark table edges).
+function imgOtsu(data, w, h, crop, lut) {
+  const x0 = Math.max(0, Math.floor(crop.x0 * w)), x1 = Math.min(w, Math.ceil(crop.x1 * w));
+  const y0 = Math.max(0, Math.floor(crop.y0 * h)), y1 = Math.min(h, Math.ceil(crop.y1 * h));
+  const hist = new Uint32Array(256);
+  let total = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * w + x) * 4;
+      hist[lut[(data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8]]++;
+      total++;
+    }
+  }
+  if (!total) return 128;
+  let sum = 0;
+  for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, best = -1, thr = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (!wB) continue;
+    const wF = total - wB;
+    if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > best) { best = between; thr = t; }
+  }
+  return thr;
+}
+
+async function handleAiImage(event) {
+  const input = event.target;
+  const f = input.files?.[0];
+  if (!f) return;
+  const slot = document.getElementById('aiImageSlot');
+  try {
+    // Original bytes stay available (used as-is if the user skips editing).
+    const dataUrl = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result || ''));
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(f);
+    });
+    aiImageBase64 = dataUrl.split(',')[1] || null;
+    aiImageMime = f.type || 'image/jpeg';
+
+    const { img, url } = await imgEdLoadImage(f);
+    const srcFull = imgEdScaleToCanvas(img, img.naturalWidth, img.naturalHeight, IMG_ED_MAX_FULL);
+    URL.revokeObjectURL(url);
+    const srcP = imgEdScaleToCanvas(srcFull, srcFull.width, srcFull.height, IMG_ED_MAX_PREVIEW);
+    imgEd = {
+      srcFull, srcP, rot: 0, tilt: 0, brightness: 0, contrast: 100,
+      mode: 'color', threshold: 128, autoThr: true,
+      crop: { x0: 0, y0: 0, x1: 1, y1: 1 },
+      baseP: null, pw: 0, ph: 0, dirty: false,
+      origB64: aiImageBase64, origMime: aiImageMime,
+      outCanvas: null, raf: 0, ovRaf: 0, drag: null
+    };
+    imgEdMount();
+    showToast('تم تحميل الصورة — عدّلها ثم اعتمدها، أو اضغط «استخدام الأصل» ✓');
+  } catch {
+    imgEd = null;
+    if (slot) slot.innerHTML = '';
+    showToast(aiImageBase64 ? 'تم تحميل الصورة للمعالجة ✓ (تعذّر فتح المحرر لهذه الصيغة)' : 'تعذّر قراءة الصورة');
+  }
+  try { input.value = ''; } catch {}
+}
+
+function imgEdSliderRow(label, id, min, max, step, value, key, valId, valText) {
+  return `
+    <div class="space-y-1">
+      <div class="flex items-center justify-between text-[11px] font-bold"><span>${label}</span><span id="${valId}" class="en-text text-teal-500">${valText}</span></div>
+      <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" oninput="imgEdSet('${key}', this.value)" class="w-full h-1.5" />
+    </div>`;
+}
+
+function imgEdMount() {
+  const slot = document.getElementById('aiImageSlot');
+  const E = imgEd;
+  if (!slot || !E) return;
+  const modeBtn = (m, label) => `<button onclick="imgEdSetMode('${m}')" data-imgmode="${m}" class="py-2 rounded-lg text-[11px] font-extrabold ${E.mode === m ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840]'}">${label}</button>`;
+  slot.innerHTML = `
+    <div id="imgEditorBox" class="p-3 rounded-xl border border-indigo-500/30 bg-slate-50 dark:bg-[#0b1220] space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold">🖼️ تعديل الصورة قبل التحليل</span>
+        <button onclick="imgEdRemove()" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-[11px] font-bold">إزالة</button>
+      </div>
+      <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">اسحب الزوايا أو الحواف لقصّ الهوامش. الألوان في المعاينة تقريبية؛ المعالجة النهائية بدقة أعلى.</div>
+      <div id="imgEdStage" class="relative mx-auto rounded-lg overflow-hidden bg-white" style="touch-action:none">
+        <canvas id="imgEdCanvas" class="block"></canvas>
+        <canvas id="imgEdOverlay" class="absolute" style="left:0;top:0;touch-action:none"></canvas>
+      </div>
+      <div class="grid grid-cols-4 gap-1.5 text-[11px] font-extrabold">
+        <button onclick="imgEdRotate(-1)" class="py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840]">⟲ 90°</button>
+        <button onclick="imgEdRotate(1)" class="py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840]">90° ⟳</button>
+        <button onclick="imgEdResetCrop()" class="py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840]">إلغاء القص</button>
+        <button onclick="imgEdResetAll()" class="py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840]">ضبط الكل</button>
+      </div>
+      ${imgEdSliderRow('الميلان (درجات)', 'imgTiltSlider', -10, 10, 0.5, E.tilt, 'tilt', 'imgTiltVal', E.tilt + '°')}
+      ${imgEdSliderRow('السطوع', 'imgBrSlider', -60, 60, 2, E.brightness, 'brightness', 'imgBrVal', E.brightness)}
+      ${imgEdSliderRow('التباين', 'imgCtSlider', 50, 250, 5, E.contrast, 'contrast', 'imgCtVal', E.contrast + '%')}
+      <div class="grid grid-cols-3 gap-1.5">
+        ${modeBtn('color', 'ألوان')}${modeBtn('gray', 'رمادي')}${modeBtn('bw', 'أبيض وأسود')}
+      </div>
+      <div id="imgBwRow" class="${E.mode === 'bw' ? '' : 'hidden'} space-y-1">
+        ${imgEdSliderRow('حدّ الأبيض/الأسود (تلقائي حتى تحرّكه)', 'imgThrSlider', 30, 230, 1, E.threshold, 'threshold', 'imgThrVal', E.threshold)}
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="imgEdApply(false)" class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">✓ اعتماد الصورة المعدّلة</button>
+        <button onclick="imgEdUseOriginal()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">استخدام الأصل</button>
+      </div>
+      <button onclick="imgEdOcr()" class="w-full py-2.5 rounded-xl bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 text-xs font-extrabold">🔤 استخراج النص محلياً (OCR تجريبي — بدون مفتاح)</button>
+      <div id="imgEdStatus" class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] min-h-[1rem]"></div>
+    </div>`;
+  imgEdRebuildPreviewBase();
+  imgEdLayout();
+  imgEdBindPointer();
+  imgEdRenderPreview();
+}
+
+function imgEdRebuildPreviewBase() {
+  const E = imgEd; if (!E) return;
+  E.baseP = imgEdBuildBase(E.srcP, E.rot, E.tilt);
+}
+
+function imgEdLayout() {
+  const E = imgEd;
+  const stage = document.getElementById('imgEdStage');
+  const cv = document.getElementById('imgEdCanvas');
+  const ov = document.getElementById('imgEdOverlay');
+  const holder = document.getElementById('imgEditorBox');
+  if (!E || !stage || !cv || !ov || !E.baseP) return;
+  const avail = Math.max(200, Math.min(360, (holder ? holder.clientWidth - 24 : 320)));
+  let pw = Math.round(avail);
+  let ph = Math.round(avail * E.baseP.height / E.baseP.width);
+  if (ph > 420) { ph = 420; pw = Math.round(ph * E.baseP.width / E.baseP.height); }
+  E.pw = pw; E.ph = ph;
+  [cv, ov].forEach(c => { c.width = pw; c.height = ph; c.style.width = pw + 'px'; c.style.height = ph + 'px'; });
+  stage.style.width = pw + 'px';
+  stage.style.height = ph + 'px';
+}
+
+function imgEdParams() {
+  const E = imgEd;
+  return { brightness: E.brightness, contrast: E.contrast, mode: E.mode, threshold: E.threshold };
+}
+function imgEdIsIdentity(p) { return p.mode === 'color' && p.brightness === 0 && p.contrast === 100; }
+
+function imgEdScheduleRender() {
+  const E = imgEd; if (!E || E.raf) return;
+  E.raf = requestAnimationFrame(() => { E.raf = 0; imgEdRenderPreview(); });
+}
+function imgEdScheduleOverlay() {
+  const E = imgEd; if (!E || E.ovRaf) return;
+  E.ovRaf = requestAnimationFrame(() => { E.ovRaf = 0; imgEdDrawOverlay(); });
+}
+
+function imgEdRenderPreview() {
+  const E = imgEd, cv = document.getElementById('imgEdCanvas');
+  if (!E || !cv || !E.baseP) return;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(E.baseP, 0, 0, E.pw, E.ph);
+  const p = imgEdParams();
+  if (!imgEdIsIdentity(p)) {
+    const id = ctx.getImageData(0, 0, E.pw, E.ph);
+    if (p.mode === 'bw' && E.autoThr) {
+      p.threshold = E.threshold = imgOtsu(id.data, E.pw, E.ph, E.crop, imgAdjustLut(p.brightness, p.contrast));
+      const sl = document.getElementById('imgThrSlider'); if (sl) sl.value = String(p.threshold);
+      const tv = document.getElementById('imgThrVal'); if (tv) tv.textContent = p.threshold;
+    }
+    imgApplyAdjust(id.data, p);
+    ctx.putImageData(id, 0, 0);
+  }
+  imgEdDrawOverlay();
+}
+
+function imgEdDrawOverlay() {
+  const E = imgEd, ov = document.getElementById('imgEdOverlay');
+  if (!E || !ov) return;
+  const ctx = ov.getContext('2d'), W = ov.width, H = ov.height, c = E.crop;
+  ctx.clearRect(0, 0, W, H);
+  const x0 = c.x0 * W, y0 = c.y0 * H, x1 = c.x1 * W, y1 = c.y1 * H;
+  ctx.fillStyle = 'rgba(2,6,23,0.55)';
+  ctx.fillRect(0, 0, W, y0);
+  ctx.fillRect(0, y1, W, H - y1);
+  ctx.fillRect(0, y0, x0, y1 - y0);
+  ctx.fillRect(x1, y0, W - x1, y1 - y0);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 1; i < 3; i++) {
+    const gx = x0 + (x1 - x0) * i / 3, gy = y0 + (y1 - y0) * i / 3;
+    ctx.moveTo(gx, y0); ctx.lineTo(gx, y1);
+    ctx.moveTo(x0, gy); ctx.lineTo(x1, gy);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#14b8a6';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.fillStyle = '#14b8a6';
+  [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].forEach(([hx, hy]) => {
+    ctx.beginPath(); ctx.arc(hx, hy, 8, 0, Math.PI * 2); ctx.fill();
+  });
+}
+
+/* ---- crop interaction (pointer events: touch + mouse) ---- */
+function imgEdBindPointer() {
+  const ov = document.getElementById('imgEdOverlay');
+  if (!ov) return;
+  ov.addEventListener('pointerdown', imgEdPointerDown);
+  ov.addEventListener('pointermove', imgEdPointerMove);
+  ov.addEventListener('pointerup', imgEdPointerUp);
+  ov.addEventListener('pointercancel', imgEdPointerUp);
+}
+
+function imgEdPt(e) {
+  const ov = e.currentTarget, r = ov.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * ov.width / r.width, y: (e.clientY - r.top) * ov.height / r.height };
+}
+
+function imgEdHit(px, py, W, H) {
+  const c = imgEd.crop, T = 22;
+  const x0 = c.x0 * W, x1 = c.x1 * W, y0 = c.y0 * H, y1 = c.y1 * H;
+  const inY = py >= y0 - T && py <= y1 + T, inX = px >= x0 - T && px <= x1 + T;
+  const nearL = Math.abs(px - x0) <= T && inY, nearR = Math.abs(px - x1) <= T && inY;
+  const nearT = Math.abs(py - y0) <= T && inX, nearB = Math.abs(py - y1) <= T && inX;
+  if (nearL || nearR || nearT || nearB) {
+    const l = nearL && (!nearR || Math.abs(px - x0) <= Math.abs(px - x1));
+    const r = nearR && !l;
+    const t = nearT && (!nearB || Math.abs(py - y0) <= Math.abs(py - y1));
+    const b = nearB && !t;
+    return { mode: 'resize', l, r, t, b };
+  }
+  if (px > x0 && px < x1 && py > y0 && py < y1) return { mode: 'move' };
+  return { mode: 'new' };
+}
+
+function imgEdPointerDown(e) {
+  const E = imgEd; if (!E) return;
+  e.preventDefault();
+  const ov = e.currentTarget, p = imgEdPt(e);
+  E.drag = { id: e.pointerId, hit: imgEdHit(p.x, p.y, ov.width, ov.height), start: p, crop0: { ...E.crop } };
+  try { ov.setPointerCapture(e.pointerId); } catch {}
+}
+
+function imgEdPointerMove(e) {
+  const E = imgEd;
+  if (!E || !E.drag || E.drag.id !== e.pointerId) return;
+  const ov = e.currentTarget, W = ov.width, H = ov.height, p = imgEdPt(e), d = E.drag, c0 = d.crop0, MIN = 0.06;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const nx = clamp(p.x / W, 0, 1), ny = clamp(p.y / H, 0, 1);
+  let { x0, y0, x1, y1 } = c0;
+  if (d.hit.mode === 'new') {
+    const sx = clamp(d.start.x / W, 0, 1), sy = clamp(d.start.y / H, 0, 1);
+    x0 = Math.min(sx, nx); x1 = Math.max(sx, nx); y0 = Math.min(sy, ny); y1 = Math.max(sy, ny);
+    if (x1 - x0 < MIN || y1 - y0 < MIN) return;
+  } else if (d.hit.mode === 'move') {
+    const w = c0.x1 - c0.x0, h = c0.y1 - c0.y0;
+    x0 = clamp(c0.x0 + (p.x - d.start.x) / W, 0, 1 - w); x1 = x0 + w;
+    y0 = clamp(c0.y0 + (p.y - d.start.y) / H, 0, 1 - h); y1 = y0 + h;
+  } else {
+    if (d.hit.l) x0 = clamp(nx, 0, c0.x1 - MIN);
+    if (d.hit.r) x1 = clamp(nx, c0.x0 + MIN, 1);
+    if (d.hit.t) y0 = clamp(ny, 0, c0.y1 - MIN);
+    if (d.hit.b) y1 = clamp(ny, c0.y0 + MIN, 1);
+  }
+  E.crop = { x0, y0, x1, y1 };
+  E.dirty = true;
+  imgEdScheduleOverlay();
+}
+
+function imgEdPointerUp(e) {
+  const E = imgEd;
+  if (!E || !E.drag || E.drag.id !== e.pointerId) return;
+  E.drag = null;
+  if (E.mode === 'bw' && E.autoThr) imgEdScheduleRender();
+}
+
+/* ---- controls ---- */
+function imgEdSet(key, v) {
+  const E = imgEd; if (!E) return;
+  const n = Number(v);
+  const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  if (key === 'tilt') { E.tilt = n; setTxt('imgTiltVal', n + '°'); imgEdRebuildPreviewBase(); }
+  else if (key === 'brightness') { E.brightness = n; setTxt('imgBrVal', n); }
+  else if (key === 'contrast') { E.contrast = n; setTxt('imgCtVal', n + '%'); }
+  else if (key === 'threshold') { E.threshold = n; E.autoThr = false; setTxt('imgThrVal', n); }
+  E.dirty = true;
+  imgEdScheduleRender();
+}
+
+function imgEdSetMode(m) {
+  const E = imgEd; if (!E) return;
+  E.mode = m;
+  if (m === 'bw') E.autoThr = true;
+  document.querySelectorAll('[data-imgmode]').forEach(b => {
+    const on = b.getAttribute('data-imgmode') === m;
+    b.classList.toggle('bg-teal-500', on);
+    b.classList.toggle('text-slate-950', on);
+    b.classList.toggle('bg-slate-100', !on);
+    b.classList.toggle('dark:bg-[#1c2840]', !on);
+  });
+  const row = document.getElementById('imgBwRow');
+  if (row) row.classList.toggle('hidden', m !== 'bw');
+  E.dirty = true;
+  imgEdScheduleRender();
+}
+
+function imgEdRotate(dir) {
+  const E = imgEd; if (!E) return;
+  const c = E.crop;
+  if (dir > 0) E.crop = { x0: 1 - c.y1, x1: 1 - c.y0, y0: c.x0, y1: c.x1 };
+  else E.crop = { x0: c.y0, x1: c.y1, y0: 1 - c.x1, y1: 1 - c.x0 };
+  E.rot = (E.rot + (dir > 0 ? 1 : 3)) % 4;
+  E.dirty = true;
+  imgEdRebuildPreviewBase();
+  imgEdLayout();
+  imgEdRenderPreview();
+}
+
+function imgEdResetCrop() {
+  const E = imgEd; if (!E) return;
+  E.crop = { x0: 0, y0: 0, x1: 1, y1: 1 };
+  E.dirty = true;
+  imgEdScheduleRender();
+}
+
+function imgEdResetAll() {
+  const E = imgEd; if (!E) return;
+  Object.assign(E, { rot: 0, tilt: 0, brightness: 0, contrast: 100, mode: 'color', threshold: 128, autoThr: true, crop: { x0: 0, y0: 0, x1: 1, y1: 1 }, dirty: true });
+  imgEdMount();
+}
+
+function imgEdRemove() {
+  imgEd = null;
+  aiImageBase64 = null;
+  aiImageMime = null;
+  const slot = document.getElementById('aiImageSlot');
+  if (slot) slot.innerHTML = '';
+  showToast('تمت إزالة الصورة');
+}
+
+function imgEdUseOriginal() {
+  const E = imgEd; if (!E) return;
+  aiImageBase64 = E.origB64;
+  aiImageMime = E.origMime;
+  E.dirty = false;
+  E.outCanvas = null;
+  const st = document.getElementById('imgEdStatus');
+  if (st) st.textContent = '✓ سيُستخدم ملف الصورة الأصلي كما هو.';
+}
+
+async function imgEdApply(silent) {
+  const E = imgEd; if (!E) return false;
+  const st = document.getElementById('imgEdStatus');
+  if (st && !silent) st.textContent = 'جارٍ المعالجة…';
+  await new Promise(r => setTimeout(r, 0));
+  try {
+    const base = imgEdBuildBase(E.srcFull, E.rot, E.tilt);
+    const c = E.crop;
+    const sx = Math.min(base.width - 16, Math.max(0, Math.round(c.x0 * base.width)));
+    const sy = Math.min(base.height - 16, Math.max(0, Math.round(c.y0 * base.height)));
+    const sw = Math.max(16, Math.min(base.width - sx, Math.round((c.x1 - c.x0) * base.width)));
+    const sh = Math.max(16, Math.min(base.height - sy, Math.round((c.y1 - c.y0) * base.height)));
+    const out = document.createElement('canvas');
+    out.width = sw; out.height = sh;
+    const ctx = out.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(base, sx, sy, sw, sh, 0, 0, sw, sh);
+    const p = imgEdParams();
+    if (!imgEdIsIdentity(p)) {
+      const id = ctx.getImageData(0, 0, sw, sh);
+      imgApplyAdjust(id.data, p);
+      ctx.putImageData(id, 0, 0);
+    }
+    const type = p.mode === 'bw' ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise(res => out.toBlob(res, type, 0.88));
+    if (!blob) throw new Error('toBlob');
+    const dataUrl = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result || ''));
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+    aiImageBase64 = dataUrl.split(',')[1] || null;
+    aiImageMime = type;
+    E.outCanvas = out;
+    E.dirty = false;
+    if (st) st.textContent = `✓ تم اعتماد الصورة المعدّلة (${sw}×${sh} • ${formatBytes(blob.size)})`;
+    return true;
+  } catch {
+    aiImageBase64 = E.origB64;
+    aiImageMime = E.origMime;
+    E.dirty = false;
+    if (st) st.textContent = 'تعذّرت معالجة الصورة — سيُستخدم الأصل.';
+    return false;
+  }
+}
+
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[data-dyn-src="${src}"]`)) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.dataset.dynSrc = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('load'));
+    document.head.appendChild(s);
+  });
+}
+
+// Experimental local OCR (Tesseract.js). First run needs internet to fetch the library + English data.
+async function imgEdOcr() {
+  const E = imgEd; if (!E) return;
+  const st = document.getElementById('imgEdStatus');
+  const setSt = (t) => { if (st) st.textContent = t; };
+  try {
+    if (typeof Tesseract === 'undefined') {
+      if (!navigator.onLine) { showToast('أول استخدام لـ OCR يحتاج إنترنت لتحميل المحرك والبيانات (مرة واحدة)', 4500); return; }
+      setSt('جارٍ تحميل محرك OCR…');
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    }
+    if (E.dirty || !E.outCanvas) await imgEdApply(true);
+    const target = E.outCanvas || E.srcFull;
+    const result = await Tesseract.recognize(target, 'eng', {
+      logger: (m) => { if (m && m.status) setSt(`OCR: ${m.status}${m.progress ? ' ' + Math.round(m.progress * 100) + '%' : ''}`); }
+    });
+    const txt = String(result?.data?.text || '').trim();
+    const ta = document.getElementById('aiTextInput');
+    if (ta && txt) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + txt;
+    setSt(txt ? '✓ أُضيف النص المستخرج إلى مربع النص أعلاه — راجعه وصحّحه.' : 'لم يُعثر على نص واضح — جرّب قصاً أدق أو وضع «أبيض وأسود».');
+  } catch {
+    setSt('تعذّر تشغيل OCR المحلي (تحقق من الاتصال لأول مرة).');
+  }
+}
+
+async function runAiParse() {
+  const cleanKey = (apiKey || '').trim();
+  const errSlot = document.getElementById('aiErrorSlot');
+  if (!cleanKey) {
+    if (errSlot) errSlot.innerHTML = `<div class="p-2.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold">أدخل مفتاح Gemini API في الإعدادات أولاً.</div>`;
+    return;
+  }
+  const text = (document.getElementById('aiTextInput')?.value || '').trim();
+  if (imgEd && imgEd.dirty) await imgEdApply(true); // اعتماد التعديلات غير المعتمدة تلقائياً
+  const parts = [{ text: `Extract English learning items from the following input as a JSON array of objects with keys: "en", "msa", "iraqi", "topic", "note". Output ONLY raw JSON array.\n\n${text}` }];
+  if (aiImageBase64) parts.push({ inlineData: { mimeType: aiImageMime, data: aiImageBase64 } });
+
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
+      body: JSON.stringify({ contents: [{ parts }] })
+    });
+    if (!res.ok) {
+      let rawMsg = '';
+      try { const e = await res.json(); rawMsg = e?.error?.message || ''; } catch {}
+      const mapped = mapGeminiHttpError(res.status, rawMsg);
+      if (errSlot) errSlot.innerHTML = `<div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs space-y-1"><div class="font-bold">${escapeHtml(mapped.ar)}</div>${mapped.raw?`<div class="en-text text-[10px]">${escapeHtml(mapped.raw)}</div>`:''}</div>`;
+      return;
+    }
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    const cleaned = raw.replace(/```json|```/gi, '').trim();
+    aiPreviewRows = JSON.parse(cleaned);
+    if (!Array.isArray(aiPreviewRows)) aiPreviewRows = [];
+    const slot = document.getElementById('aiPreviewSlot');
+    if (slot) {
+      slot.innerHTML = aiPreviewRows.length
+        ? `<div class="text-xs font-extrabold text-teal-500">تم استخراج ${aiPreviewRows.length} عنصر:</div>` +
+          aiPreviewRows.map(r => `<div class="p-2 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-xs"><div class="en-text font-bold">${escapeHtml(r.en)}</div><div>${escapeHtml(r.msa)}</div></div>`).join('') +
+          `<button onclick="commitAiPreview()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">إضافة الكل للأرشيف</button>`
+        : `<div class="text-xs text-slate-400">لم يتم العثور على عناصر.</div>`;
+    }
+  } catch (err) {
+    if (errSlot) errSlot.innerHTML = `<div class="p-2.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold">خطأ: ${escapeHtml(err?.message || '')}</div>`;
+  }
+}
+
+function commitAiPreview() {
+  const existingEn = buildArchiveEnSet();
+  const newBatch = [];
+  let skipped = 0;
+  const now = Date.now();
+  aiPreviewRows.forEach((r, i) => {
+    if (!r || !r.en || !r.msa) return;
+    const cleanEn = String(r.en).trim();
+    const norm = normalizeEnKey(cleanEn);
+    if (!norm) return;
+    if (existingEn.has(norm)) { skipped++; return; }
+    existingEn.add(norm);
+    const obj = {
+      id: `${aiTargetSection[0]}_${now}_${i}`,
+      en: cleanEn, msa: String(r.msa).trim(), iraqi: String(r.iraqi || '').trim(),
+      topic: String(r.topic || 'مستورد AI').trim() || 'مستورد AI', note: String(r.note || '').trim(),
+      favorite: false, status: 'new', inReview: false
+    };
+    if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
+    if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
+    newBatch.push(obj);
+  });
+  if (newBatch.length) items[aiTargetSection].unshift(...newBatch);
+  persistItems();
+  closeModal();
+  render();
+  showToast(`أُضيف ${newBatch.length} عنصر (جديد للدراسة) • تخطّي ${skipped} مكرر ✓`, 4000);
+}
+
+function downloadSampleJson() {
+  const sample = [{ en: 'Keep up the good work.', msa: 'استمر في العمل الجيد.', iraqi: 'استمر بهاي الشغل الحلو.', topic: 'تشجيع', note: '' }];
+  const blob = new Blob([JSON.stringify(sample, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'qabas_sample.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildArchiveEnSet() {
+  const set = new Set();
+  ['sentences', 'words', 'tenses', 'academic'].forEach(s => {
+    (items[s] || []).forEach(it => {
+      const k = normalizeEnKey(it.en);
+      if (k) set.add(k);
+    });
+  });
+  return set;
+}
+
+function buildArchiveEnMap() {
+  const map = new Map();
+  ['sentences', 'words', 'tenses', 'academic'].forEach(s => {
+    (items[s] || []).forEach(it => {
+      const k = normalizeEnKey(it.en);
+      if (k && !map.has(k)) map.set(k, it);
+    });
+  });
+  return map;
+}
+
+function handleImportFile(event, sec) {
+  const f = event.target.files?.[0];
+  try { event.target.value = ''; } catch {}
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const text = String(reader.result || '').trim();
+      const existingMap = buildArchiveEnMap();
+      const newBatch = [];
+      let added = 0;
+      let skipped = 0;
+      const now = Date.now();
+      const looksLikeJson = f.name.toLowerCase().endsWith('.json') || text.startsWith('[') || text.startsWith('{');
+      if (looksLikeJson) {
+        const parsed = JSON.parse(text);
+        const arr = Array.isArray(parsed)
+          ? parsed
+          : (Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed?.[sec]) ? parsed[sec] : null));
+        if (Array.isArray(arr)) {
+          arr.forEach((r, i) => {
+            if (r && r.en && r.msa) {
+              const cleanEn = String(r.en).trim();
+              const norm = normalizeEnKey(cleanEn);
+              if (!norm) return;
+              if (existingMap.has(norm)) {
+                const prev = existingMap.get(norm);
+                if (prev) {
+                  if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
+                  if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
+                  if (!hasSm2Schedule(prev)) {
+                    prev.status = 'new';
+                    prev.inReview = false;
+                  }
+                }
+                skipped++;
+                return;
+              }
+              const obj = {
+                id: `${sec[0]}_${now}_${i}`,
+                en: cleanEn,
+                msa: String(r.msa).trim(),
+                iraqi: String(r.iraqi || '').trim(),
+                topic: String(r.topic || 'مستورد').trim() || 'مستورد',
+                note: String(r.note || '').trim(),
+                favorite: false,
+                status: 'new',
+                inReview: false
+              };
+              if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
+              if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
+              if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
+              if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
+              if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+              existingMap.set(norm, obj);
+              newBatch.push(obj);
+              added++;
+            }
+          });
+        }
+      } else {
+        text.split(/\r?\n/).forEach((line, i) => {
+          const parts = line.split(/[,|\t]/);
+          if (parts.length >= 2 && parts[0].trim() && parts[1].trim()) {
+            const cleanEn = parts[0].trim();
+            const norm = normalizeEnKey(cleanEn);
+            if (!norm) return;
+            if (existingMap.has(norm)) {
+              const prev = existingMap.get(norm);
+              if (prev && !hasSm2Schedule(prev)) {
+                prev.status = 'new';
+                prev.inReview = false;
+              }
+              skipped++;
+              return;
+            }
+            const obj = { id: `${sec[0]}_${now}_${i}`, en: cleanEn, msa: parts[1].trim(), iraqi: (parts[2] || '').trim(), topic: 'مستورد', note: '', favorite: false, status: 'new', inReview: false };
+            existingMap.set(norm, obj);
+            newBatch.push(obj);
+            added++;
+          }
+        });
+      }
+      if (newBatch.length) items[sec].unshift(...newBatch);
+      lastImportReport = { sec, added, skipped, fileName: f.name };
+      persistItems();
+      render();
+      showToast(`تم الاستيراد: أُضيف ${added} • تخطّي ${skipped} مكرر ✓`, 4200);
+    } catch { showToast('تعذّر قراءة الملف — تأكد من الصيغة.'); }
+  };
+  reader.readAsText(f);
+}
+
+
+function exportBackupJson() {
+  const payload = { app: APP_NAME, exportedAt: new Date().toISOString(), items, progressMap, settings, stats };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `qabas_backup_${todayIso()}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('تم تصدير النسخة الاحتياطية (مفتاح API مستثنى للأمان) ✓');
+}
+
+/*************************************************************************
+ * 14b. AUTO-IMPORT FROM imports/ FOLDER (served by the local server)
+ *      GET /imports/pending -> merge with duplicate prevention -> POST /imports/ack
+ *************************************************************************/
+const AUTO_IMPORT_SECTIONS = ['sentences', 'words', 'tenses', 'academic'];
+
+// Accepts: [rows] | {section, items:[rows]} | {sentences:[..], words:[..]} | backup {items:{sentences:[..]}}
+function normalizeAutoImportPayload(data) {
+  const pick = (v, fallback) => AUTO_IMPORT_SECTIONS.includes(v) ? v : fallback;
+  const out = [];
+  if (Array.isArray(data)) {
+    data.forEach(row => out.push({ sec: pick(row && (row.section || row.sec), 'sentences'), row }));
+    return out;
+  }
+  if (!data || typeof data !== 'object') return null;
+  if (Array.isArray(data.items)) {
+    const def = pick(data.section || data.sec, 'sentences');
+    data.items.forEach(row => out.push({ sec: pick(row && (row.section || row.sec), def), row }));
+    return out;
+  }
+  const map = (data.items && typeof data.items === 'object') ? data.items : data;
+  let found = false;
+  AUTO_IMPORT_SECTIONS.forEach(sec => {
+    if (Array.isArray(map[sec])) {
+      found = true;
+      map[sec].forEach(row => out.push({ sec, row }));
+    }
+  });
+  return found ? out : null;
+}
+
+async function checkAutoImports() {
+  let payload = null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const r = await fetch(LOCAL_TTS_URL + '/imports/pending', { signal: ctrl.signal });
+    if (!r.ok) return null;
+    payload = await r.json();
+  } catch { return null; } finally { clearTimeout(timer); }
+
+  const files = Array.isArray(payload?.files) ? payload.files : [];
+  let bad = Array.isArray(payload?.errors) ? payload.errors.length : 0;
+  if (!files.length && !bad) return { added: 0, skipped: 0, moved: 0, bad: 0 };
+
+  const existingMap = buildArchiveEnMap();
+  const now = Date.now();
+  const addedBySec = {};
+  const addedObjs = [];
+  const toAck = [];
+  let added = 0, skipped = 0;
+
+  files.forEach((f, fi) => {
+    const rows = normalizeAutoImportPayload(f.data);
+    if (!rows) { bad++; return; }
+    rows.forEach(({ sec, row: r }, i) => {
+      if (!r || !r.en || !r.msa) return;
+      const cleanEn = String(r.en).trim();
+      const norm = normalizeEnKey(cleanEn);
+      if (!norm) return;
+      if (existingMap.has(norm)) {
+        const prev = existingMap.get(norm);
+        if (prev) {
+          if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
+          if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
+          if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
+        }
+        skipped++;
+        return;
+      }
+      const obj = {
+        id: `${sec[0]}_${now}_${fi}_${i}`,
+        en: cleanEn,
+        msa: String(r.msa).trim(),
+        iraqi: String(r.iraqi || '').trim(),
+        topic: String(r.topic || 'مستورد').trim() || 'مستورد',
+        note: String(r.note || '').trim(),
+        favorite: false,
+        status: 'new',
+        inReview: false
+      };
+      if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
+      if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
+      if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
+      if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
+      if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+      existingMap.set(norm, obj);
+      (addedBySec[sec] = addedBySec[sec] || []).push(obj);
+      addedObjs.push(obj);
+      added++;
+    });
+    toAck.push(f.name);
+  });
+
+  Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
+  if (!safeJsonSet(LS_KEYS.items, items)) {
+    // storage failed: roll back in-memory additions and do NOT acknowledge (files stay in imports/)
+    const ids = new Set(addedObjs.map(o => o.id));
+    Object.keys(addedBySec).forEach(sec => { items[sec] = items[sec].filter(x => !ids.has(x.id)); });
+    showToast('تعذّر حفظ الاستيراد التلقائي — بقيت الملفات في مجلد imports', 4500);
+    return { added: 0, skipped, moved: 0, bad, failed: true };
+  }
+
+  let moved = 0;
+  if (toAck.length) {
+    try {
+      const r = await fetch(LOCAL_TTS_URL + '/imports/ack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ files: toAck })
+      });
+      if (r.ok) moved = ((await r.json()).moved || []).length;
+    } catch {}
+  }
+  lastImportReport = { sec: 'auto', added, skipped, fileName: `imports/ (${toAck.length} ملف)` };
+  render();
+  showToast(`استيراد تلقائي: أُضيف ${added} • تخطّي ${skipped} مكرر • نُقل ${moved} ملف إلى done${bad ? ` • ${bad} ملف غير صالح` : ''} ✓`, 5000);
+  return { added, skipped, moved, bad };
+}
+

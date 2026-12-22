@@ -1,0 +1,490 @@
+/*************************************************************************
+ * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
+ *************************************************************************/
+const APP_NAME = 'قبس';
+const APP_VERSION = 'v1.2.0';
+const PAGE_SIZE = 25;
+
+const LS_KEYS = {
+  items: 'qabas_items_v3',
+  progress: 'qabas_progress_v3',
+  settings: 'qabas_settings_v3',
+  stats: 'qabas_stats_v3',
+  apiKey: 'qabas_gemini_api_key'
+};
+
+const IDB_NAME = 'qabas_audio_db_v3';
+const IDB_AUDIO_STORE = 'audioFiles';
+const IDB_TTS_STORE = 'ttsCache';
+
+const SECTION_META = {
+  sentences: { label: 'الجمل', subtitle: 'العبارات اليومية', icon: '💬', color: 'teal' },
+  words:     { label: 'الكلمات', subtitle: 'المفردات الأساسية', icon: '📘', color: 'indigo' },
+  dialogues: { label: 'المحادثات', subtitle: 'الحوارات الواقعية', icon: '🗣️', color: 'amber' },
+  tenses:    { label: 'القواعد والأزمنة', subtitle: 'التراكيب والأمثلة', icon: '🧩', color: 'emerald' },
+  academic:  { label: 'الدراسة والتخصص', subtitle: 'مصطلحات أكاديمية وتقنية', icon: '🎓', color: 'sky' }
+};
+
+// 6-color safe Tailwind opacity speaker palette for multi-speaker Chat-App UI
+const SPEAKER_PALETTES = [
+  {
+    dot: 'bg-teal-500',
+    bubble: 'bg-teal-500/15 border-teal-500/30',
+    avatar: 'bg-teal-500 text-slate-950',
+    name: 'text-teal-600 dark:text-teal-300',
+    btnActive: 'bg-teal-500 text-slate-950 border-teal-500'
+  },
+  {
+    dot: 'bg-indigo-500',
+    bubble: 'bg-indigo-500/15 border-indigo-500/30',
+    avatar: 'bg-indigo-500 text-white',
+    name: 'text-indigo-600 dark:text-indigo-300',
+    btnActive: 'bg-indigo-500 text-white border-indigo-500'
+  },
+  {
+    dot: 'bg-amber-500',
+    bubble: 'bg-amber-500/15 border-amber-500/30',
+    avatar: 'bg-amber-500 text-slate-950',
+    name: 'text-amber-600 dark:text-amber-300',
+    btnActive: 'bg-amber-500 text-slate-950 border-amber-500'
+  },
+  {
+    dot: 'bg-emerald-500',
+    bubble: 'bg-emerald-500/15 border-emerald-500/30',
+    avatar: 'bg-emerald-500 text-slate-950',
+    name: 'text-emerald-600 dark:text-emerald-300',
+    btnActive: 'bg-emerald-500 text-slate-950 border-emerald-500'
+  },
+  {
+    dot: 'bg-rose-500',
+    bubble: 'bg-rose-500/15 border-rose-500/30',
+    avatar: 'bg-rose-500 text-white',
+    name: 'text-rose-600 dark:text-rose-300',
+    btnActive: 'bg-rose-500 text-white border-rose-500'
+  },
+  {
+    dot: 'bg-sky-500',
+    bubble: 'bg-sky-500/15 border-sky-500/30',
+    avatar: 'bg-sky-500 text-slate-950',
+    name: 'text-sky-600 dark:text-sky-300',
+    btnActive: 'bg-sky-500 text-slate-950 border-sky-500'
+  }
+];
+
+/*************************************************************************
+ * 2. STARTER DATA (Exact specification)
+ *************************************************************************/
+const STARTER_ITEMS = {
+  sentences: [
+    { id: 's_1', en: "How's your day going so far?", msa: 'كيف يمضي يومك حتى الآن؟', iraqi: 'شلون ماشي يومك لحد هسه؟', topic: 'التحيات', note: 'عبارة ودودة شائعة للسؤال عن سير اليوم.', favorite: true, inReview: true },
+    { id: 's_2', en: "It's great to finally meet you.", msa: 'من الرائع أن ألتقي بك أخيراً.', iraqi: 'فرحان شفتك وأخيراً التقينا.', topic: 'التحيات', note: 'تُستخدم عند اللقاء الأول بعد تواصل مسبق.', favorite: false, inReview: true },
+    { id: 's_3', en: "I'm running a little behind schedule.", msa: 'أنا متأخر قليلاً عن موعدي.', iraqi: 'متأخر شوية على موعدي.', topic: 'الحياة اليومية', note: 'صيغة مهذبة للاعتذار عن تأخر بسيط.', favorite: true, inReview: true },
+    { id: 's_4', en: 'Could you give me a quick hand with this?', msa: 'هل يمكنك مساعدتي بسرعة في هذا؟', iraqi: 'تكدر تساعدني شوية بهاي الشغلة؟', topic: 'الحياة اليومية', note: 'give a hand تعني المساعدة.', favorite: false, inReview: true },
+    { id: 's_5', en: "Let's wrap up this part before noon.", msa: 'لنُنهِ هذا الجزء قبل الظهر.', iraqi: 'خل نخلص هذا الجزء قبل الظهر.', topic: 'العمل', note: 'wrap up فعل مركب يعني إتمام أو إنهاء.', favorite: false, inReview: true },
+    { id: 's_6', en: "I'll send you the updated file shortly.", msa: 'سأرسل لك الملف المحدّث بعد قليل.', iraqi: 'هسه شوية وأدزلك الملف المعدّل.', topic: 'العمل', note: 'shortly تعني خلال وقت قصير جداً.', favorite: false, inReview: true },
+    { id: 's_7', en: 'Where can I catch the next bus?', msa: 'من أين يمكنني ركوب الحافلة التالية؟', iraqi: 'منين أكدر أركب الباص الجاي؟', topic: 'السفر', note: 'نستخدم catch مع المواصلات العامة.', favorite: false, inReview: true },
+    { id: 's_8', en: 'Is there a quiet place nearby to study?', msa: 'هل يوجد مكان هادئ قريب للدراسة؟', iraqi: 'أكو مكان هادئ قريب للدراسة؟', topic: 'السفر', note: 'nearby صفة وظرف بمعنى قريب من هنا.', favorite: false, inReview: true }
+  ],
+  words: [
+    { id: 'w_1', en: 'Accurate', pos: 'adj', msa: 'دقيق', iraqi: 'مضبوط / دقيق', topic: 'صفات', note: 'Accurate measurements are essential in engineering.', favorite: true, inReview: true },
+    { id: 'w_2', en: 'Approach', pos: 'noun/verb', msa: 'منهجية / يقترب', iraqi: 'طريقة / يتقرب', topic: 'العمل', note: 'We need a practical approach to this problem.', favorite: false, inReview: true },
+    { id: 'w_3', en: 'Schedule', pos: 'noun/verb', msa: 'جدول زمني / يجدول', iraqi: 'جدول / يرتب موعد', topic: 'الحياة اليومية', note: 'Check your schedule before confirming the meeting.', favorite: false, inReview: true },
+    { id: 'w_4', en: 'Consistent', pos: 'adj', msa: 'متّسق / ثابت', iraqi: 'ثابت ومستمر', topic: 'صفات', note: 'Consistent daily practice builds fluency.', favorite: true, inReview: true },
+    { id: 'w_5', en: 'Efficient', pos: 'adj', msa: 'فعّال / كفؤ', iraqi: 'كفوء وسريع', topic: 'العمل', note: 'An efficient system saves time and energy.', favorite: false, inReview: true },
+    { id: 'w_6', en: 'Confirm', pos: 'verb', msa: 'يؤكّد', iraqi: 'يأكد / يثبّت', topic: 'التواصل', note: 'Please confirm your attendance by email.', favorite: false, inReview: true },
+    { id: 'w_7', en: 'Commute', pos: 'verb/noun', msa: 'يتنقل يومياً للعمل أو الدراسة', iraqi: 'الروحة والرجعة اليومية', topic: 'الحياة اليومية', note: 'My morning commute takes thirty minutes.', favorite: false, inReview: true },
+    { id: 'w_8', en: 'Reliable', pos: 'adj', msa: 'موثوق', iraqi: 'ثقة / يُعتمد عليه', topic: 'صفات', note: 'We rely on reliable data sources.', favorite: false, inReview: true }
+  ],
+  dialogues: [
+    {
+      id: 'd_1',
+      title: 'Coffee Shop Small Talk',
+      arabicTitle: 'حديث ودي في المقهى',
+      topic: 'الحياة اليومية',
+      setting: 'مقهى هادئ في الصباح، يلتقي عمر وطارق صدفةً قبل بدء الدوام.',
+      favorite: true,
+      audioId: null,
+      lines: [
+        { speaker: 'A', name: 'Omar', en: "Hey Tariq! How's your day going so far?", ar: 'أهلاً طارق! كيف يمضي يومك حتى الآن؟' },
+        { speaker: 'B', name: 'Tariq', en: "Pretty good, thanks! I'm grabbing a quick coffee before heading to the lab.", ar: 'جيد جداً، شكراً! آخذ قهوة سريعة قبل الذهاب إلى المختبر.' },
+        { speaker: 'A', name: 'Omar', en: 'Same here. Are we still meeting at noon to review the data?', ar: 'وأنا كذلك. هل ما زلنا سنلتقي عند الظهر لمراجعة البيانات؟' },
+        { speaker: 'B', name: 'Tariq', en: "Yes, let's confirm at eleven thirty just to be safe.", ar: 'نعم، لنؤكد الموعد عند الحادية عشرة والنصف احتياطاً.' }
+      ],
+      newWords: [
+        { en: 'Grab', pos: 'verb', msa: 'يأخذ بسرعة', iraqi: 'ياخذ على السريع' },
+        { en: 'Head to', pos: 'phrasal verb', msa: 'يتوجه إلى', iraqi: 'يتجه لـ / يروح لـ' }
+      ],
+      phrases: [
+        { en: 'Same here.', msa: 'وأنا كذلك / نفس الشيء عندي.' },
+        { en: 'Just to be safe.', msa: 'من باب الاحتياط.' }
+      ],
+      languageFocus: 'استخدام "grab a quick coffee" للتعبير الطبيعي عن طلب شيء بسرعة في الحياة اليومية.'
+    },
+    {
+      id: 'd_2',
+      title: 'Asking About Study Schedule',
+      arabicTitle: 'السؤال عن جدول الدراسة',
+      topic: 'الدراسة',
+      setting: 'زينب تسأل علياً عن خطة المراجعة قبل الامتحان.',
+      favorite: false,
+      audioId: null,
+      lines: [
+        { speaker: 'A', name: 'Zainab', en: 'Do you have a consistent study schedule this week?', ar: 'هل لديك جدول دراسة ثابت هذا الأسبوع؟' },
+        { speaker: 'B', name: 'Ali', en: 'I try to review two chapters every evening right after my commute.', ar: 'أحاول مراجعة فصلين كل مساء مباشرةً بعد عودتي من الطريق.' },
+        { speaker: 'A', name: 'Zainab', en: 'That sounds very efficient. Could you share your summary notes?', ar: 'يبدو ذلك فعالاً جداً. هل يمكنك مشاركة ملاحظاتك الملخّصة؟' },
+        { speaker: 'B', name: 'Ali', en: "Of course! I'll send you the updated file shortly.", ar: 'بالتأكيد! سأرسل لك الملف المحدّث بعد قليل.' }
+      ],
+      newWords: [
+        { en: 'Chapter', pos: 'noun', msa: 'فصل دراسي / باب في كتاب', iraqi: 'فصل / جابتر' },
+        { en: 'Summary', pos: 'noun', msa: 'ملخص', iraqi: 'ملخص' }
+      ],
+      phrases: [
+        { en: 'That sounds very efficient.', msa: 'يبدو هذا فعالاً جداً.' }
+      ],
+      languageFocus: 'المزج بين المضارع البسيط للعادات (I try to review) والمستقبل البسيط للوعود السريعة (I\'ll send).'
+    },
+    {
+      id: 'd_3',
+      title: 'Lab Team Check-in',
+      arabicTitle: 'اجتماع سريع لفريق المختبر',
+      topic: 'العمل والتخصص',
+      setting: 'ثلاثة أعضاء من الفريق (عمر، زينب، علي) يتفقدون العينات وقراءات الضغط قبل تسليم التقرير.',
+      favorite: false,
+      audioId: null,
+      lines: [
+        { speaker: 'A', name: 'Omar', en: 'Good morning, everyone. Are the lab samples ready for testing?', ar: 'صباح الخير جميعاً. هل عينات المختبر جاهزة للاختبار؟' },
+        { speaker: 'B', name: 'Zainab', en: 'Yes, I labeled all six samples and double-checked the calibration.', ar: 'نعم، وضعتُ الملصقات على العينات الست وتحققتُ من المعايرة مرتين.' },
+        { speaker: 'C', name: 'Ali', en: 'Great work. I noticed a slight pressure drop on valve two earlier.', ar: 'عمل رائع. لاحظتُ انخفاضاً طفيفاً في الضغط على الصمام الثاني قبل قليل.' },
+        { speaker: 'A', name: 'Omar', en: "Let's record that reading carefully so our report stays accurate.", ar: 'لنسجّل هذه القراءة بعناية حتى يبقى تقريرنا دقيقاً.' },
+        { speaker: 'B', name: 'Zainab', en: "I'll update the spreadsheet while you both finish the final run.", ar: 'سأحدّث جدول البيانات بينما يُنهي كلاكما التشغيل النهائي.' },
+        { speaker: 'C', name: 'Ali', en: 'Perfect! We can submit the final report before noon.', ar: 'ممتاز! يمكننا تسليم التقرير النهائي قبل الظهر.' }
+      ],
+      newWords: [
+        { en: 'Calibration', pos: 'noun', msa: 'معايرة', iraqi: 'معايرة / ضبط الجهاز' },
+        { en: 'Valve', pos: 'noun', msa: 'صمام', iraqi: 'صمام / فالف' }
+      ],
+      phrases: [
+        { en: 'Double-check', msa: 'يتحقق مرتين / يتأكد بدقة.' },
+        { en: 'Final run', msa: 'التشغيل النهائي للاختبار.' }
+      ],
+      languageFocus: 'مثال حي لمحادثة ثلاثية (A، B، C) تُظهر استخدام "Let\'s" للاقتراح الجماعي و"while" لربط عملَين متزامنَين.'
+    }
+  ],
+  tenses: [
+    {
+      id: 't_1',
+      en: 'Present Simple',
+      formula: 'Subject + V1 (s/es)',
+      msa: 'المضارع البسيط: للعادات والحقائق اليومية.',
+      iraqi: 'نستخدمه للروتين والشغلات الثابتة.',
+      topic: 'الأزمنة الأساسية',
+      note: 'أضف s للفعل مع he / she / it.',
+      examples: [
+        'I study English every morning.',
+        'Water boils at 100 degrees Celsius.'
+      ],
+      favorite: false,
+      inReview: true
+    },
+    {
+      id: 't_2',
+      en: 'Present Continuous',
+      formula: 'Subject + am/is/are + V-ing',
+      msa: 'المضارع المستمر: لحدث يقع الآن أو مؤقتاً.',
+      iraqi: 'لشغلة جاي تصير هسه.',
+      topic: 'الأزمنة الأساسية',
+      note: 'لا يُستخدم عادةً مع أفعال الحالة مثل know و believe.',
+      examples: [
+        'She is preparing the lab report right now.',
+        'They are working on a new approach this week.'
+      ],
+      favorite: false,
+      inReview: true
+    },
+    {
+      id: 't_3',
+      en: 'Past Simple',
+      formula: 'Subject + V2 (ed / irregular)',
+      msa: 'الماضي البسيط: لحدث اكتمل في وقت محدد بالماضي.',
+      iraqi: 'لشغلة صارت وخلصت بالماضي.',
+      topic: 'الأزمنة الأساسية',
+      note: 'يأتي مع كلمات مثل yesterday, last week, ago.',
+      examples: [
+        'We confirmed the schedule yesterday.',
+        'He sent the updated file two hours ago.'
+      ],
+      favorite: false,
+      inReview: true
+    },
+    {
+      id: 't_4',
+      en: 'Present Perfect',
+      formula: 'Subject + have/has + V3',
+      msa: 'المضارع التام: لحدث ماضٍ له أثر في الحاضر أو لم يُحدَّد وقته.',
+      iraqi: 'شغلة صارت وبعد أثرها موجود هسه.',
+      topic: 'الأزمنة الأساسية',
+      note: 'يُستخدم كثيراً مع already, yet, just, ever.',
+      examples: [
+        'I have already checked the pressure readings.',
+        'She has just finished her summary notes.'
+      ],
+      favorite: false,
+      inReview: true
+    },
+    {
+      id: 't_5',
+      en: 'Future (will / going to)',
+      formula: 'will + V1  |  am/is/are going to + V1',
+      msa: 'المستقبل: will للقرارات السريعة والوعود، going to للخطط المسبقة.',
+      iraqi: 'will للقرار السريع والوعد، وgoing to للشغلات المخطط لها.',
+      topic: 'الأزمنة الأساسية',
+      note: 'مهم التمييز بين الوعد اللحظي والخطة المعدّ لها مسبقاً.',
+      examples: [
+        "I'll send you the file shortly.",
+        'We are going to review chapter four tomorrow.'
+      ],
+      favorite: false,
+      inReview: true
+    }
+  ],
+  academic: [
+    { id: 'a_1', en: 'Exothermic Reaction', pos: 'noun phrase', msa: 'تفاعل طارد للحرارة', iraqi: 'تفاعل يبعث حرارة', topic: 'الهندسة والعلوم', note: 'Releases energy into the surroundings as heat.', favorite: false, inReview: true },
+    { id: 'a_2', en: 'Hydrocarbon Reservoir', pos: 'noun phrase', msa: 'مكمن هيدروكربوني', iraqi: 'مكمن نفطي/غازي', topic: 'هندسة النفط', note: 'A subsurface rock formation containing oil or gas.', favorite: true, inReview: true },
+    { id: 'a_3', en: 'Porosity', pos: 'noun', msa: 'المسامية', iraqi: 'نسبة الفراغات بالصخرة', topic: 'هندسة النفط', note: 'Percentage of void space in a rock capable of holding fluids.', favorite: false, inReview: true },
+    { id: 'a_4', en: 'Permeability', pos: 'noun', msa: 'النفاذية', iraqi: 'قابلية مرور السوائل عبر الصخرة', topic: 'هندسة النفط', note: 'Measure of the ability of rock to transmit fluids.', favorite: false, inReview: true },
+    { id: 'a_5', en: 'Viscosity', pos: 'noun', msa: 'اللزوجة', iraqi: 'ثخن/لزوجة السائل', topic: 'الهندسة والعلوم', note: 'A fluid\'s resistance to flow.', favorite: false, inReview: true },
+    { id: 'a_6', en: 'Pressure Drop', pos: 'noun phrase', msa: 'انخفاض الضغط / هبوط الضغط', iraqi: 'نزول الضغط', topic: 'هندسة النفط', note: 'The difference in total pressure between two points.', favorite: false, inReview: true },
+    { id: 'a_7', en: 'Evaluate', pos: 'verb', msa: 'يُقيّم', iraqi: 'يقيّم بالأرقام والأدلة', topic: 'الأفعال الأكاديمية', note: 'Assess the value, quality, or accuracy of results.', favorite: false, inReview: true },
+    { id: 'a_8', en: 'Derive', pos: 'verb', msa: 'يشتق / يستنتج معادلة', iraqi: 'يشتق قانون أو نتيجة', topic: 'الأفعال الأكاديمية', note: 'Obtain a formula or conclusion from a general principle.', favorite: false, inReview: true },
+    { id: 'a_9', en: 'Justify', pos: 'verb', msa: 'يُبرّر / يقدّم دليلاً منطقياً', iraqi: 'يبرر بالمنطق والدليل', topic: 'الأفعال الأكاديمية', note: 'Provide clear evidence or reasoning to support a claim.', favorite: false, inReview: true }
+  ]
+};
+
+/*************************************************************************
+ * 3. STATE & STORAGE HELPERS
+ *************************************************************************/
+function localDateIso(d = new Date()) {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+function todayIso() { return localDateIso(new Date()); }
+function tomorrowIso() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return localDateIso(d);
+}
+function yesterdayIso() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return localDateIso(d);
+}
+function normalizeEnKey(str) {
+  return String(str ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function hasSm2Schedule(item) {
+  if (!item || !item.id) return false;
+  const p = progressMap[item.id];
+  return !!(p && typeof p === 'object' && (p.due || p.dueAt));
+}
+function formatProgressDue(p, nowMs = Date.now()) {
+  if (!p) return '-';
+  if (typeof p.dueAt === 'number' && p.dueAt > 0) {
+    if (p.dueAt > nowMs) {
+      const mins = Math.max(1, Math.ceil((p.dueAt - nowMs) / 60000));
+      return `خلال ${mins} د`;
+    }
+    return 'مستحقة الآن';
+  }
+  return p.due || '-';
+}
+function isCardNew(item) {
+  if (!item) return false;
+  if (item.status === 'new' || item.inReview === false) return true;
+  return !hasSm2Schedule(item);
+}
+function getCardKindLabel(item) {
+  if (!item) return '';
+  const raw = item.kind !== undefined && item.kind !== null && String(item.kind).trim() !== ''
+    ? item.kind
+    : item.role;
+  return String(raw ?? '').trim();
+}
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+}
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+function safeJsonGet(key, fallback) {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+  catch { return fallback; }
+}
+function safeJsonSet(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+    return true;
+  } catch (err) {
+    if (err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)) {
+      showToast('مساحة التخزين ممتلئة — احذف بعض الصوتيات أو كاش النطق من شاشة التخزين', 4500);
+    } else {
+      showToast('تعذّر الحفظ محلياً.');
+    }
+    return false;
+  }
+}
+
+function fnv1aHash(str) {
+  let h = 0x811c9dc5;
+  const s = String(str || '').trim();
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function buildTtsCacheKey(cardId, accent, text) {
+  return `${cardId || 'tmp'}__${accent || 'en-US'}__${fnv1aHash(text)}`;
+}
+
+function estimateLocalStorageBytes() {
+  let total = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const v = localStorage.getItem(k);
+      total += (k ? k.length : 0) + (v ? v.length : 0);
+    }
+  } catch {}
+  return total * 2; // UTF-16 bytes approx
+}
+
+// Core app state
+let items = safeJsonGet(LS_KEYS.items, null) || JSON.parse(JSON.stringify(STARTER_ITEMS));
+let progressMap = safeJsonGet(LS_KEYS.progress, {});
+let settings = Object.assign({
+  theme: 'dark',
+  dialect: 'en-US',
+  geminiModel: 'gemini-2.5-flash-preview-tts',
+  fontSize: 'normal',
+  dailyReviewCap: 40,
+  dailyNewCap: 15,
+  autoListenDelaySec: 2,
+  silentFallback: true,
+  voicePref: { 'en-US': '', 'en-GB': '' },
+  localTtsEnabled: true,
+  dictationIgnorePunctuation: true
+}, safeJsonGet(LS_KEYS.settings, {}));
+let stats = Object.assign({
+  streak: 1,
+  lastStudyDate: todayIso(),
+  reviewedToday: 0,
+  newToday: 0,
+  totalReviews: 0,
+  history: {}
+}, safeJsonGet(LS_KEYS.stats, {}));
+
+let apiKey = '';
+try { apiKey = localStorage.getItem(LS_KEYS.apiKey) || ''; } catch {}
+let showApiKeyPlain = false;
+let apiTestStatus = null; // { ok, code, title, detail }
+let geminiBlockedUntil = 0;     // circuit-breaker after 401/403 (ms timestamp)
+let webVoices = [];             // Web Speech voices discovered on this device
+let voiceNoticeShown = {};      // one-time notices per accent
+const LOCAL_TTS_URL = 'http://127.0.0.1:8765';
+let localTts = { ok: null, checkedAt: 0, info: '' };
+let localBatch = { running: false, cancel: false, msg: '', msgs: { 'en-US': '', 'en-GB': '' } };
+
+// Navigation & UI state
+let currentView = 'home'; // home, section, globalReview, archive, offline, settings, stats, favorites, privacy
+let currentSection = 'sentences';
+let currentSectionTab = 'study'; // study, review, fav
+let activeDialogueId = null;
+let activeDialogueTab = 'scene'; // scene, lines, words, phrases, focus
+let shadowingTarget = 'none';
+let revealedShadowLines = new Set();
+
+// Study & Pagination state (60/90/120Hz optimized)
+let searchOpen = false;
+let searchQuery = '';
+let searchDebounceTimer = null;
+let topicFilter = 'ALL_RANDOM';
+let isShuffled = true;
+let cachedShuffleKey = '';
+let cachedShuffleIds = [];
+let studyRenderLimit = PAGE_SIZE;
+let studyModeView = 'topics'; // 'topics' | 'list'
+let studyOrder = 'sequential'; // 'sequential' | 'random'
+let studySession = {
+  active: false,
+  sec: 'sentences',
+  topic: '',
+  order: 'sequential',
+  queueIds: [],
+  idx: 0
+};
+let archiveRenderLimit = PAGE_SIZE;
+let archiveSection = 'sentences';
+let archiveTab = 'content'; // content, import, audio
+let archiveSearchQuery = '';
+let lastImportReport = null; // { sec, added, skipped, fileName }
+let statsResetFilter = '';
+let statsSelectedCards = new Set();
+let speechRate = 1;
+
+// Review & SM-2 state
+let reviewQueue = [];
+let reviewIdx = 0;
+let reviewFlipped = false;
+let reviewUndoStack = [];
+let autoRunId = 0;
+let autoListenActive = false;
+let autoListenPaused = false;
+let autoListenTimer = null;
+
+// Media & IndexedDB state
+let db = null;
+let audioList = [];
+let ttsCachedKeys = new Set();
+let ttsCacheStats = { count: 0, bytes: 0 };
+let storageStatus = { persisted: false, usage: 0, quota: 0, supported: false };
+
+let activeMiniAudioId = null;
+let miniAudioObjectUrl = null;
+let miniAudioRepeatCount = 0;
+let activeTtsObjectUrl = null;
+let ttsActiveBtnText = null;
+
+// AI Modal state
+let aiImageBase64 = null;
+let aiImageMime = null;
+let aiPreviewRows = [];
+let aiTargetSection = 'words';
+let imgEd = null; // image editor state (null when no image is loaded)
+
+// Batch TTS Generator state
+let batchState = {
+  running: false,
+  paused: false,
+  cancelRequested: false,
+  scope: 'all',
+  total: 0,
+  done: 0,
+  skipped: 0,
+  failed: 0,
+  logs: []
+};
+
+function persistItems() { safeJsonSet(LS_KEYS.items, items); }
+function persistProgress() { safeJsonSet(LS_KEYS.progress, progressMap); }
+function persistSettings() { safeJsonSet(LS_KEYS.settings, settings); }
+function persistStats() { safeJsonSet(LS_KEYS.stats, stats); }
+

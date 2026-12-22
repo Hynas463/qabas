@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>قبس</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            ar: ['Cairo', 'sans-serif'],
+            en: ['Inter', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Google Fonts: Cairo & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#0b1220] dark:text-[#f8fafc] min-h-screen flex flex-col">
+
+  <!-- TOP STICKY HEADER (Solid background — NO backdrop-filter blur) -->
+  <header id="topHeader" class="sticky top-0 z-30 h-14 px-3 sm:px-5 flex items-center justify-between gap-2 bg-white dark:bg-[#0b1220] border-b border-slate-200 dark:border-[#24324a]">
+    <div class="flex items-center gap-2 min-w-0">
+      <button id="headerLeftBtn" onclick="handleHeaderLeftAction()" aria-label="القائمة أو رجوع" class="w-10 h-10 rounded-xl flex items-center justify-center bg-slate-100 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-lg font-bold active:scale-95 transition shrink-0">☰</button>
+      <h1 id="headerTitle" class="text-base sm:text-lg font-extrabold truncate">قبس</h1>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="onlinePill" class="px-2.5 py-1 rounded-full text-[11px] font-bold border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">● متصل / محلي</span>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main id="mainContent" class="flex-1 w-full max-w-3xl mx-auto px-3 sm:px-5 pt-4 pb-28"></main>
+
+  <!-- SLIDE-OUT RIGHT DRAWER -->
+  <div id="drawerBackdrop" onclick="closeDrawer()" class="gpu-anim fixed inset-0 z-40 bg-black/60 opacity-0 pointer-events-none transition-opacity duration-200"></div>
+  <aside id="sideDrawer" class="gpu-anim fixed top-0 right-0 z-50 h-full w-72 max-w-[85vw] bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-[#24324a] translate-x-full transition-transform duration-200 flex flex-col">
+    <div class="p-4 border-b border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xl flex items-center justify-center shadow-sm">ق</div>
+        <div>
+          <div class="font-extrabold text-base leading-tight">قبس</div>
+          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">بيئة تعلّم إنجليزية شخصية</div>
+        </div>
+      </div>
+      <button onclick="closeDrawer()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-sm font-bold">✕</button>
+    </div>
+
+    <div class="p-3">
+      <div class="p-3 rounded-xl bg-slate-100 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-bold">حالة البيانات المحلية</span>
+          <span id="drawerSyncDot" class="text-emerald-500 font-bold">● محفوظ</span>
+        </div>
+        <div id="drawerSyncMeta" class="text-[11px] text-slate-500 dark:text-[#94a3b8]">يعمل محلياً بالكامل بدون إنترنت</div>
+      </div>
+    </div>
+
+    <nav class="flex-1 overflow-y-auto px-3 space-y-1 text-sm font-bold">
+      <button onclick="navigate('stats'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>📊</span><span>الإحصائيات والتقدّم</span>
+      </button>
+      <button onclick="navigate('dictation'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>✍️</span><span>الإملاء والتدريب</span>
+      </button>
+      <button onclick="navigate('favorites'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span class="flex items-center gap-2.5"><span>⭐</span><span>المفضّلة الشاملة</span></span>
+        <span id="drawerFavBadge" class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-[11px] font-extrabold">0</span>
+      </button>
+      <button onclick="navigate('archive'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>🗂️</span><span>الأرشيف والاستيراد</span>
+      </button>
+      <button onclick="navigate('offline'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>💾</span><span>التخزين بدون إنترنت</span>
+      </button>
+      <button onclick="navigate('settings'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>⚙️</span><span>الإعدادات</span>
+      </button>
+      <button onclick="navigate('privacy'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>🔒</span><span>الخصوصية والأمان</span>
+      </button>
+    </nav>
+
+    <div class="p-3 border-t border-slate-200 dark:border-[#24324a] drawer-footer-safe">
+      <button onclick="toggleTheme()" class="w-full py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold flex items-center justify-center gap-2">
+        <span id="drawerThemeIcon">☀️</span>
+        <span id="drawerThemeLabel">تبديل المظهر</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- MINI AUDIO PLAYER -->
+  <div id="miniAudioPlayer" class="hidden fixed bottom-16 left-0 right-0 z-30 px-3 pb-2 pointer-events-none">
+    <div class="max-w-3xl mx-auto p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/40 shadow-lg pointer-events-auto space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <button id="miniPlayBtn" onclick="toggleMiniAudio()" class="w-9 h-9 rounded-xl bg-teal-500 text-slate-950 font-bold text-sm shrink-0">▶</button>
+        <div class="min-w-0 flex-1">
+          <div id="miniAudioTitle" class="text-xs font-extrabold truncate">—</div>
+          <div id="miniAudioRepeat" class="text-[11px] text-teal-600 dark:text-teal-400 font-bold">تكرار: 0 / 10</div>
+        </div>
+        <button onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold shrink-0">1x</button>
+        <button onclick="closeMiniAudio()" class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold shrink-0">✕</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="miniCurTime" class="en-text text-[10px] text-slate-400 w-9">0:00</span>
+        <input id="miniSeekBar" type="range" min="0" max="100" value="0" oninput="seekMiniAudio(this.value)" class="flex-1 h-1.5" />
+        <span id="miniDurTime" class="en-text text-[10px] text-slate-400 w-9 text-right">0:00</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- HIDDEN AUDIO ELEMENTS -->
+  <audio id="globalAudioEl" preload="metadata" class="hidden"></audio>
+  <audio id="ttsAudioEl" preload="auto" class="hidden"></audio>
+
+  <!-- FIXED BOTTOM NAVIGATION -->
+  <nav id="bottomNav" class="fixed bottom-0 left-0 right-0 z-30 h-16 bg-white dark:bg-[#0b1220] border-t border-slate-200 dark:border-[#24324a] bottom-nav-safe"></nav>
+
+  <!-- TOAST -->
+  <div id="toastWrapper" class="gpu-anim fixed top-16 left-1/2 -translate-x-1/2 z-[60] opacity-0 pointer-events-none px-4 w-full max-w-md flex justify-center">
+    <div id="toastBox" class="px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-[#1c2840] text-white border border-teal-500/40 text-xs font-bold shadow-lg text-center"></div>
+  </div>
+
+  <!-- MODAL OVERLAY -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-50 bg-black/65 p-3 sm:p-6 flex items-center justify-center overflow-y-auto">
+    <div id="modalBox" class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] p-4 sm:p-5 space-y-4"></div>
+  </div>
+
+  <!-- MODULAR APPLICATION SCRIPTS -->
+  <script src="js/security.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/sm2.js"></script>
+  <script src="js/dictation.js"></script>
+  <script src="js/imports.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
