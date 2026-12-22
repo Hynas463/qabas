@@ -1,0 +1,6 @@
+﻿archive/
+imports/
+save/
+qabas_v*.html
+__pycache__/
+*.log
