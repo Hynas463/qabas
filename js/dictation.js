@@ -22,21 +22,55 @@ const DICT_STOPWORDS = new Set([
   'the','a','an','is','am','are','was','were','be','to','in','on','at','of','for','it','i','you','we','they','he','she','my','your','our','this','that','and','or','so','as','by'
 ]);
 
-function getDictationPool(filter = dictState.filter) {
-  if (filter === 'academic') filter = 'study'; // legacy alias for the dissolved section
-  const secs = filter === 'words' ? ['words']
-    : filter === 'sentences' ? ['sentences']
-    : ['words', 'sentences'];
+function getDictationScopeMode() {
+  return settings.dictationScopeMode === 'review' ? 'review' : 'all';
+}
+
+function setDictationScopeMode(mode) {
+  settings.dictationScopeMode = mode === 'review' ? 'review' : 'all';
+  persistSettings();
+  startDictationSession(dictState.filter, dictState.level, false);
+}
+
+function normalizeDictationFilter(filter = dictState.filter) {
+  if (filter === 'academic') return 'study';
+  if (typeof filter === 'string' && filter.startsWith('custom:')) {
+    const sid = filter.slice('custom:'.length);
+    const exists = Array.isArray(customSessions) && customSessions.some(s => s && s.id === sid);
+    return exists ? filter : 'all';
+  }
+  if (filter === 'study' || (Array.isArray(REVIEW_SECS) && REVIEW_SECS.includes(filter))) return filter;
+  return 'all';
+}
+
+function resolveDictationScope(cleanFilter) {
+  if (cleanFilter === 'study') return 'study';
+  if (typeof cleanFilter === 'string' && cleanFilter.startsWith('custom:')) {
+    const sid = cleanFilter.slice('custom:'.length);
+    const found = (Array.isArray(customSessions) ? customSessions : []).find(s => s && s.id === sid);
+    if (found) {
+      return { type: 'custom', id: found.id, name: found.name, sections: found.sections || [], topics: found.topics || [] };
+    }
+    return 'all';
+  }
+  return cleanFilter;
+}
+
+function getDictationPool(filter = dictState.filter, scopeMode = getDictationScopeMode()) {
+  const cleanFilter = normalizeDictationFilter(filter);
+  const scope = resolveDictationScope(cleanFilter);
   const pool = [];
-  secs.forEach(sec => {
+  REVIEW_SECS.forEach(sec => {
     (items[sec] || []).forEach(it => {
       if (!it || !String(it.en || '').trim()) return;
-      if (filter === 'study') {
+      if (scope === 'study') {
         const ok = (sec === 'words' && it.topic === STUDY_TERMS_TOPIC) || (sec === 'sentences' && it.topic === SCIENTIFIC_SENTENCES_TOPIC);
         if (!ok) return;
+      } else if (!itemMatchesScope(scope, sec, it)) {
+        return;
       }
-      if (isCardNew(it)) return; // Review cards ONLY
       if (progressMap[it.id]?.suspended) return;
+      if (scopeMode === 'review' && isCardNew(it)) return;
       pool.push({ sec, item: it });
     });
   });
@@ -174,7 +208,7 @@ function buildEasyPuzzle(sec, item) {
   const after = tokens.slice(chosen.i + 1).join(' ');
 
   const distractorSet = new Set();
-  ['words', 'sentences'].forEach(s => {
+  REVIEW_SECS.forEach(s => {
     (items[s] || []).forEach(it => {
       String(it.en || '').split(/\s+/).forEach(w => {
         const c = stripOuterPunct(w).core;
@@ -229,9 +263,9 @@ function prepareCurrentDictationCard(autoPlay = false) {
 function startDictationSession(filter = dictState.filter, level = dictState.level, autoPlay = false) {
   TTSEngine.stop();
   dictState.initialized = true;
-  dictState.filter = filter;
+  dictState.filter = normalizeDictationFilter(filter);
   dictState.level = level;
-  const pool = getDictationPool(filter).slice();
+  const pool = getDictationPool(dictState.filter).slice();
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -359,11 +393,18 @@ function toggleDictationPunctuation() {
 }
 
 function renderDictationTab() {
+  dictState.filter = normalizeDictationFilter(dictState.filter);
+  const scopeMode = getDictationScopeMode();
+  const sortedCustom = typeof getSortedCustomSessions === 'function'
+    ? getSortedCustomSessions()
+    : (Array.isArray(customSessions) ? customSessions : []);
+
   const filters = [
-    ['all', 'الكل عشوائياً'],
-    ['words', 'كلمات'],
-    ['sentences', 'جمل'],
-    ['study', 'دراسة وعلمية']
+    ['all', '🌐 الكل'],
+    ['sentences', `${SECTION_META.sentences.icon} ${SECTION_META.sentences.label}`],
+    ['words', `${SECTION_META.words.icon} ${SECTION_META.words.label}`],
+    ['tenses', `${SECTION_META.tenses.icon} القواعد`],
+    ...sortedCustom.map(s => [`custom:${s.id}`, `${s.pinned ? '📌' : '⭐'} ${s.name}`])
   ];
   const levels = [
     ['easy', '🟢 سهل'],
@@ -371,21 +412,29 @@ function renderDictationTab() {
     ['hard', '🔴 صعب']
   ];
 
-  const poolCount = getDictationPool(dictState.filter).length;
+  const reviewPoolCount = getDictationPool(dictState.filter, 'review').length;
+  const allPoolCount = getDictationPool(dictState.filter, 'all').length;
+  const poolCount = scopeMode === 'review' ? reviewPoolCount : allPoolCount;
+
   if (poolCount > 0 && (!dictState.queue.length || !findDictCard(dictState.queue[0]?.sec, dictState.queue[0]?.cardId))) {
     startDictationSession(dictState.filter, dictState.level, false);
   }
 
   const controlsHtml = `
     <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div id="dictScopeToggle" class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold">
+        <button type="button" data-dict-scope="review" onclick="selectDictScopeModeFromBtn(this)" class="py-1.5 px-2 rounded-lg transition truncate ${scopeMode === 'review' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-[#94a3b8]'}">🧠 بطاقات المراجعة فقط (${reviewPoolCount})</button>
+        <button type="button" data-dict-scope="all" onclick="selectDictScopeModeFromBtn(this)" class="py-1.5 px-2 rounded-lg transition truncate ${scopeMode === 'all' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-[#94a3b8]'}">📚 الكل (شامل) (${allPoolCount})</button>
+      </div>
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         ${filters.map(([k, lbl]) => `
-          <button type="button" data-dict-filter="${k}" onclick="startDictationSession('${k}', dictState.level, false)" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${dictState.filter === k ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-50 dark:bg-[#0b1220] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>
+          <button type="button" data-dict-filter="${escapeAttr(k)}" onclick="selectDictFilterFromBtn(this)" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${dictState.filter === k ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-50 dark:bg-[#0b1220] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(lbl)}</button>
         `).join('')}
+        <button type="button" onclick="openCustomSessionModal()" title="إنشاء جلسة مخصصة مشتركة مع تبويب المراجعة" class="shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-extrabold border border-dashed border-teal-500/45 text-teal-600 dark:text-teal-400 bg-teal-500/10">+ جلسة</button>
       </div>
       <div class="grid grid-cols-3 gap-1.5 text-xs font-extrabold">
         ${levels.map(([k, lbl]) => `
-          <button type="button" data-dict-level="${k}" onclick="startDictationSession(dictState.filter, '${k}', false)" class="py-2 rounded-xl border transition ${dictState.level === k ? 'bg-indigo-500 text-white border-indigo-500' : 'bg-slate-50 dark:bg-[#0b1220] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>
+          <button type="button" data-dict-level="${escapeAttr(k)}" onclick="selectDictLevelFromBtn(this)" class="py-2 rounded-xl border transition ${dictState.level === k ? 'bg-indigo-500 text-white border-indigo-500' : 'bg-slate-50 dark:bg-[#0b1220] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(lbl)}</button>
         `).join('')}
       </div>
     </div>
@@ -397,9 +446,12 @@ function renderDictationTab() {
         ${controlsHtml}
         <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
           <div class="text-3xl">✍️</div>
-          <div class="font-extrabold text-base">لا توجد بطاقات مراجعة في هذا الفلتر بعد</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">يسحب قسم الإملاء بطاقاته من بطاقات المراجعة فقط دون المساس بمواعيد SM-2. ادرس بعض البطاقات الجديدة أولاً من أقسام الدراسة في الرئيسية.</div>
-          <button type="button" onclick="navigate('home')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">📖 الذهاب لتبويب الدراسة</button>
+          <div class="font-extrabold text-base">${scopeMode === 'review' ? 'لا توجد بطاقات مراجعة في هذا الفلتر بعد' : 'لا توجد بطاقات مطابقة لهذا الفلتر'}</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">${scopeMode === 'review' ? 'أنت في وضع «بطاقات المراجعة فقط». يمكنك التبديل إلى «الكل (شامل)» للتدرب فوراً دون المساس بمواعيد SM-2، أو دراسة بطاقات جديدة أولاً.' : 'أضف بطاقات لهذا القسم أو اختر جلسة أخرى.'}</div>
+          <div class="flex items-center justify-center flex-wrap gap-2">
+            ${scopeMode === 'review' && allPoolCount > 0 ? `<button type="button" data-dict-scope="all" onclick="selectDictScopeModeFromBtn(this)" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">📚 التبديل إلى «الكل (شامل)» (${allPoolCount})</button>` : ''}
+            <button type="button" onclick="navigate('home')" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">📖 الذهاب لتبويب الدراسة</button>
+          </div>
         </div>
       </div>
     `;

@@ -78,35 +78,35 @@ const SPEAKER_PALETTES = [
  *************************************************************************/
 const STARTER_ITEMS = {
   sentences: [
-    { id: 's_1', en: "How's your day going so far?", msa: 'كيف يمضي يومك حتى الآن؟', iraqi: 'شلون ماشي يومك لحد هسه؟', topic: 'التحيات', note: 'عبارة ودودة شائعة للسؤال عن سير اليوم.', favorite: true, inReview: true },
-    { id: 's_2', en: "It's great to finally meet you.", msa: 'من الرائع أن ألتقي بك أخيراً.', iraqi: 'فرحان شفتك وأخيراً التقينا.', topic: 'التحيات', note: 'تُستخدم عند اللقاء الأول بعد تواصل مسبق.', favorite: false, inReview: true },
-    { id: 's_3', en: "I'm running a little behind schedule.", msa: 'أنا متأخر قليلاً عن موعدي.', iraqi: 'متأخر شوية على موعدي.', topic: 'الحياة اليومية', note: 'صيغة مهذبة للاعتذار عن تأخر بسيط.', favorite: true, inReview: true },
-    { id: 's_4', en: 'Could you give me a quick hand with this?', msa: 'هل يمكنك مساعدتي بسرعة في هذا؟', iraqi: 'تكدر تساعدني شوية بهاي الشغلة؟', topic: 'الحياة اليومية', note: 'give a hand تعني المساعدة.', favorite: false, inReview: true },
-    { id: 's_5', en: "Let's wrap up this part before noon.", msa: 'لنُنهِ هذا الجزء قبل الظهر.', iraqi: 'خل نخلص هذا الجزء قبل الظهر.', topic: 'العمل', note: 'wrap up فعل مركب يعني إتمام أو إنهاء.', favorite: false, inReview: true },
-    { id: 's_6', en: "I'll send you the updated file shortly.", msa: 'سأرسل لك الملف المحدّث بعد قليل.', iraqi: 'هسه شوية وأدزلك الملف المعدّل.', topic: 'العمل', note: 'shortly تعني خلال وقت قصير جداً.', favorite: false, inReview: true },
-    { id: 's_7', en: 'Where can I catch the next bus?', msa: 'من أين يمكنني ركوب الحافلة التالية؟', iraqi: 'منين أكدر أركب الباص الجاي؟', topic: 'السفر', note: 'نستخدم catch مع المواصلات العامة.', favorite: false, inReview: true },
-    { id: 's_8', en: 'Is there a quiet place nearby to study?', msa: 'هل يوجد مكان هادئ قريب للدراسة؟', iraqi: 'أكو مكان هادئ قريب للدراسة؟', topic: 'السفر', note: 'nearby صفة وظرف بمعنى قريب من هنا.', favorite: false, inReview: true },
-    { id: 's_sci_1', en: 'Porosity is the percentage of void space in a rock.', msa: 'المسامية هي نسبة الفراغات في الصخرة.', iraqi: 'المسامية هي نسبة الفراغات اللي بالصخرة.', topic: 'جمل علمية وتعريفات', note: 'تعريف علمي بصيغة المضارع البسيط.', favorite: false, status: 'new', inReview: false },
-    { id: 's_sci_2', en: 'An exothermic reaction releases energy as heat.', msa: 'التفاعل الطارد للحرارة يُطلق الطاقة على شكل حرارة.', iraqi: 'التفاعل الطارد للحرارة يطلّع طاقة بشكل حرارة.', topic: 'جمل علمية وتعريفات', note: 'جملة وصفية علمية.', favorite: false, status: 'new', inReview: false }
+    { id: 's_1', en: "How's your day going so far?", msa: 'كيف يمضي يومك حتى الآن؟', iraqi: 'شلون ماشي يومك لحد هسه؟', pronAr: 'هاوز يور داي غو-إنغ سو فار؟', topic: 'التحيات', note: 'عبارة ودودة شائعة للسؤال عن سير اليوم.', favorite: true, inReview: true },
+    { id: 's_2', en: "It's great to finally meet you.", msa: 'من الرائع أن ألتقي بك أخيراً.', iraqi: 'فرحان شفتك وأخيراً التقينا.', pronAr: 'إتس غريت تو فاي-نَ-لي ميت يو', topic: 'التحيات', note: 'تُستخدم عند اللقاء الأول بعد تواصل مسبق.', favorite: false, inReview: true },
+    { id: 's_3', en: "I'm running a little behind schedule.", msa: 'أنا متأخر قليلاً عن موعدي.', iraqi: 'متأخر شوية على موعدي.', pronAr: 'آيم رَن-إنغ أ لِت-ل بي-هايند سكَج-وَل', topic: 'الحياة اليومية', note: 'صيغة مهذبة للاعتذار عن تأخر بسيط.', favorite: true, inReview: true },
+    { id: 's_4', en: 'Could you give me a quick hand with this?', msa: 'هل يمكنك مساعدتي بسرعة في هذا؟', iraqi: 'تكدر تساعدني شوية بهاي الشغلة؟', pronAr: 'كُد يو غِف مي أ كوِك هاند وِذ ذِس؟', topic: 'الحياة اليومية', note: 'give a hand تعني المساعدة.', favorite: false, inReview: true },
+    { id: 's_5', en: "Let's wrap up this part before noon.", msa: 'لنُنهِ هذا الجزء قبل الظهر.', iraqi: 'خل نخلص هذا الجزء قبل الظهر.', pronAr: 'لِتس راب أب ذِس بارت بي-فور نون', topic: 'العمل', note: 'wrap up فعل مركب يعني إتمام أو إنهاء.', favorite: false, inReview: true },
+    { id: 's_6', en: "I'll send you the updated file shortly.", msa: 'سأرسل لك الملف المحدّث بعد قليل.', iraqi: 'هسه شوية وأدزلك الملف المعدّل.', pronAr: 'آيل سِند يو ذي أب-داي-تِد فايل شور-تلي', topic: 'العمل', note: 'shortly تعني خلال وقت قصير جداً.', favorite: false, inReview: true },
+    { id: 's_7', en: 'Where can I catch the next bus?', msa: 'من أين يمكنني ركوب الحافلة التالية؟', iraqi: 'منين أكدر أركب الباص الجاي؟', pronAr: 'وير كان آي كاتش ذَ نِكست بَص؟', topic: 'السفر', note: 'نستخدم catch مع المواصلات العامة.', favorite: false, inReview: true },
+    { id: 's_8', en: 'Is there a quiet place nearby to study?', msa: 'هل يوجد مكان هادئ قريب للدراسة؟', iraqi: 'أكو مكان هادئ قريب للدراسة؟', pronAr: 'إز ذير أ كواي-إت بليس نير-باي تو ستَ-دي؟', topic: 'السفر', note: 'nearby صفة وظرف بمعنى قريب من هنا.', favorite: false, inReview: true },
+    { id: 's_sci_1', en: 'Porosity is the percentage of void space in a rock.', msa: 'المسامية هي نسبة الفراغات في الصخرة.', iraqi: 'المسامية هي نسبة الفراغات اللي بالصخرة.', pronAr: 'بو-رو-سِ-تي إز ذَ بَر-سِن-تِج أوف فويد سبيس إن أ روك', topic: 'جمل علمية وتعريفات', note: 'تعريف علمي بصيغة المضارع البسيط.', favorite: false, status: 'new', inReview: false },
+    { id: 's_sci_2', en: 'An exothermic reaction releases energy as heat.', msa: 'التفاعل الطارد للحرارة يُطلق الطاقة على شكل حرارة.', iraqi: 'التفاعل الطارد للحرارة يطلّع طاقة بشكل حرارة.', pronAr: 'آن إك-سو-ثير-مِك ري-آك-شَن ري-لي-سِز إن-َر-جي آز هيت', topic: 'جمل علمية وتعريفات', note: 'جملة وصفية علمية.', favorite: false, status: 'new', inReview: false }
   ],
   words: [
-    { id: 'w_1', en: 'Accurate', pos: 'adj', msa: 'دقيق', iraqi: 'مضبوط / دقيق', topic: 'صفات', note: 'Accurate measurements are essential in engineering.', favorite: true, inReview: true },
-    { id: 'w_2', en: 'Approach', pos: 'noun/verb', msa: 'منهجية / يقترب', iraqi: 'طريقة / يتقرب', topic: 'العمل', note: 'We need a practical approach to this problem.', favorite: false, inReview: true },
-    { id: 'w_3', en: 'Schedule', pos: 'noun/verb', msa: 'جدول زمني / يجدول', iraqi: 'جدول / يرتب موعد', topic: 'الحياة اليومية', note: 'Check your schedule before confirming the meeting.', favorite: false, inReview: true },
-    { id: 'w_4', en: 'Consistent', pos: 'adj', msa: 'متّسق / ثابت', iraqi: 'ثابت ومستمر', topic: 'صفات', note: 'Consistent daily practice builds fluency.', favorite: true, inReview: true },
-    { id: 'w_5', en: 'Efficient', pos: 'adj', msa: 'فعّال / كفؤ', iraqi: 'كفوء وسريع', topic: 'العمل', note: 'An efficient system saves time and energy.', favorite: false, inReview: true },
-    { id: 'w_6', en: 'Confirm', pos: 'verb', msa: 'يؤكّد', iraqi: 'يأكد / يثبّت', topic: 'التواصل', note: 'Please confirm your attendance by email.', favorite: false, inReview: true },
-    { id: 'w_7', en: 'Commute', pos: 'verb/noun', msa: 'يتنقل يومياً للعمل أو الدراسة', iraqi: 'الروحة والرجعة اليومية', topic: 'الحياة اليومية', note: 'My morning commute takes thirty minutes.', favorite: false, inReview: true },
-    { id: 'w_8', en: 'Reliable', pos: 'adj', msa: 'موثوق', iraqi: 'ثقة / يُعتمد عليه', topic: 'صفات', note: 'We rely on reliable data sources.', favorite: false, inReview: true },
-    { id: 'a_1', en: 'Exothermic Reaction', pos: 'noun phrase', msa: 'تفاعل طارد للحرارة', iraqi: 'تفاعل يبعث حرارة', topic: 'مصطلحات الدراسة', note: 'Releases energy into the surroundings as heat.', favorite: false, inReview: true },
-    { id: 'a_2', en: 'Hydrocarbon Reservoir', pos: 'noun phrase', msa: 'مكمن هيدروكربوني', iraqi: 'مكمن نفطي/غازي', topic: 'مصطلحات الدراسة', note: 'A subsurface rock formation containing oil or gas.', favorite: true, inReview: true },
-    { id: 'a_3', en: 'Porosity', pos: 'noun', msa: 'المسامية', iraqi: 'نسبة الفراغات بالصخرة', topic: 'مصطلحات الدراسة', note: 'Percentage of void space in a rock capable of holding fluids.', favorite: false, inReview: true },
-    { id: 'a_4', en: 'Permeability', pos: 'noun', msa: 'النفاذية', iraqi: 'قابلية مرور السوائل عبر الصخرة', topic: 'مصطلحات الدراسة', note: 'Measure of the ability of rock to transmit fluids.', favorite: false, inReview: true },
-    { id: 'a_5', en: 'Viscosity', pos: 'noun', msa: 'اللزوجة', iraqi: 'ثخن/لزوجة السائل', topic: 'مصطلحات الدراسة', note: 'A fluid\'s resistance to flow.', favorite: false, inReview: true },
-    { id: 'a_6', en: 'Pressure Drop', pos: 'noun phrase', msa: 'انخفاض الضغط / هبوط الضغط', iraqi: 'نزول الضغط', topic: 'مصطلحات الدراسة', note: 'The difference in total pressure between two points.', favorite: false, inReview: true },
-    { id: 'a_7', en: 'Evaluate', pos: 'verb', msa: 'يُقيّم', iraqi: 'يقيّم بالأرقام والأدلة', topic: 'مصطلحات الدراسة', note: 'Assess the value, quality, or accuracy of results.', favorite: false, inReview: true },
-    { id: 'a_8', en: 'Derive', pos: 'verb', msa: 'يشتق / يستنتج معادلة', iraqi: 'يشتق قانون أو نتيجة', topic: 'مصطلحات الدراسة', note: 'Obtain a formula or conclusion from a general principle.', favorite: false, inReview: true },
-    { id: 'a_9', en: 'Justify', pos: 'verb', msa: 'يُبرّر / يقدّم دليلاً منطقياً', iraqi: 'يبرر بالمنطق والدليل', topic: 'مصطلحات الدراسة', note: 'Provide clear evidence or reasoning to support a claim.', favorite: false, inReview: true }
+    { id: 'w_1', en: 'Accurate', pos: 'adj', msa: 'دقيق', iraqi: 'مضبوط / دقيق', pronAr: 'آك-يُ-رَت', topic: 'صفات', note: 'Accurate measurements are essential in engineering.', favorite: true, inReview: true },
+    { id: 'w_2', en: 'Approach', pos: 'noun/verb', msa: 'منهجية / يقترب', iraqi: 'طريقة / يتقرب', pronAr: 'أ-بروتْش', topic: 'العمل', note: 'We need a practical approach to this problem.', favorite: false, inReview: true },
+    { id: 'w_3', en: 'Schedule', pos: 'noun/verb', msa: 'جدول زمني / يجدول', iraqi: 'جدول / يرتب موعد', pronAr: 'سكَج-وَل', topic: 'الحياة اليومية', note: 'Check your schedule before confirming the meeting.', favorite: false, inReview: true },
+    { id: 'w_4', en: 'Consistent', pos: 'adj', msa: 'متّسق / ثابت', iraqi: 'ثابت ومستمر', pronAr: 'كَن-سِس-تَنت', topic: 'صفات', note: 'Consistent daily practice builds fluency.', favorite: true, inReview: true },
+    { id: 'w_5', en: 'Efficient', pos: 'adj', msa: 'فعّال / كفؤ', iraqi: 'كفوء وسريع', pronAr: 'إ-فِش-َنت', topic: 'العمل', note: 'An efficient system saves time and energy.', favorite: false, inReview: true },
+    { id: 'w_6', en: 'Confirm', pos: 'verb', msa: 'يؤكّد', iraqi: 'يأكد / يثبّت', pronAr: 'كَن-فيرم', topic: 'التواصل', note: 'Please confirm your attendance by email.', favorite: false, inReview: true },
+    { id: 'w_7', en: 'Commute', pos: 'verb/noun', msa: 'يتنقل يومياً للعمل أو الدراسة', iraqi: 'الروحة والرجعة اليومية', pronAr: 'كَ-ميوت', topic: 'الحياة اليومية', note: 'My morning commute takes thirty minutes.', favorite: false, inReview: true },
+    { id: 'w_8', en: 'Reliable', pos: 'adj', msa: 'موثوق', iraqi: 'ثقة / يُعتمد عليه', pronAr: 'ري-لاي-أ-بَل', topic: 'صفات', note: 'We rely on reliable data sources.', favorite: false, inReview: true },
+    { id: 'a_1', en: 'Exothermic Reaction', pos: 'noun phrase', msa: 'تفاعل طارد للحرارة', iraqi: 'تفاعل يبعث حرارة', pronAr: 'إك-سو-ثير-مِك ري-آك-شَن', topic: 'مصطلحات الدراسة', note: 'Releases energy into the surroundings as heat.', favorite: false, inReview: true },
+    { id: 'a_2', en: 'Hydrocarbon Reservoir', pos: 'noun phrase', msa: 'مكمن هيدروكربوني', iraqi: 'مكمن نفطي/غازي', pronAr: 'هاي-درو-كار-بَن رِز-َر-فوار', topic: 'مصطلحات الدراسة', note: 'A subsurface rock formation containing oil or gas.', favorite: true, inReview: true },
+    { id: 'a_3', en: 'Porosity', pos: 'noun', msa: 'المسامية', iraqi: 'نسبة الفراغات بالصخرة', pronAr: 'بو-رو-سِ-تي', topic: 'مصطلحات الدراسة', note: 'Percentage of void space in a rock capable of holding fluids.', favorite: false, inReview: true },
+    { id: 'a_4', en: 'Permeability', pos: 'noun', msa: 'النفاذية', iraqi: 'قابلية مرور السوائل عبر الصخرة', pronAr: 'بير-مي-أ-بِل-ِ-تي', topic: 'مصطلحات الدراسة', note: 'Measure of the ability of rock to transmit fluids.', favorite: false, inReview: true },
+    { id: 'a_5', en: 'Viscosity', pos: 'noun', msa: 'اللزوجة', iraqi: 'ثخن/لزوجة السائل', pronAr: 'فِس-كو-سِ-تي', topic: 'مصطلحات الدراسة', note: 'A fluid\'s resistance to flow.', favorite: false, inReview: true },
+    { id: 'a_6', en: 'Pressure Drop', pos: 'noun phrase', msa: 'انخفاض الضغط / هبوط الضغط', iraqi: 'نزول الضغط', pronAr: 'برِش-َر دروب', topic: 'مصطلحات الدراسة', note: 'The difference in total pressure between two points.', favorite: false, inReview: true },
+    { id: 'a_7', en: 'Evaluate', pos: 'verb', msa: 'يُقيّم', iraqi: 'يقيّم بالأرقام والأدلة', pronAr: 'إ-فال-يو-إيت', topic: 'مصطلحات الدراسة', note: 'Assess the value, quality, or accuracy of results.', favorite: false, inReview: true },
+    { id: 'a_8', en: 'Derive', pos: 'verb', msa: 'يشتق / يستنتج معادلة', iraqi: 'يشتق قانون أو نتيجة', pronAr: 'دي-رايف', topic: 'مصطلحات الدراسة', note: 'Obtain a formula or conclusion from a general principle.', favorite: false, inReview: true },
+    { id: 'a_9', en: 'Justify', pos: 'verb', msa: 'يُبرّر / يقدّم دليلاً منطقياً', iraqi: 'يبرر بالمنطق والدليل', pronAr: 'جَس-تِ-فاي', topic: 'مصطلحات الدراسة', note: 'Provide clear evidence or reasoning to support a claim.', favorite: false, inReview: true }
   ],
   dialogues: [
     {
@@ -190,6 +190,7 @@ const STARTER_ITEMS = {
       formula: 'Subject + V1 (s/es)',
       msa: 'المضارع البسيط: للعادات والحقائق اليومية.',
       iraqi: 'نستخدمه للروتين والشغلات الثابتة.',
+      pronAr: 'برِز-َنت سِم-بَل',
       topic: 'الأزمنة الأساسية',
       note: 'أضف s للفعل مع he / she / it.',
       examples: [
@@ -205,6 +206,7 @@ const STARTER_ITEMS = {
       formula: 'Subject + am/is/are + V-ing',
       msa: 'المضارع المستمر: لحدث يقع الآن أو مؤقتاً.',
       iraqi: 'لشغلة جاي تصير هسه.',
+      pronAr: 'برِز-َنت كَن-تِن-يو-وَس',
       topic: 'الأزمنة الأساسية',
       note: 'لا يُستخدم عادةً مع أفعال الحالة مثل know و believe.',
       examples: [
@@ -220,6 +222,7 @@ const STARTER_ITEMS = {
       formula: 'Subject + V2 (ed / irregular)',
       msa: 'الماضي البسيط: لحدث اكتمل في وقت محدد بالماضي.',
       iraqi: 'لشغلة صارت وخلصت بالماضي.',
+      pronAr: 'باست سِم-بَل',
       topic: 'الأزمنة الأساسية',
       note: 'يأتي مع كلمات مثل yesterday, last week, ago.',
       examples: [
@@ -235,6 +238,7 @@ const STARTER_ITEMS = {
       formula: 'Subject + have/has + V3',
       msa: 'المضارع التام: لحدث ماضٍ له أثر في الحاضر أو لم يُحدَّد وقته.',
       iraqi: 'شغلة صارت وبعد أثرها موجود هسه.',
+      pronAr: 'برِز-َنت بير-فِكت',
       topic: 'الأزمنة الأساسية',
       note: 'يُستخدم كثيراً مع already, yet, just, ever.',
       examples: [
@@ -250,6 +254,7 @@ const STARTER_ITEMS = {
       formula: 'will + V1  |  am/is/are going to + V1',
       msa: 'المستقبل: will للقرارات السريعة والوعود، going to للخطط المسبقة.',
       iraqi: 'will للقرار السريع والوعد، وgoing to للشغلات المخطط لها.',
+      pronAr: 'فيو-تْشَر (وِل / غو-إنغ تو)',
       topic: 'الأزمنة الأساسية',
       note: 'مهم التمييز بين الوعد اللحظي والخطة المعدّ لها مسبقاً.',
       examples: [
@@ -439,7 +444,21 @@ let items = safeJsonGet(LS_KEYS.items, null) || JSON.parse(JSON.stringify(STARTE
 (function runAcademicMigration() {
   let done = true;
   try { done = localStorage.getItem(LS_KEYS.migration122) === '1'; } catch {}
-  const changed = migrateLegacyAcademicItems(items, !done);
+  let changed = migrateLegacyAcademicItems(items, !done);
+  // Non-destructively backfill optional pronAr onto existing starter cards in localStorage
+  const starterPronMap = new Map();
+  ['sentences', 'words', 'tenses'].forEach(sec => {
+    (STARTER_ITEMS[sec] || []).forEach(st => {
+      if (st && st.en && st.pronAr) starterPronMap.set(normalizeEnKey(st.en), st.pronAr);
+    });
+  });
+  ['sentences', 'words', 'tenses'].forEach(sec => {
+    (items[sec] || []).forEach(it => {
+      if (!it || !it.en || (it.pronAr && String(it.pronAr).trim())) return;
+      const p = starterPronMap.get(normalizeEnKey(it.en));
+      if (p) { it.pronAr = p; changed = true; }
+    });
+  });
   try { localStorage.setItem(LS_KEYS.migration122, '1'); } catch {}
   if (changed) safeJsonSet(LS_KEYS.items, items);
 })();
@@ -449,13 +468,15 @@ let settings = Object.assign({
   dialect: 'en-US',
   geminiModel: 'gemini-2.5-flash-preview-tts',
   fontSize: 'normal',
+  showPronAr: true,
   dailyReviewCap: 40,
   dailyNewCap: 15,
   autoListenDelaySec: 2,
   silentFallback: true,
   voicePref: { 'en-US': '', 'en-GB': '' },
   localTtsEnabled: true,
-  dictationIgnorePunctuation: true
+  dictationIgnorePunctuation: true,
+  dictationScopeMode: 'all'
 }, safeJsonGet(LS_KEYS.settings, {}));
 let stats = Object.assign({
   streak: 1,

@@ -13,6 +13,7 @@ function showToast(msg, ms = 2600) {
 }
 
 function openDrawer() {
+  pushNavHistoryStep();
   document.getElementById('sideDrawer').classList.remove('translate-x-full');
   document.getElementById('drawerBackdrop').classList.remove('opacity-0', 'pointer-events-none');
   updateFavBadges();
@@ -58,6 +59,149 @@ function updateFavBadges() {
   if (df) df.textContent = countAllFavorites();
 }
 
+let navHistoryDepth = 0;
+let navHistorySeq = 0;
+let suppressPopState = false;
+let lastBackExitToastAt = 0;
+
+function isModalOpen() {
+  const ov = document.getElementById('modalOverlay');
+  return !!(ov && !ov.classList.contains('hidden'));
+}
+
+function isDrawerOpen() {
+  const dr = document.getElementById('sideDrawer');
+  return !!(dr && !dr.classList.contains('translate-x-full'));
+}
+
+function pushNavHistoryStep() {
+  lastBackExitToastAt = 0;
+  try {
+    if (typeof history === 'undefined' || !history.pushState) return;
+    if (navHistoryDepth < 8) {
+      history.pushState({ qabasStep: ++navHistorySeq }, '');
+      navHistoryDepth += 1;
+    }
+  } catch {}
+}
+
+function ensureBackGuardArmed() {
+  try {
+    if (typeof history === 'undefined' || !history.pushState) return;
+    if (navHistoryDepth <= 0) {
+      history.pushState({ qabasGuard: true }, '');
+      navHistoryDepth = 1;
+    }
+  } catch {}
+}
+
+function handleBrowserPopState() {
+  if (suppressPopState) {
+    suppressPopState = false;
+    return;
+  }
+  navHistoryDepth = Math.max(0, navHistoryDepth - 1);
+
+  // 1) Close open modal or side drawer first
+  if (isModalOpen()) {
+    lastBackExitToastAt = 0;
+    closeModal();
+    ensureBackGuardArmed();
+    return;
+  }
+  if (isDrawerOpen()) {
+    lastBackExitToastAt = 0;
+    closeDrawer();
+    ensureBackGuardArmed();
+    return;
+  }
+
+  // 2) From Section -> Topics / Home
+  if (currentView === 'section') {
+    lastBackExitToastAt = 0;
+    if (activeDialogueId) {
+      activeDialogueId = null;
+      render();
+    } else if (currentSectionTab === 'study' && studySession.active) {
+      exitStudySession();
+    } else if (currentSectionTab === 'study' && currentSection !== 'dialogues' && studyModeView === 'list') {
+      studyModeView = 'topics';
+      render();
+    } else if (currentSectionTab === 'fav') {
+      currentSectionTab = 'study';
+      render();
+    } else {
+      navigate('home', null, true);
+    }
+    ensureBackGuardArmed();
+    return;
+  }
+
+  // 3) Active review session / Settings sub-pages / Settings child routes
+  if (currentView === 'globalReview' && reviewSessionActive) {
+    lastBackExitToastAt = 0;
+    exitReviewSession();
+    ensureBackGuardArmed();
+    return;
+  }
+  if (currentView === 'settings' && settingsSubPage) {
+    lastBackExitToastAt = 0;
+    settingsSubPage = null;
+    render();
+    ensureBackGuardArmed();
+    return;
+  }
+  if ((currentView === 'stats' || currentView === 'archive') && returnToSettings) {
+    lastBackExitToastAt = 0;
+    returnToSettings = false;
+    settingsSubPage = null;
+    navigate('settings', null, true);
+    ensureBackGuardArmed();
+    return;
+  }
+
+  // 4) From Review / Dictation / secondary views -> back to Study (Home)
+  if (currentView !== 'home') {
+    lastBackExitToastAt = 0;
+    returnToSettings = false;
+    settingsSubPage = null;
+    navigate('home', null, true);
+    ensureBackGuardArmed();
+    return;
+  }
+
+  // 5) At Home: show toast for 2 seconds; second press exits app
+  const now = Date.now();
+  if (lastBackExitToastAt && (now - lastBackExitToastAt) < 2000) {
+    lastBackExitToastAt = 0;
+    try {
+      suppressPopState = true;
+      if (navHistoryDepth > 0) {
+        const drop = navHistoryDepth + 1;
+        navHistoryDepth = 0;
+        history.go(-drop);
+      } else {
+        history.back();
+      }
+    } catch {}
+    return;
+  }
+
+  lastBackExitToastAt = now;
+  showToast('اضغط مرة أخرى للخروج', 2000);
+  ensureBackGuardArmed();
+}
+
+function initBackHistoryGuard() {
+  try {
+    if (typeof history === 'undefined' || !history.replaceState || !history.pushState) return;
+    history.replaceState({ qabasRoot: true }, '');
+    history.pushState({ qabasGuard: true }, '');
+    navHistoryDepth = 1;
+    window.addEventListener('popstate', handleBrowserPopState);
+  } catch {}
+}
+
 function handleHeaderLeftAction() {
   if (currentView === 'globalReview' && reviewSessionActive) {
     exitReviewSession();
@@ -68,6 +212,9 @@ function handleHeaderLeftAction() {
     render();
   } else if (currentView === 'section' && currentSectionTab === 'study' && studySession.active) {
     exitStudySession();
+  } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection !== 'dialogues' && studyModeView === 'list') {
+    studyModeView = 'topics';
+    render();
   } else if (currentView === 'settings' && settingsSubPage) {
     settingsSubPage = null;
     render();
@@ -82,8 +229,12 @@ function handleHeaderLeftAction() {
   }
 }
 
-function navigate(view, param = null) {
+function navigate(view, param = null, fromHistory = false) {
   stopAutoListen();
+  if (!fromHistory && (view !== 'home' || currentView !== 'home')) {
+    if (view !== 'home') pushNavHistoryStep();
+    else lastBackExitToastAt = 0;
+  }
   currentView = view;
   if (view === 'section') {
     currentSection = param || 'sentences';
@@ -187,6 +338,7 @@ function exitReviewSession() {
 }
 
 function startAllReview() {
+  pushNavHistoryStep();
   startReview('all');
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
@@ -198,9 +350,14 @@ function startSectionReview(sec) {
     return;
   }
   if (!REVIEW_SECS.includes(sec)) return;
+  pushNavHistoryStep();
   startReview(sec);
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function getSortedCustomSessions() {
+  return [...customSessions].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
 }
 
 function customSessionScope(s) {
@@ -210,12 +367,74 @@ function customSessionScope(s) {
 function startCustomSession(id) {
   const s = customSessions.find(x => x.id === id);
   if (!s) { showToast('الجلسة غير موجودة.'); return; }
+  pushNavHistoryStep();
   startReview(customSessionScope(s));
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
+function togglePinCustomSession(id) {
+  const s = customSessions.find(x => x.id === id);
+  if (!s) return;
+  s.pinned = !s.pinned;
+  persistCustomSessions();
+  render();
+  showToast(s.pinned ? 'تم تثبيت الجلسة وحمايتها من الحذف 📌' : 'تم فك تثبيت الجلسة');
+}
+
+let activeRenameSessionId = '';
+function openRenameCustomSessionModal(id) {
+  const idx = customSessions.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  const s = customSessions[idx];
+  activeRenameSessionId = s.id;
+  const defaultLabel = `جلسة مخصصة ${idx + 1}`;
+  const box = document.getElementById('modalBox');
+  if (!box) return;
+  pushNavHistoryStep();
+  box.innerHTML = `
+    <div id="renameCustomSessionModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-extrabold text-sm sm:text-base">✎ إعادة تسمية الجلسة</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <div class="space-y-1.5">
+        <input id="renameCustomSessionInput" type="text" maxlength="40" value="${escapeAttr(s.name)}" placeholder="${escapeAttr(defaultLabel)}" onkeydown="if(event.key==='Enter'){event.preventDefault();saveRenameCustomSessionModal();}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-bold focus:outline-none focus:border-teal-400" />
+        <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">اتركه فارغاً للعودة إلى التسمية الافتراضية (${escapeHtml(defaultLabel)}).</div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+        <button type="button" id="btnConfirmRenameSession" onclick="saveRenameCustomSessionModal()" class="py-3 rounded-xl bg-teal-500 text-slate-950">حفظ الاسم</button>
+        <button type="button" onclick="closeModal()" class="py-3 rounded-xl bg-slate-200 dark:bg-[#1c2840]">إلغاء</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+  try {
+    const inp = document.getElementById('renameCustomSessionInput');
+    if (inp) { inp.focus(); inp.select(); }
+  } catch {}
+}
+
+function saveRenameCustomSessionModal() {
+  const idx = customSessions.findIndex(x => x.id === activeRenameSessionId);
+  if (idx < 0) { closeModal(); return; }
+  const raw = (document.getElementById('renameCustomSessionInput')?.value || '').trim().slice(0, 40);
+  const newName = raw || `جلسة مخصصة ${idx + 1}`;
+  customSessions[idx].name = newName;
+  activeRenameSessionId = '';
+  persistCustomSessions();
+  closeModal();
+  render();
+  showToast('تم حفظ اسم الجلسة ✓');
+}
+
 function deleteCustomSession(id) {
+  const target = customSessions.find(x => x.id === id);
+  if (!target) return;
+  if (target.pinned) {
+    showToast('الجلسة مثبّتة ومحمية — فك التثبيت أولاً لحذفها 🔒');
+    return;
+  }
   const before = customSessions.length;
   customSessions = customSessions.filter(x => x.id !== id);
   if (customSessions.length === before) return;
@@ -272,6 +491,7 @@ function openCustomSessionModal() {
       </div>
     </div>`;
   document.getElementById('modalOverlay').classList.remove('hidden');
+  pushNavHistoryStep();
 }
 
 function saveCustomSessionModal() {
@@ -285,7 +505,7 @@ function saveCustomSessionModal() {
   if (!sections.length && !topics.length) { showToast('اختر قسماً أو موضوعاً فرعياً واحداً على الأقل.'); return; }
   customSessions.push({
     id: 'cs_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    name, sections, topics, createdAt: Date.now()
+    name, pinned: false, sections, topics, createdAt: Date.now()
   });
   persistCustomSessions();
   closeModal();
@@ -307,18 +527,21 @@ function renderReviewSessionPicker() {
         <span class="quick-due px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400'}">${cnt}</span>
       </button>`;
   }).join('');
-  const custom = customSessions.map(s => {
+  const custom = getSortedCustomSessions().map(s => {
     const cnt = getDueItems(customSessionScope(s)).length;
+    const isPinned = !!s.pinned;
     return `
-      <div class="custom-session-row flex items-center gap-2">
-        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="startCustomSessionFromBtn(this)" class="flex-1 min-w-0 p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right flex items-center justify-between gap-2">
+      <div class="custom-session-row flex items-center gap-1.5">
+        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="startCustomSessionFromBtn(this)" class="flex-1 min-w-0 p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border ${isPinned ? 'border-amber-500/35' : 'border-slate-200 dark:border-[#24324a]'} hover:border-teal-500/50 text-right flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="font-extrabold text-xs truncate">${escapeHtml(s.name)}</div>
+            <div class="font-extrabold text-xs truncate flex items-center gap-1">${isPinned ? '<span class="text-amber-500 text-[11px]" title="مثبّتة">📌</span>' : ''}<span>${escapeHtml(s.name)}</span></div>
             <div class="text-[10px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate">${escapeHtml(describeCustomSession(s))}</div>
           </div>
           <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400'}">${cnt}</span>
         </button>
-        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="deleteCustomSessionFromBtn(this)" title="حذف الجلسة" class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 font-extrabold shrink-0">×</button>
+        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="renameCustomSessionFromBtn(this)" title="إعادة تسمية الجلسة" aria-label="إعادة تسمية الجلسة" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 font-extrabold text-xs shrink-0">✎</button>
+        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="togglePinCustomSessionFromBtn(this)" title="${isPinned ? 'مثبّتة ومحمية — اضغط لفك التثبيت' : 'تثبيت وحماية من الحذف'}" aria-label="${isPinned ? 'فك تثبيت الجلسة' : 'تثبيت الجلسة'}" class="w-9 h-9 rounded-xl text-xs font-extrabold shrink-0 border transition ${isPinned ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400 border-transparent hover:text-amber-500'}">${isPinned ? '🔒' : '📌'}</button>
+        ${!isPinned ? `<button type="button" data-session-id="${escapeAttr(s.id)}" onclick="deleteCustomSessionFromBtn(this)" title="حذف الجلسة" aria-label="حذف الجلسة" class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 font-extrabold shrink-0">×</button>` : ''}
       </div>`;
   }).join('');
   return `
@@ -508,6 +731,7 @@ function startStudySession(sec, topic) {
     queueIds: ids,
     idx: 0
   };
+  pushNavHistoryStep();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -573,7 +797,7 @@ function renderStudyTopicsView() {
           <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
           <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
         </div>
-        <button onclick="studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
+        <button onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
       </div>
 
       ${!allList.length ? `
@@ -719,12 +943,49 @@ function updateStudyCardsOnly() {
   updateCacheDotsOnly();
 }
 
+async function copyCardEnText(rawText) {
+  const text = String(rawText ?? '').trim();
+  if (!text) return;
+  let copied = false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch {}
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      copied = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch {}
+  }
+  showToast(copied ? 'تم نسخ النص' : 'تعذّر نسخ النص في هذا المتصفح');
+}
+
+function toggleShowPronAr() {
+  settings.showPronAr = settings.showPronAr === false;
+  persistSettings();
+  render();
+  showToast(settings.showPronAr ? 'تم إظهار النطق المعرّب في بطاقات الدراسة ✓' : 'تم إخفاء النطق المعرّب');
+}
+
 function renderStudyCard(sec, item, inSession = false) {
   const safeEn = escapeAttr(item.en).replace(/'/g, "\\'");
   const fontCls = settings.fontSize === 'large' ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl';
   const cached = isCardCached(item.id, item.en, settings.dialect);
   const kindLabel = getCardKindLabel(item);
   const isNew = isCardNew(item);
+  const pronArText = (settings.showPronAr !== false && item.pronAr) ? String(item.pronAr).trim() : '';
   return `
     <article class="cv-card p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
       ${kindLabel ? `<div><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span></div>` : ''}
@@ -737,7 +998,7 @@ function renderStudyCard(sec, item, inSession = false) {
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="w-9 h-9 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold" title="استماع">🔊</button>
-
+          <button type="button" data-copy-text="${escapeAttr(item.en)}" onclick="copyEnFromBtn(this)" class="btn-copy-en w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 active:scale-95 transition flex items-center justify-center" title="نسخ النص الإنجليزي" aria-label="نسخ النص الإنجليزي"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
           <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="toggleFavFromBtn(this)" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-sm" title="مفضّلة">${item.favorite ? '⭐' : '☆'}</button>
         </div>
       </div>
@@ -748,6 +1009,7 @@ function renderStudyCard(sec, item, inSession = false) {
       <div class="space-y-1 text-sm">
         <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(item.msa)}</div>
         ${item.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">العامية: ${escapeHtml(item.iraqi)}</div>` : ''}
+        ${pronArText ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 font-normal leading-relaxed pt-0.5">النطق: ${escapeHtml(pronArText)}</div>` : ''}
       </div>
 
       ${item.examples && item.examples.length ? `
@@ -960,6 +1222,7 @@ function addDialogueWordToVocab(dlgId, wordIdx) {
  * 14. PHONE-STYLE SETTINGS, READ-ONLY STATS, OFFLINE STORAGE & MODALS
  *************************************************************************/
 function openSettingsSubPage(sub) {
+  pushNavHistoryStep();
   settingsSubPage = sub;
   if (sub === 'audio') checkStorageStatus(false);
   render();
@@ -1006,7 +1269,7 @@ function renderContentPackSettingsCard() {
         <div id="contentPackReportBox" class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold space-y-0.5">
           ${rpt.mode === 'export'
             ? `<div>آخر تصدير (${escapeHtml(rpt.fileName)}): الإصدار <span class="en-text text-teal-500">v${escapeHtml(rpt.contentVersion)}</span> • <span class="text-emerald-500">${rpt.total}</span> عنصر محتوى صافي</div>`
-            : `<div>آخر تحديث حزمة (${escapeHtml(rpt.fileName)}${rpt.contentVersion ? ` • <span class="en-text text-teal-500">v${escapeHtml(rpt.contentVersion)}</span>` : ''}): أُضيف <span class="text-emerald-500">${rpt.added}</span> جديد • تخطّي <span class="text-amber-500">${rpt.skipped}</span> مكرر (التقدّم محفوظ ✓)</div>`
+            : `<div>آخر تحديث حزمة (${escapeHtml(rpt.fileName)}${rpt.contentVersion ? ` • <span class="en-text text-teal-500">v${escapeHtml(rpt.contentVersion)}</span>` : ''}): أُضيف <span class="text-emerald-500">${rpt.added}</span> جديد${rpt.updated ? ` • حُدِّث <span class="text-sky-500">${rpt.updated}</span> ناقص` : ''} • تخطّي <span class="text-amber-500">${rpt.skipped}</span> مكرر (التقدّم محفوظ ✓)</div>`
           }
         </div>
       ` : ''}
@@ -1125,10 +1388,11 @@ function renderSettings() {
   }
 
   if (settingsSubPage === 'appearance') {
+    const pronOn = settings.showPronAr !== false;
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
-          <div class="font-extrabold text-sm">🎨 المظهر وحجم الخط</div>
+          <div class="font-extrabold text-sm">🎨 المظهر وحجم الخط والنطق المعرّب</div>
           <div class="flex items-center justify-between">
             <span>وضع المظهر</span>
             <div class="flex gap-1.5">
@@ -1142,6 +1406,13 @@ function renderSettings() {
               <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
               <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
             </div>
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-[#24324a]">
+            <div class="space-y-0.5">
+              <div>النطق المعرّب التقريبي في بطاقات الدراسة</div>
+              <div class="text-[11px] font-normal text-slate-500 dark:text-[#94a3b8]">إظهار تلميح اللفظ العربي أسفل الترجمة عند توفّره</div>
+            </div>
+            <button type="button" id="btnToggleShowPronAr" onclick="toggleShowPronAr()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${pronOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${pronOn ? 'مفعّل ✓' : 'مخفي'}</button>
           </div>
         </div>
       </div>
@@ -1185,7 +1456,7 @@ function renderSettings() {
     : localTts.ok === false ? 'غير متاح'
     : 'جاهز للفحص';
   const audioStatus = `127.0.0.1:8765 (${srvState}) • IndexedDB: ${ttsCacheStats.count} مقطع (${formatBytes(ttsCacheStats.bytes + audioBytes)})`;
-  const themeStatus = settings.theme === 'light' ? 'الفاتح' : 'الداكن';
+  const themeStatus = `${settings.theme === 'light' ? 'الفاتح' : 'الداكن'} • النطق المعرّب: ${settings.showPronAr !== false ? 'مفعّل' : 'مخفي'}`;
   const aboutStatus = 'معلومات التطبيق والخصوصية وسجل التحديثات';
 
   const reviewedEntries = [];
@@ -1399,6 +1670,7 @@ function openResetConfirmModal(mode) {
     </div>
   `;
   document.getElementById('modalOverlay').classList.remove('hidden');
+  pushNavHistoryStep();
 }
 
 function resetStudyCardsOnly() {
@@ -1587,6 +1859,7 @@ function registerServiceWorker() {
 
 window.addEventListener('DOMContentLoaded', () => {
   registerServiceWorker();
+  initBackHistoryGuard();
   applyTheme();
   TTSEngine.init();
   if ('speechSynthesis' in window) {

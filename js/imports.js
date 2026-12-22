@@ -427,18 +427,21 @@ function openItemModal(sec, id = null) {
       <input id="mEn" type="text" value="${escapeAttr(existing?.en || '')}" placeholder="English text" class="en-text w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mMsa" type="text" value="${escapeAttr(existing?.msa || '')}" placeholder="المعنى بالعربية الفصحى" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mIraqi" type="text" value="${escapeAttr(existing?.iraqi || '')}" placeholder="المعنى بالعامية العراقية (اختياري)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
+      <input id="mPronAr" type="text" value="${escapeAttr(existing?.pronAr || '')}" placeholder="النطق المعرّب التقريبي (اختياري — مثال: آك-يُ-رَت)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mTopic" type="text" value="${escapeAttr(existing?.topic || '')}" placeholder="الموضوع / التصنيف" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <textarea id="mNote" rows="2" placeholder="ملاحظة أو مثال..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">${escapeHtml(existing?.note || '')}</textarea>
     </div>
     <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(id || '')}" onclick="saveItemModalFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">حفظ</button>
   `;
   document.getElementById('modalOverlay').classList.remove('hidden');
+  if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
 }
 
 function saveItemModal(sec, id) {
   const en = document.getElementById('mEn').value.trim();
   const msa = document.getElementById('mMsa').value.trim();
   if (!en || !msa) { showToast('أدخل النص الإنجليزي والمعنى العربي.'); return; }
+  const pronVal = (document.getElementById('mPronAr')?.value || '').trim();
   const obj = {
     id: id || `${sec[0]}_${Date.now()}`,
     en, msa,
@@ -449,6 +452,8 @@ function saveItemModal(sec, id) {
     status: 'new',
     inReview: false
   };
+  if (pronVal) obj.pronAr = pronVal;
+  else if (id) obj.pronAr = '';
   if (id) {
     const idx = (items[sec] || []).findIndex(x => x.id === id);
     if (idx >= 0) {
@@ -489,6 +494,7 @@ function openAIModal(sec) {
     <button onclick="runAiParse()" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-sm">استخراج الآن</button>
   `;
   document.getElementById('modalOverlay').classList.remove('hidden');
+  if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
 }
 
 /*************************************************************************
@@ -1060,6 +1066,7 @@ function commitAiPreview() {
       topic: String(r.topic || 'مستورد AI').trim() || 'مستورد AI', note: String(r.note || '').trim(),
       favorite: false, status: 'new', inReview: false
     };
+    if (r.pronAr !== undefined && String(r.pronAr).trim()) obj.pronAr = String(r.pronAr).trim();
     if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
     if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
     newBatch.push(obj);
@@ -1117,6 +1124,7 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
     status: 'new',
     inReview: false
   };
+  if (r.pronAr !== undefined && String(r.pronAr).trim()) obj.pronAr = String(r.pronAr).trim();
   if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
   if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
   if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
@@ -1125,10 +1133,33 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
   return obj;
 }
 
+// Fills missing optional text/content fields (such as pronAr) on an existing card
+// WITHOUT duplicating the card and WITHOUT touching SM-2 progressMap, due dates, status, or favorite.
+function fillMissingCardTextFields(prev, r) {
+  if (!prev || !r || typeof r !== 'object') return false;
+  let updated = false;
+  const textKeys = ['pronAr', 'iraqi', 'note', 'pos', 'kind', 'role', 'formula'];
+  textKeys.forEach(k => {
+    const cur = prev[k] !== undefined && prev[k] !== null ? String(prev[k]).trim() : '';
+    const inc = r[k] !== undefined && r[k] !== null ? String(r[k]).trim() : '';
+    if (!cur && inc) {
+      prev[k] = inc;
+      updated = true;
+    }
+  });
+  if ((!Array.isArray(prev.examples) || !prev.examples.length) && Array.isArray(r.examples)) {
+    const ex = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+    if (ex.length) {
+      prev.examples = ex;
+      updated = true;
+    }
+  }
+  return updated;
+}
+
 function mergeDuplicateMeta(prev, r) {
   if (!prev) return;
-  if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
-  if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
+  fillMissingCardTextFields(prev, r);
   if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
 }
 
@@ -1218,6 +1249,7 @@ function sanitizePackCard(it, sec) {
     note: String(it.note || '').trim()
   };
   if (!card.en || !card.msa) return null;
+  if (it.pronAr !== undefined && String(it.pronAr).trim()) card.pronAr = String(it.pronAr).trim();
   if (it.pos !== undefined && String(it.pos).trim()) card.pos = String(it.pos).trim();
   if (it.kind !== undefined && String(it.kind).trim()) card.kind = String(it.kind).trim();
   if (it.role !== undefined && String(it.role).trim()) card.role = String(it.role).trim();
@@ -1332,6 +1364,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json') {
   Object.values(items).forEach(arr => (arr || []).forEach(x => x && x.id && usedIds.add(x.id)));
 
   let added = 0;
+  let updated = 0;
   let skipped = 0;
   const now = Date.now();
   const addedBySec = { sentences: [], words: [], tenses: [] };
@@ -1362,7 +1395,8 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json') {
         const norm = normalizeEnKey(cleanEn);
         if (!norm) return;
         if (existingMap.has(norm)) {
-          skipped++;
+          if (fillMissingCardTextFields(existingMap.get(norm), r)) updated++;
+          else skipped++;
           return;
         }
         let id = r.id ? sanitizeId(r.id, sec[0]) : `${sec[0]}_${now}_cp_${idx}`;
@@ -1406,7 +1440,8 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json') {
       const norm = normalizeEnKey(cleanEn);
       if (!norm) return;
       if (existingMap.has(norm)) {
-        skipped++;
+        if (fillMissingCardTextFields(existingMap.get(norm), r)) updated++;
+        else skipped++;
         return;
       }
       let id = r.id ? sanitizeId(r.id, sec[0]) : `${sec[0]}_${now}_cp_${idx}`;
@@ -1442,13 +1477,15 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json') {
     mode: 'import',
     contentVersion: verLabel,
     added,
+    updated,
     skipped,
-    total: added + skipped,
+    total: added + updated + skipped,
     fileName
   };
   render();
   const verTag = verLabel ? ` (v${verLabel})` : '';
-  showToast(`تحديث المحتوى${verTag}: أُضيف ${added} جديد • تخطّي ${skipped} مكرر — دون المساس بتقدّمك ✓`, 4600);
+  const updTag = updated > 0 ? ` • حُدِّث ${updated} ناقص` : '';
+  showToast(`تحديث المحتوى${verTag}: أُضيف ${added} جديد${updTag} • تخطّي ${skipped} مكرر — دون المساس بتقدّمك ✓`, 4600);
   return true;
 }
 
@@ -1552,7 +1589,7 @@ function restoreFullBackup(parsed, fileName) {
   if (Array.isArray(parsed.customSessions)) {
     parsed.customSessions.forEach(s => {
       if (s && s.id && s.name && !customSessions.some(x => x.id === s.id)) {
-        customSessions.push({ id: String(s.id), name: String(s.name), sections: Array.isArray(s.sections) ? s.sections : [], topics: Array.isArray(s.topics) ? s.topics : [] });
+        customSessions.push({ id: String(s.id), name: String(s.name), pinned: !!s.pinned, sections: Array.isArray(s.sections) ? s.sections : [], topics: Array.isArray(s.topics) ? s.topics : [] });
       }
     });
     persistCustomSessions();
@@ -1689,29 +1726,13 @@ async function checkAutoImports() {
       if (existingMap.has(norm)) {
         const prev = existingMap.get(norm);
         if (prev) {
-          if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
-          if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
+          fillMissingCardTextFields(prev, r);
           if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
         }
         skipped++;
         return;
       }
-      const obj = {
-        id: `${sec[0]}_${now}_${fi}_${i}`,
-        en: cleanEn,
-        msa: String(r.msa).trim(),
-        iraqi: String(r.iraqi || '').trim(),
-        topic: pickImportTopic(r, forceTopic),
-        note: String(r.note || '').trim(),
-        favorite: false,
-        status: 'new',
-        inReview: false
-      };
-      if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
-      if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
-      if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
-      if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
-      if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+      const obj = buildImportedObject(r, cleanEn, `${sec[0]}_${now}_${fi}_${i}`, pickImportTopic(r, forceTopic), false);
       existingMap.set(norm, obj);
       (addedBySec[sec] = addedBySec[sec] || []).push(obj);
       addedObjs.push(obj);

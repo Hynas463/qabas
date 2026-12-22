@@ -97,6 +97,7 @@ function openDialogueFromEl(el) {
   if (!el) return;
   const id = el.getAttribute('data-dlg-id') || '';
   if (!id) return;
+  if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
   activeDialogueId = id;
   activeDialogueTab = 'lines';
   shadowingTarget = 'none';
@@ -141,4 +142,40 @@ function deleteCustomSessionFromBtn(el) {
   if (!el) return;
   const id = el.getAttribute('data-session-id') || '';
   if (id) deleteCustomSession(id);
+}
+
+function renameCustomSessionFromBtn(el) {
+  if (!el) return;
+  const id = el.getAttribute('data-session-id') || '';
+  if (id) openRenameCustomSessionModal(id);
+}
+
+function togglePinCustomSessionFromBtn(el) {
+  if (!el) return;
+  const id = el.getAttribute('data-session-id') || '';
+  if (id) togglePinCustomSession(id);
+}
+
+function copyEnFromBtn(el) {
+  if (!el) return;
+  const text = el.getAttribute('data-copy-text') || '';
+  if (text) copyCardEnText(text);
+}
+
+function selectDictFilterFromBtn(el) {
+  if (!el) return;
+  const filter = el.getAttribute('data-dict-filter') || 'all';
+  startDictationSession(filter, dictState.level, false);
+}
+
+function selectDictLevelFromBtn(el) {
+  if (!el) return;
+  const level = el.getAttribute('data-dict-level') || 'easy';
+  startDictationSession(dictState.filter, level, false);
+}
+
+function selectDictScopeModeFromBtn(el) {
+  if (!el) return;
+  const mode = el.getAttribute('data-dict-scope') || 'all';
+  setDictationScopeMode(mode);
 }

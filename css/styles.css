@@ -1,6 +1,18 @@
 /* Qabas custom styles (extracted from v1.1.5) */
 :root { color-scheme: dark; }
 html:not(.dark) { color-scheme: light; }
+*, *::before, *::after {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
 body {
   font-family: 'Cairo', sans-serif;
   -webkit-tap-highlight-color: transparent;
