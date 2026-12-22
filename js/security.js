@@ -123,3 +123,22 @@ function toggleStatsSelectFromEl(el) {
   const id = el.getAttribute('data-card-id') || '';
   if (id) toggleStatsCardSelect(id);
 }
+
+
+function startSectionReviewFromBtn(el) {
+  if (!el) return;
+  const sec = el.getAttribute('data-sec') || '';
+  if (sec) startSectionReview(sec);
+}
+
+function startCustomSessionFromBtn(el) {
+  if (!el) return;
+  const id = el.getAttribute('data-session-id') || '';
+  if (id) startCustomSession(id);
+}
+
+function deleteCustomSessionFromBtn(el) {
+  if (!el) return;
+  const id = el.getAttribute('data-session-id') || '';
+  if (id) deleteCustomSession(id);
+}

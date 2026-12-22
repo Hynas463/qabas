@@ -2,7 +2,7 @@
  * 13. ARCHIVE, SEQUENTIAL BATCH TTS GENERATOR & AI MODAL
  *************************************************************************/
 function getBatchCandidates(scope) {
-  const secs = scope === 'all' ? ['sentences', 'words', 'tenses', 'academic'] : [scope];
+  const secs = scope === 'all' ? ['sentences', 'words', 'tenses'] : [scope];
   const arr = [];
   secs.forEach(s => {
     (items[s] || []).forEach(it => {
@@ -13,6 +13,7 @@ function getBatchCandidates(scope) {
 }
 
 function renderArchive() {
+  if (!SECTION_META[archiveSection]) archiveSection = 'sentences';
   const candidates = getAllTtsTargets();
   const cachedCount = candidates.filter(c => isCardCached(c.cardId, c.text, settings.dialect)).length;
   const missingCount = Math.max(0, candidates.length - cachedCount);
@@ -76,6 +77,7 @@ function renderArchive() {
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
           <div class="font-extrabold text-sm">📤 استيراد محتوى نصي (بدون API)</div>
           <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">اختر القسم المستهدف ثم ارفع ملف JSON أو CSV أو TXT.</div>
+          <div id="archiveDefaultSectionHint" class="text-[11px] font-bold text-slate-600 dark:text-slate-300">القسم الافتراضي (يُتجاهل تلقائياً إذا كان ملف JSON يحدد القسم لكل عنصر)</div>
           <select onchange="archiveSection=this.value; render()" class="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-bold">
             ${Object.entries(SECTION_META).filter(([k]) => k !== 'dialogues').map(([k, m]) => `
               <option value="${k}" ${archiveSection===k?'selected':''}>${m.icon} ${m.label}</option>
@@ -289,7 +291,7 @@ asyncio.run(main())`;
 
 function getAllTtsTargets() {
   const arr = [];
-  ['sentences', 'words', 'tenses', 'academic'].forEach(sec => {
+  ['sentences', 'words', 'tenses'].forEach(sec => {
     (items[sec] || []).forEach(it => {
       if (it.en) arr.push({ cardId: it.id, text: it.en });
       if (Array.isArray(it.examples)) {
@@ -1079,7 +1081,7 @@ function downloadSampleJson() {
 
 function buildArchiveEnSet() {
   const set = new Set();
-  ['sentences', 'words', 'tenses', 'academic'].forEach(s => {
+  ['sentences', 'words', 'tenses'].forEach(s => {
     (items[s] || []).forEach(it => {
       const k = normalizeEnKey(it.en);
       if (k) set.add(k);
@@ -1090,7 +1092,7 @@ function buildArchiveEnSet() {
 
 function buildArchiveEnMap() {
   const map = new Map();
-  ['sentences', 'words', 'tenses', 'academic'].forEach(s => {
+  ['sentences', 'words', 'tenses'].forEach(s => {
     (items[s] || []).forEach(it => {
       const k = normalizeEnKey(it.en);
       if (k && !map.has(k)) map.set(k, it);
@@ -1099,6 +1101,38 @@ function buildArchiveEnMap() {
   return map;
 }
 
+function pickImportTopic(r, forceTopic) {
+  return forceTopic || String(r.topic || 'مستورد').trim() || 'مستورد';
+}
+
+function buildImportedObject(r, cleanEn, id, topic, favorite) {
+  const obj = {
+    id,
+    en: cleanEn,
+    msa: String(r.msa).trim(),
+    iraqi: String(r.iraqi || '').trim(),
+    topic,
+    note: String(r.note || '').trim(),
+    favorite: !!favorite,
+    status: 'new',
+    inReview: false
+  };
+  if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
+  if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
+  if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
+  if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
+  if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+  return obj;
+}
+
+function mergeDuplicateMeta(prev, r) {
+  if (!prev) return;
+  if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
+  if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
+  if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
+}
+
+// The dropdown section is only the DEFAULT; per-item `section`/`sec` in the JSON overrides it.
 function handleImportFile(event, sec) {
   const f = event.target.files?.[0];
   try { event.target.value = ''; } catch {}
@@ -1107,58 +1141,26 @@ function handleImportFile(event, sec) {
   reader.onload = () => {
     try {
       const text = String(reader.result || '').trim();
+      const defSec = AUTO_IMPORT_SECTIONS.includes(sec) ? sec : 'sentences';
       const existingMap = buildArchiveEnMap();
-      const newBatch = [];
+      const addedBySec = {};
       let added = 0;
       let skipped = 0;
       const now = Date.now();
       const looksLikeJson = f.name.toLowerCase().endsWith('.json') || text.startsWith('[') || text.startsWith('{');
       if (looksLikeJson) {
-        const parsed = JSON.parse(text);
-        const arr = Array.isArray(parsed)
-          ? parsed
-          : (Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed?.[sec]) ? parsed[sec] : null));
-        if (Array.isArray(arr)) {
-          arr.forEach((r, i) => {
-            if (r && r.en && r.msa) {
-              const cleanEn = String(r.en).trim();
-              const norm = normalizeEnKey(cleanEn);
-              if (!norm) return;
-              if (existingMap.has(norm)) {
-                const prev = existingMap.get(norm);
-                if (prev) {
-                  if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
-                  if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
-                  if (!hasSm2Schedule(prev)) {
-                    prev.status = 'new';
-                    prev.inReview = false;
-                  }
-                }
-                skipped++;
-                return;
-              }
-              const obj = {
-                id: `${sec[0]}_${now}_${i}`,
-                en: cleanEn,
-                msa: String(r.msa).trim(),
-                iraqi: String(r.iraqi || '').trim(),
-                topic: String(r.topic || 'مستورد').trim() || 'مستورد',
-                note: String(r.note || '').trim(),
-                favorite: false,
-                status: 'new',
-                inReview: false
-              };
-              if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
-              if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
-              if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
-              if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
-              if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
-              existingMap.set(norm, obj);
-              newBatch.push(obj);
-              added++;
-            }
-          });
-        }
+        const rows = normalizeAutoImportPayload(JSON.parse(text), defSec);
+        (rows || []).forEach(({ sec: tSec, row: r, forceTopic }, i) => {
+          if (!r || !r.en || !r.msa) return;
+          const cleanEn = String(r.en).trim();
+          const norm = normalizeEnKey(cleanEn);
+          if (!norm) return;
+          if (existingMap.has(norm)) { mergeDuplicateMeta(existingMap.get(norm), r); skipped++; return; }
+          const obj = buildImportedObject(r, cleanEn, `${tSec[0]}_${now}_${i}`, pickImportTopic(r, forceTopic), false);
+          existingMap.set(norm, obj);
+          (addedBySec[tSec] = addedBySec[tSec] || []).push(obj);
+          added++;
+        });
       } else {
         text.split(/\r?\n/).forEach((line, i) => {
           const parts = line.split(/[,|\t]/);
@@ -1168,22 +1170,19 @@ function handleImportFile(event, sec) {
             if (!norm) return;
             if (existingMap.has(norm)) {
               const prev = existingMap.get(norm);
-              if (prev && !hasSm2Schedule(prev)) {
-                prev.status = 'new';
-                prev.inReview = false;
-              }
+              if (prev && !hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
               skipped++;
               return;
             }
-            const obj = { id: `${sec[0]}_${now}_${i}`, en: cleanEn, msa: parts[1].trim(), iraqi: (parts[2] || '').trim(), topic: 'مستورد', note: '', favorite: false, status: 'new', inReview: false };
+            const obj = { id: `${defSec[0]}_${now}_${i}`, en: cleanEn, msa: parts[1].trim(), iraqi: (parts[2] || '').trim(), topic: 'مستورد', note: '', favorite: false, status: 'new', inReview: false };
             existingMap.set(norm, obj);
-            newBatch.push(obj);
+            (addedBySec[defSec] = addedBySec[defSec] || []).push(obj);
             added++;
           }
         });
       }
-      if (newBatch.length) items[sec].unshift(...newBatch);
-      lastImportReport = { sec, added, skipped, fileName: f.name };
+      Object.entries(addedBySec).forEach(([s, arr]) => items[s].unshift(...arr));
+      lastImportReport = { sec: defSec, added, skipped, fileName: f.name };
       persistItems();
       render();
       showToast(`تم الاستيراد: أُضيف ${added} • تخطّي ${skipped} مكرر ✓`, 4200);
@@ -1194,12 +1193,103 @@ function handleImportFile(event, sec) {
 
 
 function exportBackupJson() {
-  const payload = { app: APP_NAME, exportedAt: new Date().toISOString(), items, progressMap, settings, stats };
+  const payload = { app: APP_NAME, version: APP_VERSION, exportedAt: new Date().toISOString(), items, progressMap, settings, stats, customSessions };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = `qabas_backup_${todayIso()}.json`; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast('تم تصدير النسخة الاحتياطية (مفتاح API مستثنى للأمان) ✓');
+}
+
+function isFullBackupPayload(p) {
+  return !!(p && typeof p === 'object' && !Array.isArray(p) && p.items && typeof p.items === 'object' && !Array.isArray(p.items));
+}
+
+// Settings -> comprehensive backup restore: items + progressMap + stats + settings + custom sessions (duplicate-safe merge).
+function restoreFullBackup(parsed, fileName) {
+  const bk = JSON.parse(JSON.stringify(parsed.items));
+  migrateLegacyAcademicItems(bk, false);
+  const bProgress = (parsed.progressMap && typeof parsed.progressMap === 'object') ? parsed.progressMap : {};
+  const existingMap = buildArchiveEnMap();
+  const usedIds = new Set();
+  Object.values(items).forEach(arr => (arr || []).forEach(x => x && x.id && usedIds.add(x.id)));
+  let added = 0, skipped = 0, progressRestored = 0;
+
+  REVIEW_SECS.forEach(sec => {
+    (Array.isArray(bk[sec]) ? bk[sec] : []).forEach(it => {
+      if (!it || !it.en) return;
+      const norm = normalizeEnKey(it.en);
+      if (!norm) return;
+      const prev = existingMap.get(norm);
+      if (prev) {
+        if (!hasSm2Schedule(prev) && bProgress[it.id]) {
+          progressMap[prev.id] = bProgress[it.id];
+          prev.status = 'review';
+          prev.inReview = true;
+          progressRestored++;
+        }
+        skipped++;
+        return;
+      }
+      const clone = JSON.parse(JSON.stringify(it));
+      let id = sanitizeId(clone.id, sec[0]);
+      if (usedIds.has(id)) id = `${id}_r${Date.now().toString(36)}${added}`;
+      usedIds.add(id);
+      clone.id = id;
+      if (bProgress[it.id]) { progressMap[id] = bProgress[it.id]; progressRestored++; }
+      existingMap.set(norm, clone);
+      items[sec].push(clone);
+      added++;
+    });
+  });
+
+  (Array.isArray(bk.dialogues) ? bk.dialogues : []).forEach(d => {
+    if (!d || !d.title) return;
+    const dup = (items.dialogues || []).some(x => x.id === d.id || normalizeEnKey(x.title) === normalizeEnKey(d.title));
+    if (dup) { skipped++; return; }
+    const clone = JSON.parse(JSON.stringify(d));
+    clone.id = sanitizeId(clone.id, 'd');
+    if (usedIds.has(clone.id)) clone.id = `${clone.id}_r${Date.now().toString(36)}`;
+    usedIds.add(clone.id);
+    items.dialogues.push(clone);
+    added++;
+  });
+
+  const bs = parsed.stats && typeof parsed.stats === 'object' ? parsed.stats : null;
+  if (bs) {
+    stats.totalReviews = Math.max(Number(stats.totalReviews) || 0, Number(bs.totalReviews) || 0);
+    stats.streak = Math.max(Number(stats.streak) || 0, Number(bs.streak) || 0);
+    const hist = Object.assign({}, stats.history || {});
+    Object.entries(bs.history || {}).forEach(([k, v]) => { hist[k] = Math.max(Number(hist[k]) || 0, Number(v) || 0); });
+    stats.history = hist;
+    if (String(bs.lastStudyDate || '') > String(stats.lastStudyDate || '')) {
+      stats.lastStudyDate = bs.lastStudyDate;
+      stats.reviewedToday = Number(bs.reviewedToday) || 0;
+      stats.newToday = Number(bs.newToday) || 0;
+    }
+  }
+  if (parsed.settings && typeof parsed.settings === 'object') {
+    const clean = Object.assign({}, parsed.settings);
+    delete clean.apiKey;
+    Object.assign(settings, clean);
+  }
+  if (Array.isArray(parsed.customSessions)) {
+    parsed.customSessions.forEach(s => {
+      if (s && s.id && s.name && !customSessions.some(x => x.id === s.id)) {
+        customSessions.push({ id: String(s.id), name: String(s.name), sections: Array.isArray(s.sections) ? s.sections : [], topics: Array.isArray(s.topics) ? s.topics : [] });
+      }
+    });
+    persistCustomSessions();
+  }
+  persistItems();
+  persistProgress();
+  persistStats();
+  persistSettings();
+  applyTheme();
+  scheduleNextDueRefresh();
+  lastImportReport = { sec: 'backup', added, skipped, fileName };
+  render();
+  showToast(`استعادة شاملة: أُضيف ${added} • تخطّي ${skipped} مكرر • تقدّم مُستعاد ${progressRestored} ✓`, 5000);
 }
 
 function handleImportBackupJson(event) {
@@ -1210,6 +1300,7 @@ function handleImportBackupJson(event) {
   reader.onload = () => {
     try {
       const parsed = JSON.parse(String(reader.result || '').trim());
+      if (isFullBackupPayload(parsed)) { restoreFullBackup(parsed, f.name); return; }
       const rows = normalizeAutoImportPayload(parsed);
       if (!rows) {
         showToast('صيغة ملف JSON غير مدعومة.');
@@ -1219,37 +1310,13 @@ function handleImportBackupJson(event) {
       const now = Date.now();
       let added = 0, skipped = 0;
       const addedBySec = {};
-      rows.forEach(({ sec, row: r }, i) => {
+      rows.forEach(({ sec, row: r, forceTopic }, i) => {
         if (!r || !r.en || !r.msa) return;
         const cleanEn = String(r.en).trim();
         const norm = normalizeEnKey(cleanEn);
         if (!norm) return;
-        if (existingMap.has(norm)) {
-          const prev = existingMap.get(norm);
-          if (prev) {
-            if (!prev.kind && r.kind !== undefined && String(r.kind).trim()) prev.kind = String(r.kind).trim();
-            if (!prev.role && r.role !== undefined && String(r.role).trim()) prev.role = String(r.role).trim();
-            if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
-          }
-          skipped++;
-          return;
-        }
-        const obj = {
-          id: `${sec[0]}_${now}_bk_${i}`,
-          en: cleanEn,
-          msa: String(r.msa).trim(),
-          iraqi: String(r.iraqi || '').trim(),
-          topic: String(r.topic || 'مستورد').trim() || 'مستورد',
-          note: String(r.note || '').trim(),
-          favorite: !!r.favorite,
-          status: 'new',
-          inReview: false
-        };
-        if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
-        if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
-        if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
-        if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
-        if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+        if (existingMap.has(norm)) { mergeDuplicateMeta(existingMap.get(norm), r); skipped++; return; }
+        const obj = buildImportedObject(r, cleanEn, `${sec[0]}_${now}_bk_${i}`, pickImportTopic(r, forceTopic), r.favorite);
         existingMap.set(norm, obj);
         (addedBySec[sec] = addedBySec[sec] || []).push(obj);
         added++;
@@ -1270,28 +1337,44 @@ function handleImportBackupJson(event) {
  * 14b. AUTO-IMPORT FROM imports/ FOLDER (served by the local server)
  *      GET /imports/pending -> merge with duplicate prevention -> POST /imports/ack
  *************************************************************************/
-const AUTO_IMPORT_SECTIONS = ['sentences', 'words', 'tenses', 'academic'];
+const AUTO_IMPORT_SECTIONS = ['sentences', 'words', 'tenses'];
 
-// Accepts: [rows] | {section, items:[rows]} | {sentences:[..], words:[..]} | backup {items:{sentences:[..]}}
-function normalizeAutoImportPayload(data) {
-  const pick = (v, fallback) => AUTO_IMPORT_SECTIONS.includes(v) ? v : fallback;
+// Resolves a raw section name (also legacy «academic») to { sec, topic? }.
+function resolveImportTarget(rowSec, defRaw, row) {
+  for (const raw of [rowSec, defRaw]) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    const s = String(raw).trim();
+    if (AUTO_IMPORT_SECTIONS.includes(s)) return { sec: s, topic: null };
+    const leg = resolveLegacySection(s, row);
+    if (leg) return { sec: leg.sec, topic: leg.topic };
+  }
+  return { sec: 'sentences', topic: null };
+}
+
+// Accepts: [rows] | {section, items:[rows]} | {sentences:[..], words:[..], academic:[..]} | backup {items:{sentences:[..]}}
+// Per-item `section`/`sec` overrides the default section (defaultSec).
+function normalizeAutoImportPayload(data, defaultSec = 'sentences') {
   const out = [];
+  const push = (row, defRaw) => {
+    const t = resolveImportTarget(row && (row.section || row.sec), defRaw, row);
+    out.push({ sec: t.sec, row, forceTopic: t.topic });
+  };
   if (Array.isArray(data)) {
-    data.forEach(row => out.push({ sec: pick(row && (row.section || row.sec), 'sentences'), row }));
+    data.forEach(row => push(row, defaultSec));
     return out;
   }
   if (!data || typeof data !== 'object') return null;
   if (Array.isArray(data.items)) {
-    const def = pick(data.section || data.sec, 'sentences');
-    data.items.forEach(row => out.push({ sec: pick(row && (row.section || row.sec), def), row }));
+    const def = data.section || data.sec || defaultSec;
+    data.items.forEach(row => push(row, def));
     return out;
   }
   const map = (data.items && typeof data.items === 'object') ? data.items : data;
   let found = false;
-  AUTO_IMPORT_SECTIONS.forEach(sec => {
-    if (Array.isArray(map[sec])) {
+  [...AUTO_IMPORT_SECTIONS, 'academic'].forEach(key => {
+    if (Array.isArray(map[key])) {
       found = true;
-      map[sec].forEach(row => out.push({ sec, row }));
+      map[key].forEach(row => push(row, key));
     }
   });
   return found ? out : null;
@@ -1321,7 +1404,7 @@ async function checkAutoImports() {
   files.forEach((f, fi) => {
     const rows = normalizeAutoImportPayload(f.data);
     if (!rows) { bad++; return; }
-    rows.forEach(({ sec, row: r }, i) => {
+    rows.forEach(({ sec, row: r, forceTopic }, i) => {
       if (!r || !r.en || !r.msa) return;
       const cleanEn = String(r.en).trim();
       const norm = normalizeEnKey(cleanEn);
@@ -1341,7 +1424,7 @@ async function checkAutoImports() {
         en: cleanEn,
         msa: String(r.msa).trim(),
         iraqi: String(r.iraqi || '').trim(),
-        topic: String(r.topic || 'مستورد').trim() || 'مستورد',
+        topic: pickImportTopic(r, forceTopic),
         note: String(r.note || '').trim(),
         favorite: false,
         status: 'new',

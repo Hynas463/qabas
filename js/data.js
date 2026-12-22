@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.2.1';
+const APP_VERSION = 'v1.2.2';
 const PAGE_SIZE = 25;
 
 const LS_KEYS = {
@@ -10,7 +10,9 @@ const LS_KEYS = {
   progress: 'qabas_progress_v3',
   settings: 'qabas_settings_v3',
   stats: 'qabas_stats_v3',
-  apiKey: 'qabas_gemini_api_key'
+  apiKey: 'qabas_gemini_api_key',
+  customSessions: 'qabas_custom_sessions_v1',
+  migration122: 'qabas_migration_v122_done'
 };
 
 const IDB_NAME = 'qabas_audio_db_v3';
@@ -21,8 +23,7 @@ const SECTION_META = {
   sentences: { label: 'الجمل', subtitle: 'العبارات اليومية', icon: '💬', color: 'teal' },
   words:     { label: 'الكلمات', subtitle: 'المفردات الأساسية', icon: '📘', color: 'indigo' },
   dialogues: { label: 'المحادثات', subtitle: 'الحوارات الواقعية', icon: '🗣️', color: 'amber' },
-  tenses:    { label: 'القواعد والأزمنة', subtitle: 'التراكيب والأمثلة', icon: '🧩', color: 'emerald' },
-  academic:  { label: 'الدراسة والتخصص', subtitle: 'مصطلحات أكاديمية وتقنية', icon: '🎓', color: 'sky' }
+  tenses:    { label: 'القواعد والترجمة', subtitle: 'التراكيب والأمثلة والترجمة', icon: '🧩', color: 'emerald' }
 };
 
 // 6-color safe Tailwind opacity speaker palette for multi-speaker Chat-App UI
@@ -83,7 +84,9 @@ const STARTER_ITEMS = {
     { id: 's_5', en: "Let's wrap up this part before noon.", msa: 'لنُنهِ هذا الجزء قبل الظهر.', iraqi: 'خل نخلص هذا الجزء قبل الظهر.', topic: 'العمل', note: 'wrap up فعل مركب يعني إتمام أو إنهاء.', favorite: false, inReview: true },
     { id: 's_6', en: "I'll send you the updated file shortly.", msa: 'سأرسل لك الملف المحدّث بعد قليل.', iraqi: 'هسه شوية وأدزلك الملف المعدّل.', topic: 'العمل', note: 'shortly تعني خلال وقت قصير جداً.', favorite: false, inReview: true },
     { id: 's_7', en: 'Where can I catch the next bus?', msa: 'من أين يمكنني ركوب الحافلة التالية؟', iraqi: 'منين أكدر أركب الباص الجاي؟', topic: 'السفر', note: 'نستخدم catch مع المواصلات العامة.', favorite: false, inReview: true },
-    { id: 's_8', en: 'Is there a quiet place nearby to study?', msa: 'هل يوجد مكان هادئ قريب للدراسة؟', iraqi: 'أكو مكان هادئ قريب للدراسة؟', topic: 'السفر', note: 'nearby صفة وظرف بمعنى قريب من هنا.', favorite: false, inReview: true }
+    { id: 's_8', en: 'Is there a quiet place nearby to study?', msa: 'هل يوجد مكان هادئ قريب للدراسة؟', iraqi: 'أكو مكان هادئ قريب للدراسة؟', topic: 'السفر', note: 'nearby صفة وظرف بمعنى قريب من هنا.', favorite: false, inReview: true },
+    { id: 's_sci_1', en: 'Porosity is the percentage of void space in a rock.', msa: 'المسامية هي نسبة الفراغات في الصخرة.', iraqi: 'المسامية هي نسبة الفراغات اللي بالصخرة.', topic: 'جمل علمية وتعريفات', note: 'تعريف علمي بصيغة المضارع البسيط.', favorite: false, status: 'new', inReview: false },
+    { id: 's_sci_2', en: 'An exothermic reaction releases energy as heat.', msa: 'التفاعل الطارد للحرارة يُطلق الطاقة على شكل حرارة.', iraqi: 'التفاعل الطارد للحرارة يطلّع طاقة بشكل حرارة.', topic: 'جمل علمية وتعريفات', note: 'جملة وصفية علمية.', favorite: false, status: 'new', inReview: false }
   ],
   words: [
     { id: 'w_1', en: 'Accurate', pos: 'adj', msa: 'دقيق', iraqi: 'مضبوط / دقيق', topic: 'صفات', note: 'Accurate measurements are essential in engineering.', favorite: true, inReview: true },
@@ -93,7 +96,16 @@ const STARTER_ITEMS = {
     { id: 'w_5', en: 'Efficient', pos: 'adj', msa: 'فعّال / كفؤ', iraqi: 'كفوء وسريع', topic: 'العمل', note: 'An efficient system saves time and energy.', favorite: false, inReview: true },
     { id: 'w_6', en: 'Confirm', pos: 'verb', msa: 'يؤكّد', iraqi: 'يأكد / يثبّت', topic: 'التواصل', note: 'Please confirm your attendance by email.', favorite: false, inReview: true },
     { id: 'w_7', en: 'Commute', pos: 'verb/noun', msa: 'يتنقل يومياً للعمل أو الدراسة', iraqi: 'الروحة والرجعة اليومية', topic: 'الحياة اليومية', note: 'My morning commute takes thirty minutes.', favorite: false, inReview: true },
-    { id: 'w_8', en: 'Reliable', pos: 'adj', msa: 'موثوق', iraqi: 'ثقة / يُعتمد عليه', topic: 'صفات', note: 'We rely on reliable data sources.', favorite: false, inReview: true }
+    { id: 'w_8', en: 'Reliable', pos: 'adj', msa: 'موثوق', iraqi: 'ثقة / يُعتمد عليه', topic: 'صفات', note: 'We rely on reliable data sources.', favorite: false, inReview: true },
+    { id: 'a_1', en: 'Exothermic Reaction', pos: 'noun phrase', msa: 'تفاعل طارد للحرارة', iraqi: 'تفاعل يبعث حرارة', topic: 'مصطلحات الدراسة', note: 'Releases energy into the surroundings as heat.', favorite: false, inReview: true },
+    { id: 'a_2', en: 'Hydrocarbon Reservoir', pos: 'noun phrase', msa: 'مكمن هيدروكربوني', iraqi: 'مكمن نفطي/غازي', topic: 'مصطلحات الدراسة', note: 'A subsurface rock formation containing oil or gas.', favorite: true, inReview: true },
+    { id: 'a_3', en: 'Porosity', pos: 'noun', msa: 'المسامية', iraqi: 'نسبة الفراغات بالصخرة', topic: 'مصطلحات الدراسة', note: 'Percentage of void space in a rock capable of holding fluids.', favorite: false, inReview: true },
+    { id: 'a_4', en: 'Permeability', pos: 'noun', msa: 'النفاذية', iraqi: 'قابلية مرور السوائل عبر الصخرة', topic: 'مصطلحات الدراسة', note: 'Measure of the ability of rock to transmit fluids.', favorite: false, inReview: true },
+    { id: 'a_5', en: 'Viscosity', pos: 'noun', msa: 'اللزوجة', iraqi: 'ثخن/لزوجة السائل', topic: 'مصطلحات الدراسة', note: 'A fluid\'s resistance to flow.', favorite: false, inReview: true },
+    { id: 'a_6', en: 'Pressure Drop', pos: 'noun phrase', msa: 'انخفاض الضغط / هبوط الضغط', iraqi: 'نزول الضغط', topic: 'مصطلحات الدراسة', note: 'The difference in total pressure between two points.', favorite: false, inReview: true },
+    { id: 'a_7', en: 'Evaluate', pos: 'verb', msa: 'يُقيّم', iraqi: 'يقيّم بالأرقام والأدلة', topic: 'مصطلحات الدراسة', note: 'Assess the value, quality, or accuracy of results.', favorite: false, inReview: true },
+    { id: 'a_8', en: 'Derive', pos: 'verb', msa: 'يشتق / يستنتج معادلة', iraqi: 'يشتق قانون أو نتيجة', topic: 'مصطلحات الدراسة', note: 'Obtain a formula or conclusion from a general principle.', favorite: false, inReview: true },
+    { id: 'a_9', en: 'Justify', pos: 'verb', msa: 'يُبرّر / يقدّم دليلاً منطقياً', iraqi: 'يبرر بالمنطق والدليل', topic: 'مصطلحات الدراسة', note: 'Provide clear evidence or reasoning to support a claim.', favorite: false, inReview: true }
   ],
   dialogues: [
     {
@@ -246,17 +258,6 @@ const STARTER_ITEMS = {
       favorite: false,
       inReview: true
     }
-  ],
-  academic: [
-    { id: 'a_1', en: 'Exothermic Reaction', pos: 'noun phrase', msa: 'تفاعل طارد للحرارة', iraqi: 'تفاعل يبعث حرارة', topic: 'الهندسة والعلوم', note: 'Releases energy into the surroundings as heat.', favorite: false, inReview: true },
-    { id: 'a_2', en: 'Hydrocarbon Reservoir', pos: 'noun phrase', msa: 'مكمن هيدروكربوني', iraqi: 'مكمن نفطي/غازي', topic: 'هندسة النفط', note: 'A subsurface rock formation containing oil or gas.', favorite: true, inReview: true },
-    { id: 'a_3', en: 'Porosity', pos: 'noun', msa: 'المسامية', iraqi: 'نسبة الفراغات بالصخرة', topic: 'هندسة النفط', note: 'Percentage of void space in a rock capable of holding fluids.', favorite: false, inReview: true },
-    { id: 'a_4', en: 'Permeability', pos: 'noun', msa: 'النفاذية', iraqi: 'قابلية مرور السوائل عبر الصخرة', topic: 'هندسة النفط', note: 'Measure of the ability of rock to transmit fluids.', favorite: false, inReview: true },
-    { id: 'a_5', en: 'Viscosity', pos: 'noun', msa: 'اللزوجة', iraqi: 'ثخن/لزوجة السائل', topic: 'الهندسة والعلوم', note: 'A fluid\'s resistance to flow.', favorite: false, inReview: true },
-    { id: 'a_6', en: 'Pressure Drop', pos: 'noun phrase', msa: 'انخفاض الضغط / هبوط الضغط', iraqi: 'نزول الضغط', topic: 'هندسة النفط', note: 'The difference in total pressure between two points.', favorite: false, inReview: true },
-    { id: 'a_7', en: 'Evaluate', pos: 'verb', msa: 'يُقيّم', iraqi: 'يقيّم بالأرقام والأدلة', topic: 'الأفعال الأكاديمية', note: 'Assess the value, quality, or accuracy of results.', favorite: false, inReview: true },
-    { id: 'a_8', en: 'Derive', pos: 'verb', msa: 'يشتق / يستنتج معادلة', iraqi: 'يشتق قانون أو نتيجة', topic: 'الأفعال الأكاديمية', note: 'Obtain a formula or conclusion from a general principle.', favorite: false, inReview: true },
-    { id: 'a_9', en: 'Justify', pos: 'verb', msa: 'يُبرّر / يقدّم دليلاً منطقياً', iraqi: 'يبرر بالمنطق والدليل', topic: 'الأفعال الأكاديمية', note: 'Provide clear evidence or reasoning to support a claim.', favorite: false, inReview: true }
   ]
 };
 
@@ -367,8 +368,80 @@ function estimateLocalStorageBytes() {
   return total * 2; // UTF-16 bytes approx
 }
 
+/*************************************************************************
+ * 3b. DISSOLVED «academic» SECTION -> words/«مصطلحات الدراسة» + sentences/«جمل علمية وتعريفات»
+ *************************************************************************/
+const STUDY_TERMS_TOPIC = 'مصطلحات الدراسة';
+const SCIENTIFIC_SENTENCES_TOPIC = 'جمل علمية وتعريفات';
+const LEGACY_ACADEMIC_ALIASES = ['academic', 'الدراسة', 'الدراسة والتخصص', 'الدراسة والملخص'];
+
+function looksLikeSentenceRow(row) {
+  const en = String(row?.en || '').trim();
+  if (!en) return false;
+  if (row && row.pos && String(row.pos).trim()) return false;
+  const wc = en.split(/\s+/).filter(Boolean).length;
+  return /[.!?]$/.test(en) || wc >= 5;
+}
+
+// Returns { sec, topic } when rawSec points to the dissolved section, otherwise null.
+function resolveLegacySection(rawSec, row) {
+  const s = String(rawSec ?? '').trim();
+  if (!LEGACY_ACADEMIC_ALIASES.includes(s)) return null;
+  return looksLikeSentenceRow(row)
+    ? { sec: 'sentences', topic: SCIENTIFIC_SENTENCES_TOPIC }
+    : { sec: 'words', topic: STUDY_TERMS_TOPIC };
+}
+
+// Moves legacy items.academic into the new sub-topics (ids are preserved so progressMap / TTS keys keep matching).
+function migrateLegacyAcademicItems(obj, seedScientific = false) {
+  let changed = false;
+  if (!obj || typeof obj !== 'object') return false;
+  ['sentences', 'words', 'dialogues', 'tenses'].forEach(k => {
+    if (!Array.isArray(obj[k])) { obj[k] = []; changed = true; }
+  });
+  const seen = new Set();
+  ['sentences', 'words', 'tenses'].forEach(s => obj[s].forEach(it => seen.add(normalizeEnKey(it && it.en))));
+  if (Array.isArray(obj.academic)) {
+    obj.academic.forEach(it => {
+      if (!it || !it.en) return;
+      const k = normalizeEnKey(it.en);
+      if (seen.has(k)) return;
+      seen.add(k);
+      const r = resolveLegacySection('academic', it);
+      const moved = Object.assign({}, it, { topic: r.topic });
+      if (it.topic && it.topic !== r.topic && !moved.origTopic) moved.origTopic = it.topic;
+      obj[r.sec].push(moved);
+    });
+    delete obj.academic;
+    changed = true;
+  } else if ('academic' in obj) {
+    delete obj.academic;
+    changed = true;
+  }
+  if (seedScientific) {
+    const has = obj.sentences.some(x => x && x.topic === SCIENTIFIC_SENTENCES_TOPIC);
+    if (!has) {
+      STARTER_ITEMS.sentences.filter(x => x.topic === SCIENTIFIC_SENTENCES_TOPIC).forEach(x => {
+        const k = normalizeEnKey(x.en);
+        if (seen.has(k)) return;
+        seen.add(k);
+        obj.sentences.push(JSON.parse(JSON.stringify(x)));
+        changed = true;
+      });
+    }
+  }
+  return changed;
+}
+
 // Core app state
 let items = safeJsonGet(LS_KEYS.items, null) || JSON.parse(JSON.stringify(STARTER_ITEMS));
+(function runAcademicMigration() {
+  let done = true;
+  try { done = localStorage.getItem(LS_KEYS.migration122) === '1'; } catch {}
+  const changed = migrateLegacyAcademicItems(items, !done);
+  try { localStorage.setItem(LS_KEYS.migration122, '1'); } catch {}
+  if (changed) safeJsonSet(LS_KEYS.items, items);
+})();
 let progressMap = safeJsonGet(LS_KEYS.progress, {});
 let settings = Object.assign({
   theme: 'dark',
@@ -484,6 +557,14 @@ let batchState = {
   failed: 0,
   logs: []
 };
+
+let customSessions = (() => {
+  const v = safeJsonGet(LS_KEYS.customSessions, []);
+  return Array.isArray(v) ? v.filter(s => s && s.id && s.name) : [];
+})();
+let reviewSessionActive = false;
+let activeReviewScope = 'all';
+function persistCustomSessions() { safeJsonSet(LS_KEYS.customSessions, customSessions); }
 
 function persistItems() { safeJsonSet(LS_KEYS.items, items); }
 function persistProgress() { safeJsonSet(LS_KEYS.progress, progressMap); }

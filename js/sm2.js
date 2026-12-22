@@ -204,26 +204,66 @@ function isCardDue(item, nowMs = Date.now(), todayStr = todayIso()) {
   return !p.due || p.due <= todayStr;
 }
 
+const REVIEW_SECS = ['sentences', 'words', 'tenses'];
+
+function normTopicOf(it) {
+  return String(it?.topic || 'عام').trim() || 'عام';
+}
+
+// scope: 'all' | 'sentences' | 'words' | 'tenses' | 'dialogues' | { type:'custom', sections:[], topics:[{sec,topic}] }
+function itemMatchesScope(scope, sec, it) {
+  if (!scope || scope === 'all') return true;
+  if (typeof scope === 'string') return scope === sec;
+  if (scope.type === 'custom') {
+    const secs = Array.isArray(scope.sections) ? scope.sections : [];
+    if (secs.includes(sec)) return true;
+    const t = normTopicOf(it);
+    return (Array.isArray(scope.topics) ? scope.topics : []).some(x => x && x.sec === sec && x.topic === t);
+  }
+  if (scope.type === 'section') return scope.sec === sec;
+  return true;
+}
+
 function getDueItems(scope) {
   const nowMs = Date.now();
   const t = todayIso();
-  const secs = scope === 'all' ? ['sentences', 'words', 'tenses', 'academic'] : [scope];
   const list = [];
-  secs.forEach(s => {
-    if (s === 'dialogues') return;
+  REVIEW_SECS.forEach(s => {
     (items[s] || []).forEach(it => {
-      if (isCardDue(it, nowMs, t)) list.push({ sec: s, item: it });
+      if (itemMatchesScope(scope, s, it) && isCardDue(it, nowMs, t)) list.push({ sec: s, item: it });
     });
   });
   return list;
 }
 
+function shuffleInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function getReviewScopeTitle(scope = activeReviewScope) {
+  if (!scope || scope === 'all') return 'مراجعة شاملة (عشوائي من الكل)';
+  if (typeof scope === 'string') {
+    return 'مراجعة: ' + (scope === 'tenses' ? 'القواعد والترجمة' : (SECTION_META[scope]?.label || scope));
+  }
+  if (scope.type === 'custom') return scope.name || 'جلسة مخصصة';
+  return 'مراجعة';
+}
+
 function startReview(scope) {
   stopAutoListen();
-  reviewQueue = getDueItems(scope).slice(0, settings.dailyReviewCap || 40);
+  const sc = (scope === undefined || scope === null) ? activeReviewScope : scope;
+  activeReviewScope = sc;
+  const list = getDueItems(sc);
+  if (sc === 'all' || (sc && typeof sc === 'object' && sc.type === 'custom')) shuffleInPlace(list);
+  reviewQueue = list.slice(0, settings.dailyReviewCap || 40);
   reviewIdx = 0;
   reviewFlipped = false;
   reviewUndoStack = [];
+  reviewSessionActive = true;
 }
 
 function startAutoListen() {
@@ -285,6 +325,7 @@ function renderReviewUI(scope) {
         <div class="text-3xl">🎉</div>
         <div class="font-extrabold text-base">لا توجد بطاقات مستحقة حالياً!</div>
         <div class="text-xs text-slate-500">أحسنت — عد لاحقاً لمواصلة المراجعة المتباعدة.</div>
+        <button type="button" onclick="exitReviewSession()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار جلسة أخرى</button>
       </div>
     `;
   }
@@ -295,8 +336,9 @@ function renderReviewUI(scope) {
         <div class="text-3xl">🏆</div>
         <div class="font-extrabold text-base">اكتملت جلسة المراجعة!</div>
         <div class="flex flex-wrap items-center justify-center gap-2">
-          ${dueAgainCount > 0 ? `<button onclick="startReview('${scope}'); render()" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">🔄 مراجعة المستحقة الآن (${dueAgainCount})</button>` : ''}
+          ${dueAgainCount > 0 ? `<button onclick="startReview(activeReviewScope); render()" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">🔄 مراجعة المستحقة الآن (${dueAgainCount})</button>` : ''}
           ${reviewUndoStack.length > 0 ? `<button onclick="undoLastReview()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">↩️ تراجع عن آخر تقييم</button>` : ''}
+          <button type="button" onclick="exitReviewSession()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار جلسة أخرى</button>
           <button onclick="navigate('home')" class="px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">العودة للدراسة</button>
         </div>
       </div>

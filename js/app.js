@@ -59,7 +59,9 @@ function updateFavBadges() {
 }
 
 function handleHeaderLeftAction() {
-  if (currentView === 'home' || currentView === 'globalReview' || currentView === 'dictation') {
+  if (currentView === 'globalReview' && reviewSessionActive) {
+    exitReviewSession();
+  } else if (currentView === 'home' || currentView === 'globalReview' || currentView === 'dictation') {
     openDrawer();
   } else if (currentView === 'section' && activeDialogueId) {
     activeDialogueId = null;
@@ -102,7 +104,11 @@ function navigate(view, param = null) {
   } else if (view === 'settings') {
     checkStorageStatus(false);
   } else if (view === 'globalReview') {
-    startReview('all');
+    stopAutoListen();
+    reviewSessionActive = false;
+    reviewQueue = [];
+    reviewIdx = 0;
+    reviewFlipped = false;
   } else if (view === 'dictation') {
     if (!dictState.initialized) startDictationSession(dictState.filter, dictState.level, false);
   }
@@ -122,7 +128,7 @@ function getSettingsHeaderTitle() {
 function updateHeaderAndNav() {
   const leftBtn = document.getElementById('headerLeftBtn');
   const titleEl = document.getElementById('headerTitle');
-  const isMain = (currentView === 'home' || currentView === 'globalReview' || currentView === 'dictation');
+  const isMain = (currentView === 'home' || (currentView === 'globalReview' && !reviewSessionActive) || currentView === 'dictation');
   leftBtn.textContent = isMain ? '☰' : '→';
 
   if (currentView === 'home') titleEl.textContent = APP_NAME;
@@ -135,7 +141,7 @@ function updateHeaderAndNav() {
   else if (currentView === 'stats') titleEl.textContent = 'التقدّم والإحصاءات';
   else if (currentView === 'favorites') titleEl.textContent = 'المفضّلة الشاملة';
   else if (currentView === 'privacy') titleEl.textContent = 'الخصوصية والأمان';
-  else if (currentView === 'globalReview') titleEl.textContent = 'المراجعة الشاملة';
+  else if (currentView === 'globalReview') titleEl.textContent = reviewSessionActive ? getReviewScopeTitle() : 'المراجعة';
 
   const dueAll = getDueItems('all').length;
   const isStudyActive = (currentView === 'home' || currentView === 'section');
@@ -169,19 +175,193 @@ function render() {
   updateCacheDotsOnly();
 }
 
-function renderGlobalReviewTab() {
+function exitReviewSession() {
+  stopAutoListen();
+  reviewSessionActive = false;
+  reviewQueue = [];
+  reviewIdx = 0;
+  reviewFlipped = false;
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function startAllReview() {
+  startReview('all');
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function startSectionReview(sec) {
+  if (sec === 'dialogues') {
+    showToast('المحادثات لا تحتوي بطاقات SM-2 مستقلة — راجع مفرداتها من قسمَي الكلمات والجمل.', 3800);
+    return;
+  }
+  if (!REVIEW_SECS.includes(sec)) return;
+  startReview(sec);
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function customSessionScope(s) {
+  return { type: 'custom', id: s.id, name: s.name, sections: s.sections || [], topics: s.topics || [] };
+}
+
+function startCustomSession(id) {
+  const s = customSessions.find(x => x.id === id);
+  if (!s) { showToast('الجلسة غير موجودة.'); return; }
+  startReview(customSessionScope(s));
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function deleteCustomSession(id) {
+  const before = customSessions.length;
+  customSessions = customSessions.filter(x => x.id !== id);
+  if (customSessions.length === before) return;
+  persistCustomSessions();
+  render();
+  showToast('تم حذف الجلسة المخصصة ✓');
+}
+
+function secLabelForReview(sec) {
+  return sec === 'tenses' ? 'القواعد والترجمة' : (SECTION_META[sec]?.label || sec);
+}
+
+function describeCustomSession(s) {
+  const parts = [];
+  (s.sections || []).forEach(sec => parts.push(secLabelForReview(sec)));
+  (s.topics || []).forEach(t => parts.push(`${secLabelForReview(t.sec)}: ${t.topic}`));
+  return parts.join(' • ') || '—';
+}
+
+function openCustomSessionModal() {
+  const box = document.getElementById('modalBox');
+  if (!box) return;
+  const groups = REVIEW_SECS.map(sec => {
+    const m = SECTION_META[sec];
+    const tops = getSectionTopicsSummary(sec);
+    return `
+      <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2">
+        <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer">
+          <input type="checkbox" class="cs-sec-check accent-teal-500 w-4 h-4" data-sec="${escapeAttr(sec)}" />
+          <span>${m.icon} ${escapeHtml(secLabelForReview(sec))} <span class="text-slate-400 font-bold">(كل المواضيع)</span></span>
+        </label>
+        <div class="grid grid-cols-1 gap-1.5 pr-6">
+          ${tops.map(t => `
+            <label class="flex items-center gap-2 text-[11px] font-bold cursor-pointer">
+              <input type="checkbox" class="cs-topic-check accent-teal-500 w-3.5 h-3.5" data-sec="${escapeAttr(sec)}" data-topic="${escapeAttr(t.topic)}" />
+              <span>${escapeHtml(t.topic)} <span class="text-slate-400">(${t.total})</span></span>
+            </label>
+          `).join('') || '<div class="text-[11px] text-slate-400">لا توجد مواضيع بعد.</div>'}
+        </div>
+      </div>`;
+  }).join('');
+  box.innerHTML = `
+    <div id="customSessionModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-extrabold text-sm sm:text-base">➕ تخصيص جلسة مراجعة</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <input id="customSessionName" type="text" maxlength="40" placeholder="اسم الجلسة (مثال: مصطلحات الدراسة)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-bold focus:outline-none focus:border-teal-400" />
+      <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">اختر الأقسام و/أو المواضيع الفرعية التي تُصفّى بها بطاقات المراجعة المستحقة:</div>
+      <div class="space-y-2.5">${groups}</div>
+      <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+        <button type="button" id="btnSaveCustomSession" onclick="saveCustomSessionModal()" class="py-3 rounded-xl bg-teal-500 text-slate-950">حفظ الجلسة</button>
+        <button type="button" onclick="closeModal()" class="py-3 rounded-xl bg-slate-200 dark:bg-[#1c2840]">إلغاء</button>
+      </div>
+    </div>`;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+function saveCustomSessionModal() {
+  const rawName = (document.getElementById('customSessionName')?.value || '').trim().slice(0, 40);
+  const name = rawName || `جلسة مخصصة ${customSessions.length + 1}`;
+  const sections = Array.from(document.querySelectorAll('.cs-sec-check:checked'))
+    .map(el => el.getAttribute('data-sec') || '').filter(s => REVIEW_SECS.includes(s));
+  const topics = Array.from(document.querySelectorAll('.cs-topic-check:checked'))
+    .map(el => ({ sec: el.getAttribute('data-sec') || '', topic: el.getAttribute('data-topic') || '' }))
+    .filter(x => REVIEW_SECS.includes(x.sec) && x.topic && !sections.includes(x.sec));
+  if (!sections.length && !topics.length) { showToast('اختر قسماً أو موضوعاً فرعياً واحداً على الأقل.'); return; }
+  customSessions.push({
+    id: 'cs_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name, sections, topics, createdAt: Date.now()
+  });
+  persistCustomSessions();
+  closeModal();
+  render();
+  showToast('تم حفظ الجلسة المخصصة ✓');
+}
+
+function renderReviewSessionPicker() {
   const dueAll = getDueItems('all').length;
+  const quick = ['sentences', 'words', 'dialogues', 'tenses'].map(sec => {
+    const m = SECTION_META[sec];
+    const cnt = sec === 'dialogues' ? 0 : getDueItems(sec).length;
+    return `
+      <button type="button" id="quickReview_${sec}" data-sec="${escapeAttr(sec)}" onclick="startSectionReviewFromBtn(this)" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right flex items-center justify-between gap-2 active:scale-[0.99] transition">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-lg flex items-center justify-center shrink-0">${m.icon}</span>
+          <span class="font-extrabold text-xs sm:text-sm truncate">${escapeHtml(sec === 'tenses' ? 'القواعد' : m.label)}</span>
+        </div>
+        <span class="quick-due px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400'}">${cnt}</span>
+      </button>`;
+  }).join('');
+  const custom = customSessions.map(s => {
+    const cnt = getDueItems(customSessionScope(s)).length;
+    return `
+      <div class="custom-session-row flex items-center gap-2">
+        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="startCustomSessionFromBtn(this)" class="flex-1 min-w-0 p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-extrabold text-xs truncate">${escapeHtml(s.name)}</div>
+            <div class="text-[10px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate">${escapeHtml(describeCustomSession(s))}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400'}">${cnt}</span>
+        </button>
+        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="deleteCustomSessionFromBtn(this)" title="حذف الجلسة" class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 font-extrabold shrink-0">×</button>
+      </div>`;
+  }).join('');
+  return `
+    <div id="reviewSessionPicker" class="space-y-4 animate-fade">
+      <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl bg-teal-500 text-slate-950 flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
+        <div class="space-y-0.5">
+          <div class="font-extrabold text-sm sm:text-base">🧠 مراجعة شاملة (عشوائي من الكل)</div>
+          <div class="text-[11px] font-bold opacity-80">راجعت اليوم: ${stats.reviewedToday || 0}</div>
+        </div>
+        <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0">${dueAll} مستحقة</span>
+      </button>
+
+      <section class="space-y-2">
+        <h2 class="font-extrabold text-xs text-slate-500 dark:text-[#94a3b8]">حسب القسم</h2>
+        <div class="grid grid-cols-2 gap-2.5">${quick}</div>
+      </section>
+
+      <section id="customSessionsBox" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-extrabold text-sm">⭐ جلساتي المخصصة</h2>
+          <button type="button" id="btnNewCustomSession" onclick="openCustomSessionModal()" class="px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">+ تخصيص جلسة</button>
+        </div>
+        ${custom || '<div class="text-[11px] text-slate-400 font-bold text-center py-2">لا توجد جلسات محفوظة بعد — أنشئ جلسة بالأقسام أو المواضيع التي تفضّلها.</div>'}
+      </section>
+    </div>`;
+}
+
+function renderGlobalReviewTab() {
+  if (!reviewSessionActive) return renderReviewSessionPicker();
+  const dueScope = getDueItems(activeReviewScope).length;
   return `
     <div class="space-y-4 animate-fade">
       <div id="inlineAudioNoticeSlot"></div>
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
-        <div class="space-y-0.5">
-          <div class="font-extrabold text-sm sm:text-base">🧠 مراجعة شاملة (SM-2)</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">المستحقة اليوم: <span class="font-extrabold text-rose-500">${dueAll}</span> • راجعت اليوم: <span class="font-extrabold text-teal-500">${stats.reviewedToday || 0}</span></div>
+        <div class="space-y-0.5 min-w-0">
+          <div class="font-extrabold text-sm sm:text-base truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">المستحقة: <span class="font-extrabold text-rose-500">${dueScope}</span> • راجعت اليوم: <span class="font-extrabold text-teal-500">${stats.reviewedToday || 0}</span></div>
         </div>
-        <button type="button" onclick="startReview('all'); render()" class="px-3.5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold shrink-0 active:scale-95 transition">🔄 تحديث الجلسة</button>
+        <div class="flex gap-1.5 shrink-0">
+          <button type="button" id="btnBackToSessionPicker" onclick="exitReviewSession()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار الجلسة</button>
+          <button type="button" onclick="startReview(activeReviewScope); render()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">🔄 تحديث</button>
+        </div>
       </div>
-      ${renderReviewUI('all')}
+      ${renderReviewUI(activeReviewScope)}
     </div>
   `;
 }
@@ -815,11 +995,11 @@ function renderSettings() {
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-          <div class="font-extrabold text-sm">💾 النسخ الاحتياطي والاستعادة (JSON)</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">تصدير نسخة احتياطية كاملة لبياناتك أو استيراد ملف JSON مع منع التكرار تلقائياً (يُستثنى مفتاح API للأمان).</div>
+          <div class="font-extrabold text-sm">💾 نسخ احتياطي واستعادة شاملة لكل البيانات والتقدّم (JSON)</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">تصدير نسخة كاملة (العناصر + التقدّم + الإحصاءات + الإعدادات + الجلسات المخصصة) أو استعادتها من ملف JSON مع منع التكرار (يُستثنى مفتاح API للأمان). لاستيراد محتوى جديد فقط استخدم «الأرشيف ← استيراد».</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button type="button" id="btnExportBackupJson" onclick="exportBackupJson()" class="py-3 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">📥 تصدير نسخة احتياطية JSON</button>
-            <label class="py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold text-center cursor-pointer">📤 استيراد ملف JSON<input type="file" accept=".json,application/json" onchange="handleImportBackupJson(event)" class="hidden" /></label>
+            <label class="py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold text-center cursor-pointer">📤 استعادة نسخة شاملة (JSON)<input type="file" accept=".json,application/json" onchange="handleImportBackupJson(event)" class="hidden" /></label>
           </div>
           ${lastImportReport ? `
             <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold">
@@ -944,6 +1124,7 @@ function renderSettings() {
           </div>
           <div class="pt-2 border-t border-slate-100 dark:border-[#24324a] text-[11px] text-slate-500 dark:text-[#94a3b8] space-y-1">
             <div class="font-bold text-slate-700 dark:text-slate-200">أبرز تحديثات ${APP_VERSION}:</div>
+            <div>• إذابة قسم «الدراسة» (4 أقسام رئيسية): مصطلحاته صارت في الكلمات ← «مصطلحات الدراسة»، وأُضيف موضوع «جمل علمية وتعريفات» في الجمل. تبويب «مراجعة» يعرض الآن اختيار الجلسة (شاملة / حسب القسم / جلساتي المخصصة)، وتوضيح الفرق بين استعادة النسخة الشاملة في الإعدادات واستيراد المحتوى في الأرشيف.</div>
             <div>• تنظيم الشريط السفلي في 3 تبويبات مركّزة (دراسة، مراجعة بشارة المستحقات، إملاء)، وفصل مهام الدراسة عن التعديل والحذف، وتحويل التقدّم والإحصاءات لشاشة قراءة فقط، وبناء قائمة الإعدادات بأسلوب صفوف الهاتف مع قسم تحذيري منفصل للتصفير ونافذة تأكيد واضحة.</div>
             <div>• تقسيم التطبيق إلى هيكلة ملفات معيارية نظيفة (index.html و css/styles.css ووحدات js/) مع تبويب «الإملاء» المستقل بـ 3 مستويات ومقارنة Damerau-Levenshtein والتحصين الشامل ضد XSS عبر سمات data-*.</div>
             <div>• استيراد تلقائي عند الفتح من مجلد imports/ مع منع التكرار ونقل الملفات إلى imports/done/ على الرابط الثابت http://127.0.0.1:8765/.</div>
@@ -956,7 +1137,7 @@ function renderSettings() {
 
   // Root Phone-Style Settings List
   const statsStatus = `السلسلة: ${stats.streak} يوم • المستحقة اليوم: ${dueNow} • الإجمالي: ${stats.totalReviews} مراجعة`;
-  const archiveStatus = `${totalItems} عنصر محفوظ • تصدير واستيراد JSON`;
+  const archiveStatus = `${totalItems} عنصر محفوظ • نسخ احتياطي واستعادة شاملة (JSON)`;
   const dictStatus = `التساهل مع علامات الترقيم: ${settings.dictationIgnorePunctuation ? 'مفعّل' : 'غير مفعّل'}`;
   const srvState = !settings.localTtsEnabled ? 'معطّل'
     : localTts.ok === true ? 'متصل ✓'
@@ -967,7 +1148,7 @@ function renderSettings() {
   const aboutStatus = 'معلومات التطبيق والخصوصية وسجل التحديثات';
 
   const reviewedEntries = [];
-  ['sentences', 'words', 'tenses', 'academic'].forEach(sec => {
+  ['sentences', 'words', 'tenses'].forEach(sec => {
     (items[sec] || []).forEach(it => {
       if (progressMap[it.id]) reviewedEntries.push({ sec, item: it, p: progressMap[it.id] });
     });
@@ -1094,7 +1275,7 @@ function renderOffline() {
 }
 
 function syncCardsToNewState(targetIdSet = null) {
-  ['sentences', 'words', 'tenses', 'academic'].forEach(sec => {
+  ['sentences', 'words', 'tenses'].forEach(sec => {
     (items[sec] || []).forEach(it => {
       if (!targetIdSet || targetIdSet.has(it.id)) {
         it.status = 'new';
@@ -1229,7 +1410,7 @@ function resetSelectedStatsCards() {
 }
 
 function renderStats() {
-  const studySections = ['sentences', 'words', 'tenses', 'academic'];
+  const studySections = ['sentences', 'words', 'tenses'];
   const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
   let totalStudyCards = 0;
   let newCardsCount = 0;
@@ -1383,6 +1564,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('keydown', (e) => {
     if (currentView !== 'globalReview' && !(currentView === 'section' && currentSectionTab === 'review')) return;
+    if (currentView === 'globalReview' && !reviewSessionActive) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     const entry = reviewQueue[reviewIdx];
     if (!entry) return;

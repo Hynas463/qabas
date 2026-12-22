@@ -4,7 +4,7 @@
  *************************************************************************/
 let dictState = {
   initialized: false,
-  filter: 'all',    // all | words | sentences | academic
+  filter: 'all',    // all | words | sentences | study
   level: 'easy',    // easy | medium | hard
   queue: [],        // [{ sec, cardId, isRetry, puzzle }]
   idx: 0,
@@ -23,14 +23,18 @@ const DICT_STOPWORDS = new Set([
 ]);
 
 function getDictationPool(filter = dictState.filter) {
+  if (filter === 'academic') filter = 'study'; // legacy alias for the dissolved section
   const secs = filter === 'words' ? ['words']
     : filter === 'sentences' ? ['sentences']
-    : filter === 'academic' ? ['academic']
-    : ['words', 'sentences', 'academic'];
+    : ['words', 'sentences'];
   const pool = [];
   secs.forEach(sec => {
     (items[sec] || []).forEach(it => {
       if (!it || !String(it.en || '').trim()) return;
+      if (filter === 'study') {
+        const ok = (sec === 'words' && it.topic === STUDY_TERMS_TOPIC) || (sec === 'sentences' && it.topic === SCIENTIFIC_SENTENCES_TOPIC);
+        if (!ok) return;
+      }
       if (isCardNew(it)) return; // Review cards ONLY
       if (progressMap[it.id]?.suspended) return;
       pool.push({ sec, item: it });
@@ -170,7 +174,7 @@ function buildEasyPuzzle(sec, item) {
   const after = tokens.slice(chosen.i + 1).join(' ');
 
   const distractorSet = new Set();
-  ['words', 'academic', 'sentences'].forEach(s => {
+  ['words', 'sentences'].forEach(s => {
     (items[s] || []).forEach(it => {
       String(it.en || '').split(/\s+/).forEach(w => {
         const c = stripOuterPunct(w).core;
@@ -359,7 +363,7 @@ function renderDictationTab() {
     ['all', 'الكل عشوائياً'],
     ['words', 'كلمات'],
     ['sentences', 'جمل'],
-    ['academic', 'دراسة']
+    ['study', 'دراسة وعلمية']
   ];
   const levels = [
     ['easy', '🟢 سهل'],
