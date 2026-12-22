@@ -209,24 +209,28 @@
           {
             "speaker": "A",
             "name": "Agent",
+            "gender": "female",
             "en": "Good morning! May I see your passport and booking reference?",
             "ar": "صباح الخير! هل يمكنني رؤية جواز سفرك ورقم الحجز؟"
           },
           {
             "speaker": "B",
             "name": "Traveler",
+            "gender": "male",
             "en": "Sure, here you go. I'd like a window seat if one is available.",
             "ar": "بالتأكيد، تفضل. أودّ مقعداً بجانب النافذة إن كان متاحاً."
           },
           {
             "speaker": "A",
             "name": "Agent",
+            "gender": "female",
             "en": "Seat 14A is free. Are you checking in any luggage today?",
             "ar": "المقعد 14A شاغر. هل ستسجّل أي أمتعة اليوم؟"
           },
           {
             "speaker": "B",
             "name": "Traveler",
+            "gender": "male",
             "en": "Just this suitcase, and I'll take my backpack as carry-on.",
             "ar": "هذه الحقيبة فقط، وسآخذ حقيبة الظهر معي إلى المقصورة."
           }

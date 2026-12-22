@@ -152,10 +152,10 @@ const STARTER_ITEMS = {
       favorite: false,
       audioId: null,
       lines: [
-        { speaker: 'A', name: 'Zainab', en: 'Do you have a consistent study schedule this week?', ar: 'هل لديك جدول دراسة ثابت هذا الأسبوع؟' },
-        { speaker: 'B', name: 'Ali', en: 'I try to review two chapters every evening right after my commute.', ar: 'أحاول مراجعة فصلين كل مساء مباشرةً بعد عودتي من الطريق.' },
-        { speaker: 'A', name: 'Zainab', en: 'That sounds very efficient. Could you share your summary notes?', ar: 'يبدو ذلك فعالاً جداً. هل يمكنك مشاركة ملاحظاتك الملخّصة؟' },
-        { speaker: 'B', name: 'Ali', en: "Of course! I'll send you the updated file shortly.", ar: 'بالتأكيد! سأرسل لك الملف المحدّث بعد قليل.' }
+        { speaker: 'A', name: 'Zainab', gender: 'female', en: 'Do you have a consistent study schedule this week?', ar: 'هل لديك جدول دراسة ثابت هذا الأسبوع؟' },
+        { speaker: 'B', name: 'Ali', gender: 'male', en: 'I try to review two chapters every evening right after my commute.', ar: 'أحاول مراجعة فصلين كل مساء مباشرةً بعد عودتي من الطريق.' },
+        { speaker: 'A', name: 'Zainab', gender: 'female', en: 'That sounds very efficient. Could you share your summary notes?', ar: 'يبدو ذلك فعالاً جداً. هل يمكنك مشاركة ملاحظاتك الملخّصة؟' },
+        { speaker: 'B', name: 'Ali', gender: 'male', en: "Of course! I'll send you the updated file shortly.", ar: 'بالتأكيد! سأرسل لك الملف المحدّث بعد قليل.' }
       ],
       newWords: [
         { en: 'Chapter', pos: 'noun', msa: 'فصل دراسي / باب في كتاب', iraqi: 'فصل / جابتر' },
@@ -175,12 +175,12 @@ const STARTER_ITEMS = {
       favorite: false,
       audioId: null,
       lines: [
-        { speaker: 'A', name: 'Omar', en: 'Good morning, everyone. Are the lab samples ready for testing?', ar: 'صباح الخير جميعاً. هل عينات المختبر جاهزة للاختبار؟' },
-        { speaker: 'B', name: 'Zainab', en: 'Yes, I labeled all six samples and double-checked the calibration.', ar: 'نعم، وضعتُ الملصقات على العينات الست وتحققتُ من المعايرة مرتين.' },
-        { speaker: 'C', name: 'Ali', en: 'Great work. I noticed a slight pressure drop on valve two earlier.', ar: 'عمل رائع. لاحظتُ انخفاضاً طفيفاً في الضغط على الصمام الثاني قبل قليل.' },
-        { speaker: 'A', name: 'Omar', en: "Let's record that reading carefully so our report stays accurate.", ar: 'لنسجّل هذه القراءة بعناية حتى يبقى تقريرنا دقيقاً.' },
-        { speaker: 'B', name: 'Zainab', en: "I'll update the spreadsheet while you both finish the final run.", ar: 'سأحدّث جدول البيانات بينما يُنهي كلاكما التشغيل النهائي.' },
-        { speaker: 'C', name: 'Ali', en: 'Perfect! We can submit the final report before noon.', ar: 'ممتاز! يمكننا تسليم التقرير النهائي قبل الظهر.' }
+        { speaker: 'A', name: 'Omar', gender: 'male', en: 'Good morning, everyone. Are the lab samples ready for testing?', ar: 'صباح الخير جميعاً. هل عينات المختبر جاهزة للاختبار؟' },
+        { speaker: 'B', name: 'Zainab', gender: 'female', en: 'Yes, I labeled all six samples and double-checked the calibration.', ar: 'نعم، وضعتُ الملصقات على العينات الست وتحققتُ من المعايرة مرتين.' },
+        { speaker: 'C', name: 'Ali', gender: 'male', en: 'Great work. I noticed a slight pressure drop on valve two earlier.', ar: 'عمل رائع. لاحظتُ انخفاضاً طفيفاً في الضغط على الصمام الثاني قبل قليل.' },
+        { speaker: 'A', name: 'Omar', gender: 'male', en: "Let's record that reading carefully so our report stays accurate.", ar: 'لنسجّل هذه القراءة بعناية حتى يبقى تقريرنا دقيقاً.' },
+        { speaker: 'B', name: 'Zainab', gender: 'female', en: "I'll update the spreadsheet while you both finish the final run.", ar: 'سأحدّث جدول البيانات بينما يُنهي كلاكما التشغيل النهائي.' },
+        { speaker: 'C', name: 'Ali', gender: 'male', en: 'Perfect! We can submit the final report before noon.', ar: 'ممتاز! يمكننا تسليم التقرير النهائي قبل الظهر.' }
       ],
       newWords: [
         { en: 'Calibration', pos: 'noun', msa: 'معايرة', iraqi: 'معايرة / ضبط الجهاز' },
@@ -469,6 +469,18 @@ let items = safeJsonGet(LS_KEYS.items, null) || JSON.parse(JSON.stringify(STARTE
       if (p) { it.pronAr = p; changed = true; }
     });
   });
+  // Non-destructively backfill optional speaker gender onto starter dialogues d_2 & d_3 in localStorage
+  (STARTER_ITEMS.dialogues || []).forEach(stDlg => {
+    const curDlg = (items.dialogues || []).find(d => d && d.id === stDlg.id);
+    if (!curDlg || !Array.isArray(curDlg.lines) || !Array.isArray(stDlg.lines)) return;
+    curDlg.lines.forEach((line, idx) => {
+      const stLine = stDlg.lines[idx];
+      if (line && stLine && stLine.gender && !line.gender && normalizeEnKey(line.en) === normalizeEnKey(stLine.en)) {
+        line.gender = stLine.gender;
+        changed = true;
+      }
+    });
+  });
   try { localStorage.setItem(LS_KEYS.migration122, '1'); } catch {}
   if (changed) safeJsonSet(LS_KEYS.items, items);
 })();
@@ -516,6 +528,7 @@ let activeDialogueId = null;
 let activeDialogueTab = 'scene'; // scene, lines, words, phrases, focus
 let shadowingTarget = 'none';
 let revealedShadowLines = new Set();
+let dialogueSeqState = { playing: false, dlgId: '', lineIdx: -1, runId: 0 };
 
 // Study & Pagination state (60/90/120Hz optimized)
 let searchOpen = false;

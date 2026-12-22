@@ -1273,12 +1273,19 @@ function sanitizePackDialogue(d) {
     setting: String(d.setting || '').trim(),
     lines: (Array.isArray(d.lines) ? d.lines : [])
       .filter(l => l && l.en)
-      .map(l => ({
-        speaker: String(l.speaker || 'A').trim() || 'A',
-        name: String(l.name || l.speaker || 'A').trim() || 'A',
-        en: String(l.en).trim(),
-        ar: String(l.ar || '').trim()
-      })),
+      .map(l => {
+        const cleanLine = {
+          speaker: String(l.speaker || 'A').trim() || 'A',
+          name: String(l.name || l.speaker || 'A').trim() || 'A',
+          en: String(l.en).trim(),
+          ar: String(l.ar || '').trim()
+        };
+        const rawG = String(l.gender ?? '').trim().toLowerCase();
+        if (rawG === 'male' || rawG === 'female' || rawG === 'unknown') {
+          cleanLine.gender = rawG;
+        }
+        return cleanLine;
+      }),
     newWords: (Array.isArray(d.newWords) ? d.newWords : [])
       .filter(w => w && w.en && w.msa)
       .map(w => ({

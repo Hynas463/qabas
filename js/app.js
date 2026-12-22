@@ -120,6 +120,7 @@ function handleBrowserPopState() {
   if (currentView === 'section') {
     lastBackExitToastAt = 0;
     if (activeDialogueId) {
+      stopDialogueSequence(false);
       activeDialogueId = null;
       render();
     } else if (currentSectionTab === 'study' && studySession.active) {
@@ -208,6 +209,7 @@ function handleHeaderLeftAction() {
   } else if (currentView === 'home' || currentView === 'globalReview' || currentView === 'dictation') {
     openDrawer();
   } else if (currentView === 'section' && activeDialogueId) {
+    stopDialogueSequence(false);
     activeDialogueId = null;
     render();
   } else if (currentView === 'section' && currentSectionTab === 'study' && studySession.active) {
@@ -231,6 +233,7 @@ function handleHeaderLeftAction() {
 
 function navigate(view, param = null, fromHistory = false) {
   stopAutoListen();
+  stopDialogueSequence(false);
   if (!fromHistory && (view !== 'home' || currentView !== 'home')) {
     if (view !== 'home') pushNavHistoryStep();
     else lastBackExitToastAt = 0;
@@ -1074,6 +1077,101 @@ function toggleRevealShadowLine(lineIdx) {
   render();
 }
 
+function stopDialogueSequence(shouldRender = false) {
+  const wasPlaying = dialogueSeqState.playing;
+  dialogueSeqState.runId += 1;
+  dialogueSeqState.playing = false;
+  dialogueSeqState.dlgId = '';
+  dialogueSeqState.lineIdx = -1;
+  if (wasPlaying) TTSEngine.stop();
+  if (shouldRender && wasPlaying) render();
+}
+
+function updateDialogueActiveBubbleDom(dlgId, activeIdx, total) {
+  const btn = document.getElementById('btnToggleDialogueSeq');
+  if (btn && dialogueSeqState.playing && dialogueSeqState.dlgId === dlgId) {
+    btn.textContent = `⏹ إيقاف المحادثة (${activeIdx + 1}/${total})`;
+  }
+  const bubbles = document.querySelectorAll('[data-dlg-bubble-idx]');
+  bubbles.forEach(b => {
+    const idx = parseInt(b.getAttribute('data-dlg-bubble-idx') || '-1', 10);
+    const isCur = idx === activeIdx;
+    b.classList.toggle('ring-2', isCur);
+    b.classList.toggle('ring-teal-400', isCur);
+    if (isCur) {
+      try { b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {}
+    }
+  });
+}
+
+async function playDialogueSingleLine(dlgId, lineIdx) {
+  const d = (items.dialogues || []).find(x => x.id === dlgId);
+  const line = d?.lines?.[lineIdx];
+  if (!d || !line || !String(line.en || '').trim()) return;
+  if (dialogueSeqState.playing) stopDialogueSequence(true);
+
+  await ensureWebVoices();
+  const planMap = buildDialogueVoicePlan(d, settings.dialect);
+  const code = getLineSpeakerKey(line);
+  const spPlan = planMap.get(code) || null;
+  const lineCardId = `${d.id}_L${lineIdx}`;
+  await TTSEngine.speak(line.en, {
+    cardId: lineCardId,
+    edgeVoice: spPlan?.edgeVoice || '',
+    speechProfile: spPlan
+  });
+}
+
+async function toggleDialogueSequence(dlgId) {
+  if (dialogueSeqState.playing && dialogueSeqState.dlgId === dlgId) {
+    stopDialogueSequence(true);
+    return;
+  }
+  const d = (items.dialogues || []).find(x => x.id === dlgId);
+  const lines = d?.lines || [];
+  if (!d || !lines.length) return;
+
+  stopDialogueSequence(false);
+  if (activeDialogueTab !== 'lines') activeDialogueTab = 'lines';
+  const myRunId = ++dialogueSeqState.runId;
+  dialogueSeqState.playing = true;
+  dialogueSeqState.dlgId = dlgId;
+  dialogueSeqState.lineIdx = 0;
+  render();
+
+  await ensureWebVoices();
+  if (dialogueSeqState.runId !== myRunId) return;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (dialogueSeqState.runId !== myRunId || !dialogueSeqState.playing) break;
+    const line = lines[i];
+    if (!line || !String(line.en || '').trim()) continue;
+    dialogueSeqState.lineIdx = i;
+    updateDialogueActiveBubbleDom(dlgId, i, lines.length);
+
+    const planMap = buildDialogueVoicePlan(d, settings.dialect);
+    const code = getLineSpeakerKey(line);
+    const spPlan = planMap.get(code) || null;
+    const lineCardId = `${d.id}_L${i}`;
+
+    const ok = await TTSEngine.speak(line.en, {
+      cardId: lineCardId,
+      edgeVoice: spPlan?.edgeVoice || '',
+      speechProfile: spPlan
+    });
+    if (dialogueSeqState.runId !== myRunId || !dialogueSeqState.playing) break;
+    if (!ok) break;
+    await new Promise(r => setTimeout(r, 260));
+  }
+
+  if (dialogueSeqState.runId === myRunId) {
+    dialogueSeqState.playing = false;
+    dialogueSeqState.dlgId = '';
+    dialogueSeqState.lineIdx = -1;
+    if (currentView === 'section' && activeDialogueId === dlgId) render();
+  }
+}
+
 function renderDialogueDetail(id) {
   const d = (items.dialogues || []).find(x => x.id === id);
   if (!d) return '';
@@ -1092,33 +1190,45 @@ function renderDialogueDetail(id) {
         <div class="text-sm font-bold leading-relaxed">${escapeHtml(d.setting || '')}</div>
         ${d.audioId
           ? `<button type="button" data-audio-id="${escapeAttr(d.audioId)}" data-audio-title="${escapeAttr(d.title)}" onclick="playAudioFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">▶ تشغيل الصوت المرتبط (MP3)</button>`
-          : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك رفعه وربطه من قسم «الأرشيف ← الصوتيات».</div>`
+          : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الصوتيات».</div>`
         }
+        ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ تشغيل المحادثة كاملة بتعدّد الأصوات</button>` : ''}
       </div>
     `;
   } else if (activeDialogueTab === 'lines') {
     const lines = d.lines || [];
-    // Dynamically extract unique speakers in order of appearance
+    const isSeqPlaying = dialogueSeqState.playing && dialogueSeqState.dlgId === d.id;
+    // Dynamically extract unique speakers in order of appearance (supports optional speaker & gender)
     const speakers = [];
     const speakerMap = {};
     lines.forEach(l => {
-      const code = String(l.speaker || 'A').trim();
+      const code = getLineSpeakerKey(l);
+      const g = normalizeDialogueGender(l.gender);
       if (speakerMap[code] === undefined) {
         speakerMap[code] = speakers.length;
-        speakers.push({ code, name: l.name || code });
+        speakers.push({ code, name: l.name || code, gender: g });
+      } else if (g !== 'unknown' && speakers[speakerMap[code]].gender === 'unknown') {
+        speakers[speakerMap[code]].gender = g;
       }
     });
 
     body = `
       <div id="inlineAudioNoticeSlot"></div>
 
-      <!-- Compact Speaker Legend Bar -->
-      <div class="flex items-center gap-2 flex-wrap px-3 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
-        <span class="text-[11px] font-bold text-slate-400">المتحدثون:</span>
-        ${speakers.map(sp => {
-          const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
-          return `<span class="inline-flex items-center gap-1.5 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${p.dot}"></span><span class="${p.name}">${escapeHtml(sp.name)} (${escapeHtml(sp.code)})</span></span>`;
-        }).join('')}
+      <!-- Compact Speaker Legend + Sequential Multi-Voice Play Button -->
+      <div class="p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] font-bold text-slate-400">المتحدثون:</span>
+          ${speakers.map(sp => {
+            const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
+            return `<span class="inline-flex items-center gap-1.5 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${p.dot}"></span><span class="${p.name}">${escapeHtml(sp.name)} (${escapeHtml(sp.code)})</span></span>`;
+          }).join('')}
+        </div>
+        ${lines.length ? `
+          <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition shrink-0 ${isSeqPlaying ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'}">
+            ${isSeqPlaying ? `⏹ إيقاف المحادثة (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ تشغيل المحادثة كاملة'}
+          </button>
+        ` : ''}
       </div>
 
       <!-- Dynamic Shadowing Controls -->
@@ -1136,26 +1246,26 @@ function renderDialogueDetail(id) {
       <!-- Chat-App Message Bubbles (Alternating sides in RTL) -->
       <div class="space-y-3 py-1">
         ${lines.map((l, idx) => {
-          const code = String(l.speaker || 'A').trim();
+          const code = getLineSpeakerKey(l);
           const sIdx = speakerMap[code] || 0;
           const p = SPEAKER_PALETTES[sIdx % SPEAKER_PALETTES.length];
           const isLeftSide = sIdx % 2 === 1;
           const isBlurred = shadowingTarget === code && !revealedShadowLines.has(idx);
+          const isActiveLine = isSeqPlaying && dialogueSeqState.lineIdx === idx;
           const lineCardId = `${d.id}_L${idx}`;
           const cached = isCardCached(lineCardId, l.en, settings.dialect);
           const initial = escapeHtml(String(l.name || code).trim().charAt(0).toUpperCase() || code);
-          const safeLine = escapeAttr(l.en).replace(/'/g, "\\'");
 
           return `
             <div class="flex items-end gap-2 ${isLeftSide ? 'flex-row-reverse' : 'flex-row'}">
               <div class="w-8 h-8 rounded-full ${p.avatar} text-xs font-extrabold flex items-center justify-center shrink-0 mb-0.5">${initial}</div>
-              <div ${isBlurred || (shadowingTarget === code) ? `onclick="toggleRevealShadowLine(${idx})"` : ''} class="max-w-[85%] p-3.5 rounded-2xl border ${p.bubble} ${isLeftSide ? 'rounded-tl-sm' : 'rounded-tr-sm'} space-y-1.5 ${shadowingTarget === code ? 'cursor-pointer' : ''}">
+              <div data-dlg-bubble-idx="${idx}" ${isBlurred || (shadowingTarget === code) ? `onclick="toggleRevealShadowLine(${idx})"` : ''} class="max-w-[85%] p-3.5 rounded-2xl border ${p.bubble} ${isLeftSide ? 'rounded-tl-sm' : 'rounded-tr-sm'} space-y-1.5 transition ${shadowingTarget === code ? 'cursor-pointer' : ''} ${isActiveLine ? 'ring-2 ring-teal-400' : ''}">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <span class="en-text text-[11px] font-extrabold ${p.name} truncate">${escapeHtml(l.name || code)}</span>
                     <span data-cache-dot-id="${escapeAttr(lineCardId)}" data-cache-dot-text="${escapeAttr(l.en)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>
                   </div>
-                  <button type="button" data-tts-id="${escapeAttr(lineCardId)}" data-tts-text="${escapeAttr(l.en)}" onclick="event.stopPropagation(); speakFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع">🔊</button>
+                  <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع بصوت الشخصية">🔊</button>
                 </div>
                 <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(l.en)}</div>
                 <div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200 ${isBlurred ? 'hidden' : ''}">${escapeHtml(l.ar)}</div>
@@ -1196,7 +1306,7 @@ function renderDialogueDetail(id) {
         <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle || '')}</div>
       </div>
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        ${tabs.map(([k, lbl]) => `<button onclick="activeDialogueTab='${k}'; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
+        ${tabs.map(([k, lbl]) => `<button onclick="if('${k}'!=='lines') stopDialogueSequence(false); activeDialogueTab='${k}'; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
       </div>
       ${body}
     </div>
@@ -2253,6 +2363,22 @@ function registerServiceWorker() {
   } catch {}
 }
 
+function hideAppSplash() {
+  const splash = document.getElementById('appSplash');
+  if (!splash || splash.dataset.hiding === '1') return;
+  splash.dataset.hiding = '1';
+  const fadeOut = () => {
+    splash.classList.add('splash-hide');
+    setTimeout(() => { try { splash.remove(); } catch {} }, 230);
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(fadeOut);
+  } else {
+    fadeOut();
+  }
+}
+setTimeout(hideAppSplash, 1200);
+
 window.addEventListener('DOMContentLoaded', () => {
   registerServiceWorker();
   initBackHistoryGuard();
@@ -2301,5 +2427,6 @@ window.addEventListener('DOMContentLoaded', () => {
 
   scheduleNextDueRefresh();
   render();
+  hideAppSplash();
   checkAutoImports();
 });

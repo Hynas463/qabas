@@ -515,12 +515,223 @@ function pickBestVoice(accent, ignorePref = false) {
   return ranked.length ? ranked[0].v : null;
 }
 
-async function speakWithWebSpeech(cleanText, accent, onEnd) {
+let activeWebUtterance = null;
+
+const FEMALE_VOICE_RE = /(#female|\bfemale\b|\bwoman\b|\bgirl\b|\b(aria|jenny|sonia|libby|maisie|ava|emma|michelle|ana|ashley|amber|cora|elizabeth|monica|natasha|clara|molly|emily|hazel|susan|zira|helena|catherine|linda|samantha|victoria|karen|moira|tessa|fiona|veena|allison|salli|joanna|kendra|kimberly|ivy|amy|sarah|hannah|olivia)\b)/i;
+const MALE_VOICE_RE = /(#male|\bmale\b|\bman\b|\bboy\b|\b(guy|ryan|christopher|eric|andrew|brian|steffan|roger|jacob|liam|connor|mitchell|thomas|alfie|elliot|ethan|noah|oliver|david|mark|george|james|richard|daniel|alex|fred|tom|arthur|gordon|lee|rishi|matthew|justin|joey|russell|geraint)\b)/i;
+
+function normalizeDialogueGender(raw) {
+  const g = String(raw ?? '').trim().toLowerCase();
+  if (g === 'male' || g === 'm') return 'male';
+  if (g === 'female' || g === 'f') return 'female';
+  return 'unknown';
+}
+
+function getLineSpeakerKey(line) {
+  const s = String(line?.speaker ?? '').trim();
+  if (s) return s;
+  const n = String(line?.name ?? '').trim();
+  return n || 'A';
+}
+
+function classifyWebVoiceGender(v) {
+  if (!v) return 'unknown';
+  const probe = `${v.name || ''} ${v.voiceURI || ''}`;
+  if (FEMALE_VOICE_RE.test(probe)) return 'female';
+  if (MALE_VOICE_RE.test(probe)) return 'male';
+  return 'unknown';
+}
+
+function getDialogueVoiceCandidates(accent) {
+  if (!webVoices.length) refreshWebVoices();
+  const online = navigator.onLine;
+  const primary = getVoicesForAccent(accent)
+    .map(v => ({ v, s: scoreVoice(v, online) }))
+    .filter(x => x.s >= 0)
+    .sort((a, b) => b.s - a.s)
+    .map(x => x.v);
+
+  const pref = settings.voicePref && settings.voicePref[accent];
+  if (pref) {
+    const pIdx = primary.findIndex(v => voiceId(v) === pref);
+    if (pIdx > 0) {
+      const [pv] = primary.splice(pIdx, 1);
+      primary.unshift(pv);
+    }
+  }
+  if (primary.length >= 3) return primary;
+
+  const seen = new Set(primary.map(voiceId));
+  const secondary = webVoices
+    .filter(v => /^en(-|$)/i.test(normVoiceLang(v.lang)) && !seen.has(voiceId(v)))
+    .map(v => ({ v, s: scoreVoice(v, online) }))
+    .filter(x => x.s >= 0)
+    .sort((a, b) => b.s - a.s)
+    .map(x => x.v);
+  return [...primary, ...secondary];
+}
+
+function pickEdgeNeuralVoice(accent, gender, genderSlot, overallSlot) {
+  const isGb = accent === 'en-GB';
+  const maleList = isGb
+    ? ['en-GB-RyanNeural', 'en-GB-ThomasNeural', 'en-GB-AlfieNeural']
+    : ['en-US-GuyNeural', 'en-US-ChristopherNeural', 'en-US-EricNeural'];
+  const femaleList = isGb
+    ? ['en-GB-SoniaNeural', 'en-GB-LibbyNeural', 'en-GB-MaisieNeural']
+    : ['en-US-AriaNeural', 'en-US-JennyNeural', 'en-US-MichelleNeural'];
+  const mixedList = isGb
+    ? ['en-GB-RyanNeural', 'en-GB-SoniaNeural', 'en-GB-ThomasNeural', 'en-GB-LibbyNeural']
+    : ['en-US-GuyNeural', 'en-US-AriaNeural', 'en-US-ChristopherNeural', 'en-US-JennyNeural'];
+
+  if (gender === 'male') return maleList[genderSlot % maleList.length];
+  if (gender === 'female') return femaleList[genderSlot % femaleList.length];
+  return mixedList[overallSlot % mixedList.length];
+}
+
+function buildDialogueVoicePlan(dialogue, accent = settings.dialect) {
+  const plan = new Map();
+  const lines = Array.isArray(dialogue?.lines) ? dialogue.lines : [];
+  if (!lines.length) return plan;
+
+  // 1. Collect unique speakers in order of appearance, aggregating optional gender
+  const speakers = [];
+  const byKey = new Map();
+  lines.forEach(l => {
+    if (!l) return;
+    const key = getLineSpeakerKey(l);
+    const g = normalizeDialogueGender(l.gender);
+    if (!byKey.has(key)) {
+      const sp = { key, name: String(l.name || key).trim() || key, gender: g, idx: speakers.length };
+      byKey.set(key, sp);
+      speakers.push(sp);
+    } else if (g !== 'unknown' && byKey.get(key).gender === 'unknown') {
+      byKey.get(key).gender = g;
+    }
+  });
+
+  // 2. Discover candidate browser voices
+  const candidates = getDialogueVoiceCandidates(accent);
+  const malePool = candidates.filter(v => classifyWebVoiceGender(v) === 'male');
+  const femalePool = candidates.filter(v => classifyWebVoiceGender(v) === 'female');
+  const nonFemalePool = candidates.filter(v => classifyWebVoiceGender(v) !== 'female');
+  const nonMalePool = candidates.filter(v => classifyWebVoiceGender(v) !== 'male');
+
+  const usedVoiceIds = new Set();
+  const usageCounts = new Map();
+  const genderSlots = { male: 0, female: 0, unknown: 0 };
+
+  const pickDistinct = (pool) => {
+    if (!pool || !pool.length) return null;
+    const unused = pool.find(v => !usedVoiceIds.has(voiceId(v)));
+    if (unused) return unused;
+    let best = pool[0];
+    let bestCnt = usageCounts.get(voiceId(best)) || 0;
+    for (let i = 1; i < pool.length; i++) {
+      const c = usageCounts.get(voiceId(pool[i])) || 0;
+      if (c < bestCnt) { best = pool[i]; bestCnt = c; }
+    }
+    return best;
+  };
+
+  const assignments = speakers.map((sp) => {
+    let chosen = null;
+    if (sp.gender === 'male') {
+      chosen = pickDistinct(malePool) || pickDistinct(nonFemalePool) || pickDistinct(candidates);
+    } else if (sp.gender === 'female') {
+      chosen = pickDistinct(femalePool) || pickDistinct(nonMalePool) || pickDistinct(candidates);
+    } else {
+      chosen = pickDistinct(candidates);
+    }
+    const vKey = chosen ? voiceId(chosen) : '__single_fallback__';
+    const occ = usageCounts.get(vKey) || 0;
+    usageCounts.set(vKey, occ + 1);
+    if (chosen) usedVoiceIds.add(vKey);
+
+    const gSlot = genderSlots[sp.gender] || 0;
+    genderSlots[sp.gender] = gSlot + 1;
+    const edgeVoice = pickEdgeNeuralVoice(accent, sp.gender, gSlot, sp.idx);
+
+    return { sp, chosen, vKey, occ, gSlot, edgeVoice };
+  });
+
+  // 3. Apply subtle, balanced pitch/rate differentiation ONLY when speakers share one voice
+  //    (e.g. offline device with a single English voice, or two characters of same gender sharing 1 voice)
+  const sharedOffsets = [
+    { pitch: 1.00, rateMul: 1.00 },
+    { pitch: 0.91, rateMul: 0.97 },
+    { pitch: 1.09, rateMul: 1.03 },
+    { pitch: 0.95, rateMul: 1.02 }
+  ];
+  const maleSharedOffsets = [
+    { pitch: 0.90, rateMul: 0.98 },
+    { pitch: 0.96, rateMul: 1.02 },
+    { pitch: 0.87, rateMul: 0.96 }
+  ];
+  const femaleSharedOffsets = [
+    { pitch: 1.09, rateMul: 1.02 },
+    { pitch: 1.03, rateMul: 0.98 },
+    { pitch: 1.12, rateMul: 1.03 }
+  ];
+
+  assignments.forEach((a) => {
+    const totalSharing = usageCounts.get(a.vKey) || 1;
+    const voiceGender = classifyWebVoiceGender(a.chosen);
+    let pitch = 1.0;
+    let rateMul = 1.0;
+
+    if (totalSharing > 1) {
+      if (a.sp.gender === 'male') {
+        // If underlying voice is already male and this is first male speaker, keep natural 1.0 unless mixed with female on same voice
+        const otherDiffGender = assignments.some(x => x.vKey === a.vKey && x.sp.gender !== 'male');
+        if (voiceGender === 'male' && !otherDiffGender) {
+          const prof = sharedOffsets[a.occ % sharedOffsets.length];
+          pitch = prof.pitch; rateMul = prof.rateMul;
+        } else {
+          const prof = maleSharedOffsets[a.gSlot % maleSharedOffsets.length];
+          pitch = prof.pitch; rateMul = prof.rateMul;
+        }
+      } else if (a.sp.gender === 'female') {
+        const otherDiffGender = assignments.some(x => x.vKey === a.vKey && x.sp.gender !== 'female');
+        if (voiceGender === 'female' && !otherDiffGender) {
+          const prof = sharedOffsets[a.occ % sharedOffsets.length];
+          pitch = prof.pitch; rateMul = prof.rateMul;
+        } else {
+          const prof = femaleSharedOffsets[a.gSlot % femaleSharedOffsets.length];
+          pitch = prof.pitch; rateMul = prof.rateMul;
+        }
+      } else {
+        const prof = sharedOffsets[a.occ % sharedOffsets.length];
+        pitch = prof.pitch;
+        rateMul = prof.rateMul;
+      }
+    } else if (a.chosen && a.sp.gender !== 'unknown' && voiceGender !== 'unknown' && voiceGender !== a.sp.gender) {
+      // Single speaker of a gender where device only had the opposite gender voice
+      pitch = a.sp.gender === 'male' ? 0.90 : 1.09;
+      rateMul = a.sp.gender === 'male' ? 0.98 : 1.02;
+    }
+
+    plan.set(a.sp.key, {
+      speaker: a.sp.key,
+      name: a.sp.name,
+      gender: a.sp.gender,
+      voice: a.chosen,
+      pitch,
+      rateMul,
+      sharedVoice: totalSharing > 1,
+      edgeVoice: a.edgeVoice
+    });
+  });
+
+  return plan;
+}
+
+async function speakWithWebSpeech(cleanText, accent, onEnd, speechProfile = null) {
   await ensureWebVoices();
   return new Promise((resolve) => {
     try {
       const u = new SpeechSynthesisUtterance(cleanText);
-      let voice = pickBestVoice(accent);
+      activeWebUtterance = u;
+      let voice = (speechProfile && speechProfile.voice) ? speechProfile.voice : pickBestVoice(accent);
       if (!voice) {
         const online = navigator.onLine;
         voice = webVoices.find(v => /^en/i.test(normVoiceLang(v.lang)) && (v.localService || online)) || null;
@@ -530,9 +741,17 @@ async function speakWithWebSpeech(cleanText, accent, onEnd) {
         }
       }
       if (voice) { u.voice = voice; u.lang = voice.lang; } else { u.lang = accent; }
-      u.rate = speechRate;
-      u.onend = () => { if (onEnd) onEnd(); resolve(true); };
+      const rateMul = (speechProfile && Number.isFinite(speechProfile.rateMul)) ? speechProfile.rateMul : 1;
+      const pitchVal = (speechProfile && Number.isFinite(speechProfile.pitch)) ? speechProfile.pitch : 1;
+      u.rate = Math.min(2, Math.max(0.35, Number((speechRate * rateMul).toFixed(2))));
+      u.pitch = Math.min(1.5, Math.max(0.6, Number(pitchVal.toFixed(2))));
+      u.onend = () => {
+        if (activeWebUtterance === u) activeWebUtterance = null;
+        if (onEnd) onEnd();
+        resolve(true);
+      };
       u.onerror = (ev) => {
+        if (activeWebUtterance === u) activeWebUtterance = null;
         const code = ev && ev.error;
         if (code !== 'canceled' && code !== 'interrupted') {
           showInlineAudioNotice('تعذّر تشغيل النطق المحلي — جرّب صوتاً آخر من الإعدادات ← أصوات الجهاز، أو استورد ملفات MP3.', cleanText);
@@ -541,6 +760,7 @@ async function speakWithWebSpeech(cleanText, accent, onEnd) {
       };
       window.speechSynthesis.speak(u);
     } catch {
+      activeWebUtterance = null;
       showInlineAudioNotice('النطق غير متاح في هذا المتصفح.', cleanText);
       resolve(false);
     }
@@ -656,14 +876,16 @@ async function checkLocalTts(force = false) {
   return !!localTts.ok;
 }
 
-async function fetchLocalTtsBlob(text, accent) {
+async function fetchLocalTtsBlob(text, accent, voice = '') {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
+  const bodyObj = { text, accent, rate: '+0%' };
+  if (voice) bodyObj.voice = voice;
   try {
     const r = await fetch(LOCAL_TTS_URL + '/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, accent, rate: '+0%' }),
+      body: JSON.stringify(bodyObj),
       signal: ctrl.signal
     });
     if (!r.ok) return { ok: false, status: r.status, error: `الخادم المحلي أعاد الرمز ${r.status}` };
@@ -805,7 +1027,7 @@ const TTSEngine = {
 
     // Tier 2: local server (only when known healthy) with a short deadline; late/failed -> device voice below
     if (settings.localTtsEnabled && localTts.ok === true) {
-      const pending = fetchLocalTtsBlob(cleanText, accent).then(async res => {
+      const pending = fetchLocalTtsBlob(cleanText, accent, opts.edgeVoice || '').then(async res => {
         if (!(res.ok && res.blob)) return null;
         await idbPutTtsCache({ key: cacheKey, cardId, accent, text: cleanText, blob: res.blob, size: res.blob.size, createdAt: new Date().toISOString(), source: 'local-server' });
         return res.blob;
@@ -837,9 +1059,9 @@ const TTSEngine = {
     }
 
     }
-    // Tier 3: Web Speech API (accent-aware voice selection; local voices when offline)
+    // Tier 3: Web Speech API (accent-aware & speaker-aware voice selection; local voices when offline)
     if ('speechSynthesis' in window) {
-      return await speakWithWebSpeech(cleanText, accent, opts.onEnd);
+      return await speakWithWebSpeech(cleanText, accent, opts.onEnd, opts.speechProfile || null);
     }
 
     // Tier 4: Notice bar

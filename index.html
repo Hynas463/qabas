@@ -14,6 +14,13 @@
   <link rel="shortcut icon" href="icons/favicon.ico" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <title>قبس</title>
+  <script>
+    try {
+      var _qs = JSON.parse(localStorage.getItem('qabas_settings_v3') || '{}');
+      if (_qs && _qs.theme === 'light') document.documentElement.classList.remove('dark');
+      else document.documentElement.classList.add('dark');
+    } catch (e) {}
+  </script>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -36,6 +43,12 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-[#0b1220] dark:text-[#f8fafc] min-h-screen flex flex-col">
+
+  <!-- CALM OPACITY-ONLY SPLASH OVERLAY (No scale/zoom, prevents FOUC flash) -->
+  <div id="appSplash" aria-hidden="true">
+    <div class="app-splash-badge">ق</div>
+    <div class="app-splash-title">قبس</div>
+  </div>
 
   <!-- TOP STICKY HEADER (Solid background — NO backdrop-filter blur) -->
   <header id="topHeader" class="sticky top-0 z-30 h-14 px-3 sm:px-5 flex items-center justify-between gap-2 bg-white dark:bg-[#0b1220] border-b border-slate-200 dark:border-[#24324a]">

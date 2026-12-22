@@ -97,6 +97,7 @@ function openDialogueFromEl(el) {
   if (!el) return;
   const id = el.getAttribute('data-dlg-id') || '';
   if (!id) return;
+  if (typeof stopDialogueSequence === 'function') stopDialogueSequence(false);
   if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
   activeDialogueId = id;
   activeDialogueTab = 'lines';
@@ -184,4 +185,17 @@ function downloadPackFromBtn(el) {
   if (!el) return;
   const packId = el.getAttribute('data-pack-id') || '';
   if (packId) downloadAndInstallPack(packId);
+}
+
+function speakDialogueLineFromBtn(el) {
+  if (!el) return;
+  const dlgId = el.getAttribute('data-dlg-id') || '';
+  const lineIdx = parseInt(el.getAttribute('data-line-idx') || '-1', 10);
+  if (dlgId && lineIdx >= 0) playDialogueSingleLine(dlgId, lineIdx);
+}
+
+function toggleDialogueSeqFromBtn(el) {
+  if (!el) return;
+  const dlgId = el.getAttribute('data-dlg-id') || '';
+  if (dlgId) toggleDialogueSequence(dlgId);
 }
