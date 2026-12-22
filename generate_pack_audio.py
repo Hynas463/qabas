@@ -9,9 +9,9 @@
     * Card examples:  packs/audio/<id>_ex<index>.mp3
     * Dialogue lines: packs/audio/<dialogueId>_<lineIndex>.mp3
 - Skips already-generated non-empty MP3 files unless --force is passed.
-- Distributes authentic Microsoft Neural voices by speaker gender:
-    * male    -> en-US-GuyNeural, en-US-ChristopherNeural, en-US-AndrewNeural
-    * female  -> en-US-AriaNeural, en-US-JennyNeural, en-US-EmmaNeural
+- Distributes authentic Microsoft Multilingual Neural voices by speaker gender (natural +0Hz pitch):
+    * male    -> en-US-AndrewMultilingualNeural, en-US-BrianMultilingualNeural
+    * female  -> en-US-AvaMultilingualNeural, en-US-EmmaMultilingualNeural
     * unknown -> alternates male & female voices per unique speaker in the dialogue
 - Updates audioUrl fields in packs/starter-pack.json and writes packs/audio-map.json for STARTER_ITEMS.
 """
@@ -34,21 +34,19 @@ STARTER_PACK_PATH = os.path.join(BASE_DIR, "packs", "starter-pack.json")
 AUDIO_MAP_PATH = os.path.join(BASE_DIR, "packs", "audio-map.json")
 AUDIO_DIR = os.path.join(BASE_DIR, "packs", "audio")
 
-DEFAULT_CARD_VOICE = "en-US-AriaNeural"
+DEFAULT_CARD_VOICE = "en-US-AvaMultilingualNeural"
 MALE_VOICES = [
-    "en-US-GuyNeural",
-    "en-US-ChristopherNeural",
-    "en-US-AndrewNeural",
+    "en-US-AndrewMultilingualNeural",
+    "en-US-BrianMultilingualNeural",
 ]
 FEMALE_VOICES = [
-    "en-US-AriaNeural",
-    "en-US-JennyNeural",
-    "en-US-EmmaNeural",
+    "en-US-AvaMultilingualNeural",
+    "en-US-EmmaMultilingualNeural",
 ]
 
 
 def sanitize_id(raw: str, prefix: str = "c") -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9_.:-]", "_", str(raw or "").strip())
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]", "_", str(raw or "").strip())
     return cleaned or f"{prefix}_item"
 
 
@@ -299,22 +297,30 @@ async def synthesize_one(sem: asyncio.Semaphore, job: dict, force: bool, stats: 
         stats["skipped"] += 1
         return
 
+    tmp_path = out_path + ".tmp"
     async with sem:
         for attempt in range(3):
             try:
-                comm = edge_tts.Communicate(text=job["text"], voice=job["voice"], rate="+0%")
-                await comm.save(out_path)
-                if os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+                comm = edge_tts.Communicate(
+                    text=job["text"],
+                    voice=job["voice"],
+                    rate="+0%",
+                    pitch="+0Hz",
+                )
+                await comm.save(tmp_path)
+                if os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 0:
+                    os.replace(tmp_path, out_path)
                     stats["generated"] += 1
                     print(f"[OK] {rel_url}  ({job['voice']})")
                     return
                 raise RuntimeError("Empty MP3 output")
             except Exception as exc:  # noqa: BLE001
-                if os.path.isfile(out_path):
-                    try:
-                        os.remove(out_path)
-                    except OSError:
-                        pass
+                for candidate in (tmp_path, out_path):
+                    if candidate == tmp_path and os.path.isfile(candidate):
+                        try:
+                            os.remove(candidate)
+                        except OSError:
+                            pass
                 if attempt == 2:
                     stats["failed"] += 1
                     print(f"[ERR] {rel_url} ({job['voice']}): {exc}")

@@ -38,9 +38,24 @@ SYNC_STATE_PATH = os.path.join(BASE_DIR, "sync_state.json")
 SYNC_PIN_PATH = os.path.join(BASE_DIR, ".sync_pin")
 
 SYNC_LOCK = threading.Lock()
+AUDIO_GEN_LOCK = threading.Lock()
+_AUDIO_RESCAN_LOCK = threading.Lock()
+_audio_rescan_pending = False
+
 ACTIVE_SYNC_PIN = ""
 CONTENT_SECTIONS = ("sentences", "words", "tenses", "dialogues")
 CARD_SECTIONS = ("sentences", "words", "tenses")
+BG_AUDIO_CARD_SECTIONS = ("words", "sentences")
+
+BG_DEFAULT_CARD_VOICE = "en-US-AvaMultilingualNeural"
+BG_MALE_VOICES = (
+    "en-US-AndrewMultilingualNeural",
+    "en-US-BrianMultilingualNeural",
+)
+BG_FEMALE_VOICES = (
+    "en-US-AvaMultilingualNeural",
+    "en-US-EmmaMultilingualNeural",
+)
 
 ICON_MIME_TYPES = {
     ".png": "image/png",
@@ -59,7 +74,7 @@ PORT = 8765
 
 DEFAULT_VOICES = {
     "en-GB": "en-GB-SoniaNeural",
-    "en-US": "en-US-AriaNeural",
+    "en-US": "en-US-AvaMultilingualNeural",
 }
 
 APP_FILE_RE = re.compile(r"^qabas_v(\d+)\.html$", re.IGNORECASE)
@@ -204,7 +219,7 @@ def ack_imports(names):
 async def synthesize_mp3(text: str, voice: str, rate: str) -> bytes:
     import edge_tts  # imported lazily so the server still starts if edge-tts is missing
 
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate)
+    communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch="+0Hz")
     chunks = []
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
@@ -332,6 +347,23 @@ def _fill_missing_optional_fields(target: dict, source: dict):
             target[arr_key] = source[arr_key]
 
 
+def _fill_missing_dialogue_line_fields(target_dlg: dict, source_dlg: dict):
+    t_lines = target_dlg.get("lines")
+    s_lines = source_dlg.get("lines")
+    if not isinstance(t_lines, list) or not isinstance(s_lines, list):
+        return
+    for idx, t_ln in enumerate(t_lines):
+        if idx >= len(s_lines):
+            break
+        s_ln = s_lines[idx]
+        if not isinstance(t_ln, dict) or not isinstance(s_ln, dict):
+            continue
+        if _norm_key(t_ln.get("en")) and _norm_key(t_ln.get("en")) == _norm_key(s_ln.get("en")):
+            for opt_key in ("pronAr", "audioUrl", "speaker", "gender"):
+                if not str(t_ln.get(opt_key) or "").strip() and str(s_ln.get(opt_key) or "").strip():
+                    t_ln[opt_key] = str(s_ln[opt_key]).strip()
+
+
 def merge_with_local_sync_state(client_payload: dict) -> dict:
     """Thread-safely merge incoming items & SM-2 progressMap into sync_state.json by latest updatedAt."""
     now_ms = int(time.time() * 1000)
@@ -447,8 +479,11 @@ def merge_with_local_sync_state(client_payload: dict) -> dict:
                 srv_ts = _extract_ts(srv_dlg)
                 if inc_ts > srv_ts:
                     dlg_copy["id"] = canon_did
+                    _fill_missing_dialogue_line_fields(dlg_copy, srv_dlg)
                     dlg_list[match_idx] = dlg_copy
                     updated_count += 1
+                else:
+                    _fill_missing_dialogue_line_fields(srv_dlg, dlg_copy)
 
         srv_items["dialogues"] = dlg_list
 
@@ -496,6 +531,352 @@ def merge_with_local_sync_state(client_payload: dict) -> dict:
                 "totalProgress": len(srv_prog),
             },
         }
+
+
+def _sanitize_audio_id(raw: str, prefix: str = "c") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]", "_", str(raw or "").strip())
+    return cleaned or f"{prefix}_item"
+
+
+def _normalize_speaker_gender(raw) -> str:
+    g = str(raw or "").strip().lower()
+    if g in ("male", "m"):
+        return "male"
+    if g in ("female", "f"):
+        return "female"
+    return "unknown"
+
+
+def _dialogue_speaker_key(line: dict) -> str:
+    s = str(line.get("speaker") or "").strip()
+    if s:
+        return s
+    n = str(line.get("name") or "").strip()
+    return n or "A"
+
+
+def _assign_bg_dialogue_voices(lines: list) -> dict:
+    """Assign natural Multilingual Neural voices per speaker in a dialogue by gender."""
+    speakers = []
+    by_key = {}
+    for line in lines or []:
+        if not isinstance(line, dict):
+            continue
+        k = _dialogue_speaker_key(line)
+        g = _normalize_speaker_gender(line.get("gender"))
+        if k not in by_key:
+            sp = {"key": k, "gender": g}
+            by_key[k] = sp
+            speakers.append(sp)
+        elif g != "unknown" and by_key[k]["gender"] == "unknown":
+            by_key[k]["gender"] = g
+
+    male_idx = 0
+    female_idx = 0
+    unknown_turn = 0
+    voice_map = {}
+
+    for sp in speakers:
+        g = sp["gender"]
+        if g == "male":
+            voice_map[sp["key"]] = BG_MALE_VOICES[male_idx % len(BG_MALE_VOICES)]
+            male_idx += 1
+        elif g == "female":
+            voice_map[sp["key"]] = BG_FEMALE_VOICES[female_idx % len(BG_FEMALE_VOICES)]
+            female_idx += 1
+        else:
+            if unknown_turn % 2 == 0:
+                voice_map[sp["key"]] = BG_MALE_VOICES[male_idx % len(BG_MALE_VOICES)]
+                male_idx += 1
+            else:
+                voice_map[sp["key"]] = BG_FEMALE_VOICES[female_idx % len(BG_FEMALE_VOICES)]
+                female_idx += 1
+            unknown_turn += 1
+
+    return voice_map
+
+
+def _resolve_local_audio_target(existing_audio_url, default_filename: str):
+    """Return (rel_url, abs_path) strictly inside PACKS_AUDIO_DIR."""
+    raw = str(existing_audio_url or "").strip().replace("\\", "/")
+    fname = ""
+    if raw.startswith("packs/audio/") and raw.lower().endswith(".mp3"):
+        candidate = raw[len("packs/audio/"):]
+        if candidate and "/" not in candidate and ".." not in candidate and os.path.basename(candidate) == candidate:
+            fname = candidate
+    if not fname:
+        fname = default_filename
+    rel_url = f"packs/audio/{fname}"
+    abs_path = os.path.join(PACKS_AUDIO_DIR, fname)
+    return rel_url, abs_path
+
+
+def _collect_sync_audio_plan(items_dict: dict):
+    """Scan words, sentences, and dialogues in sync_state.json for missing MP3s or unlinked existing MP3s."""
+    jobs = []
+    ready_links = []
+    seen_out_paths = set()
+
+    for sec in BG_AUDIO_CARD_SECTIONS:
+        for card in items_dict.get(sec) or []:
+            if not isinstance(card, dict):
+                continue
+            text = str(card.get("en") or "").strip()
+            raw_id = str(card.get("id") or "").strip()
+            if not text or not raw_id:
+                continue
+            cid = _sanitize_audio_id(raw_id, sec[0])
+            rel_url, abs_path = _resolve_local_audio_target(card.get("audioUrl"), f"{cid}.mp3")
+            if os.path.isfile(abs_path) and os.path.getsize(abs_path) > 0:
+                if card.get("audioUrl") != rel_url:
+                    ready_links.append(("card", sec, raw_id, None, rel_url, abs_path))
+                continue
+            if abs_path in seen_out_paths:
+                continue
+            seen_out_paths.add(abs_path)
+            jobs.append({
+                "kind": "card",
+                "sec": sec,
+                "id": raw_id,
+                "line_idx": None,
+                "rel_url": rel_url,
+                "out_path": abs_path,
+                "text": text,
+                "voice": BG_DEFAULT_CARD_VOICE,
+            })
+
+    for dlg in items_dict.get("dialogues") or []:
+        if not isinstance(dlg, dict):
+            continue
+        raw_did = str(dlg.get("id") or "").strip()
+        if not raw_did:
+            continue
+        did = _sanitize_audio_id(raw_did, "d")
+        lines = dlg.get("lines") or []
+        voice_map = _assign_bg_dialogue_voices(lines)
+        for line_idx, line in enumerate(lines):
+            if not isinstance(line, dict):
+                continue
+            l_text = str(line.get("en") or "").strip()
+            if not l_text:
+                continue
+            sp_key = _dialogue_speaker_key(line)
+            voice = voice_map.get(sp_key, BG_DEFAULT_CARD_VOICE)
+            rel_url, abs_path = _resolve_local_audio_target(line.get("audioUrl"), f"{did}_{line_idx}.mp3")
+            if os.path.isfile(abs_path) and os.path.getsize(abs_path) > 0:
+                if line.get("audioUrl") != rel_url:
+                    ready_links.append(("dialogue_line", "dialogues", raw_did, line_idx, rel_url, abs_path))
+                continue
+            if abs_path in seen_out_paths:
+                continue
+            seen_out_paths.add(abs_path)
+            jobs.append({
+                "kind": "dialogue_line",
+                "sec": "dialogues",
+                "id": raw_did,
+                "line_idx": line_idx,
+                "rel_url": rel_url,
+                "out_path": abs_path,
+                "text": l_text,
+                "voice": voice,
+            })
+
+    return jobs, ready_links
+
+
+def _apply_ready_audio_links(links: list):
+    """Thread-safely record audioUrl on synced items whose MP3 files exist on disk."""
+    if not links:
+        return
+    with SYNC_LOCK:
+        state = _load_sync_state_unlocked()
+        srv_items = state["items"]
+        now_ms = max(int(time.time() * 1000), int(state.get("updatedAt") or 0) + 1)
+        changed = False
+
+        cards_by_sec_id = {}
+        for sec in BG_AUDIO_CARD_SECTIONS:
+            cards_by_sec_id[sec] = {
+                str(c.get("id") or "").strip(): c
+                for c in (srv_items.get(sec) or [])
+                if isinstance(c, dict) and str(c.get("id") or "").strip()
+            }
+        dlgs_by_id = {
+            str(d.get("id") or "").strip(): d
+            for d in (srv_items.get("dialogues") or [])
+            if isinstance(d, dict) and str(d.get("id") or "").strip()
+        }
+
+        for kind, sec, item_id, line_idx, rel_url, abs_path in links:
+            if not (os.path.isfile(abs_path) and os.path.getsize(abs_path) > 0):
+                continue
+            if kind == "card":
+                card = cards_by_sec_id.get(sec, {}).get(item_id)
+                if card is not None and card.get("audioUrl") != rel_url:
+                    card["audioUrl"] = rel_url
+                    card["updatedAt"] = now_ms
+                    changed = True
+            elif kind == "dialogue_line":
+                dlg = dlgs_by_id.get(item_id)
+                lines = dlg.get("lines") if isinstance(dlg, dict) else None
+                if isinstance(lines, list) and isinstance(line_idx, int) and 0 <= line_idx < len(lines):
+                    ln = lines[line_idx]
+                    if isinstance(ln, dict) and ln.get("audioUrl") != rel_url:
+                        ln["audioUrl"] = rel_url
+                        dlg["updatedAt"] = now_ms
+                        changed = True
+
+        if changed:
+            state["updatedAt"] = now_ms
+            _save_sync_state_unlocked(state)
+
+
+async def _synthesize_bg_jobs_async(jobs: list) -> tuple:
+    """Synthesize missing MP3 jobs quietly with natural +0Hz pitch; stop early if offline."""
+    import edge_tts
+
+    os.makedirs(PACKS_AUDIO_DIR, exist_ok=True)
+    completed_links = []
+    failed_count = 0
+    consecutive_failures = 0
+    last_error = ""
+
+    for job in jobs:
+        out_path = job["out_path"]
+        if os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+            completed_links.append((
+                job["kind"], job["sec"], job["id"], job["line_idx"], job["rel_url"], out_path
+            ))
+            continue
+
+        tmp_path = out_path + ".bg.tmp"
+        succeeded = False
+        for attempt in range(2):
+            try:
+                comm = edge_tts.Communicate(
+                    text=job["text"],
+                    voice=job["voice"],
+                    rate="+0%",
+                    pitch="+0Hz",
+                )
+                await comm.save(tmp_path)
+                if os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 0:
+                    os.replace(tmp_path, out_path)
+                    completed_links.append((
+                        job["kind"], job["sec"], job["id"], job["line_idx"], job["rel_url"], out_path
+                    ))
+                    succeeded = True
+                    consecutive_failures = 0
+                    break
+                raise RuntimeError("empty MP3 output")
+            except Exception as exc:  # noqa: BLE001
+                last_error = str(exc)
+                if os.path.isfile(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
+                if attempt == 0:
+                    await asyncio.sleep(0.8)
+
+        if not succeeded:
+            failed_count += 1
+            consecutive_failures += 1
+            if consecutive_failures >= 3:
+                log(
+                    f"background audio paused after {consecutive_failures} consecutive edge-tts failures "
+                    f"(offline or service unreachable): {last_error[:200]}"
+                )
+                break
+
+    return completed_links, failed_count, last_error
+
+
+def _generate_missing_audio_for_sync_state():
+    """Inspect sync_state.json and quietly synthesize any missing MP3 files via edge-tts."""
+    with SYNC_LOCK:
+        state = _load_sync_state_unlocked()
+
+    jobs, ready_links = _collect_sync_audio_plan(state.get("items") or {})
+    if ready_links:
+        try:
+            _apply_ready_audio_links(ready_links)
+        except Exception as exc:  # noqa: BLE001
+            log(f"background audio link update error: {exc}")
+
+    if not jobs:
+        return
+
+    try:
+        import edge_tts as _check_edge_tts  # noqa: F401
+    except ImportError as exc:
+        log(f"background audio skipped (edge-tts not installed): {exc}")
+        return
+
+    try:
+        completed_links, failed_count, last_error = asyncio.run(_synthesize_bg_jobs_async(jobs))
+    except Exception as exc:  # noqa: BLE001
+        log(f"background audio synthesis failed quietly: {exc}")
+        return
+
+    if completed_links:
+        try:
+            _apply_ready_audio_links(completed_links)
+        except Exception as exc:  # noqa: BLE001
+            log(f"background audio post-save link error: {exc}")
+
+    if completed_links or failed_count:
+        msg = f"background audio pass: generated={len(completed_links)}, failed={failed_count}, total_missing={len(jobs)}"
+        if failed_count and last_error:
+            msg += f" (last_error={last_error[:160]})"
+        log(msg)
+
+
+def _background_sync_audio_worker():
+    """Single-flight background worker protected by AUDIO_GEN_LOCK."""
+    global _audio_rescan_pending
+    if not AUDIO_GEN_LOCK.acquire(blocking=False):
+        return
+    try:
+        while True:
+            with _AUDIO_RESCAN_LOCK:
+                _audio_rescan_pending = False
+            _generate_missing_audio_for_sync_state()
+            with _AUDIO_RESCAN_LOCK:
+                if not _audio_rescan_pending:
+                    break
+    except Exception as exc:  # noqa: BLE001
+        log(f"background audio worker error: {exc}")
+    finally:
+        AUDIO_GEN_LOCK.release()
+        with _AUDIO_RESCAN_LOCK:
+            still_pending = _audio_rescan_pending
+        if still_pending and not AUDIO_GEN_LOCK.locked():
+            try:
+                threading.Thread(
+                    target=_background_sync_audio_worker,
+                    name="qabas-bg-audio-gen",
+                    daemon=True,
+                ).start()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def trigger_background_sync_audio():
+    """Schedule non-blocking background MP3 generation in a daemon thread after a successful /sync."""
+    global _audio_rescan_pending
+    try:
+        with _AUDIO_RESCAN_LOCK:
+            _audio_rescan_pending = True
+        if AUDIO_GEN_LOCK.locked():
+            return
+        threading.Thread(
+            target=_background_sync_audio_worker,
+            name="qabas-bg-audio-gen",
+            daemon=True,
+        ).start()
+    except Exception as exc:  # noqa: BLE001
+        log(f"could not start background audio thread: {exc}")
 
 
 class QabasHandler(BaseHTTPRequestHandler):
@@ -592,6 +973,7 @@ class QabasHandler(BaseHTTPRequestHandler):
                 return
             merged = merge_with_local_sync_state(data)
             self._json(200, merged)
+            trigger_background_sync_audio()
         except Exception as exc:  # noqa: BLE001
             log(f"sync error: {exc}")
             self._json(400, {"ok": False, "error": "sync_failed", "message": str(exc)[:200]})
