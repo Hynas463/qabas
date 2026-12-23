@@ -14,13 +14,18 @@ function showToast(msg, ms = 2600) {
 
 function openDrawer() {
   pushNavHistoryStep();
-  document.getElementById('sideDrawer').classList.remove('translate-x-full');
-  document.getElementById('drawerBackdrop').classList.remove('opacity-0', 'pointer-events-none');
+  const dr = document.getElementById('sideDrawer');
+  const bd = document.getElementById('drawerBackdrop');
+  if (dr) dr.classList.remove('translate-x-full');
+  if (bd) bd.classList.remove('opacity-0', 'pointer-events-none');
   updateFavBadges();
+  updateDrawerNewCardsBadge();
 }
 function closeDrawer() {
-  document.getElementById('sideDrawer').classList.add('translate-x-full');
-  document.getElementById('drawerBackdrop').classList.add('opacity-0', 'pointer-events-none');
+  const dr = document.getElementById('sideDrawer');
+  const bd = document.getElementById('drawerBackdrop');
+  if (dr) dr.classList.add('translate-x-full');
+  if (bd) bd.classList.add('opacity-0', 'pointer-events-none');
 }
 
 function applyTheme() {
@@ -282,12 +287,12 @@ function navigate(view, param = null, fromHistory = false) {
 }
 
 function getSettingsHeaderTitle() {
-  if (settingsSubPage === 'updates') return 'التحديثات وحزم المحتوى';
-  if (settingsSubPage === 'wifiSync') return 'المزامنة المحلية عبر Wi-Fi';
-  if (settingsSubPage === 'backup') return 'الأرشيف والنسخ الاحتياطي';
+  if (settingsSubPage === 'updates') return 'حول التطبيق';
+  if (settingsSubPage === 'wifiSync') return 'المزامنة';
+  if (settingsSubPage === 'backup') return 'الأرشيف';
   if (settingsSubPage === 'share') return 'مشاركة وحزمة الهاتف';
   if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
-  if (settingsSubPage === 'audio') return 'الصوت والخادم المحلي';
+  if (settingsSubPage === 'audio') return 'الصوت';
   if (settingsSubPage === 'appearance') return 'المظهر';
   if (settingsSubPage === 'about') return 'حول التطبيق';
   return 'الإعدادات';
@@ -297,19 +302,21 @@ function updateHeaderAndNav() {
   const leftBtn = document.getElementById('headerLeftBtn');
   const titleEl = document.getElementById('headerTitle');
   const isMain = (currentView === 'home' || (currentView === 'globalReview' && !reviewSessionActive) || currentView === 'dictation');
-  leftBtn.textContent = isMain ? '☰' : '→';
+  if (leftBtn) leftBtn.textContent = isMain ? '☰' : '→';
 
-  if (currentView === 'home') titleEl.textContent = APP_NAME;
-  else if (currentView === 'section') {
-    titleEl.textContent = activeDialogueId ? 'تفاصيل المحادثة' : (SECTION_META[currentSection]?.label || APP_NAME);
-  } else if (currentView === 'dictation') titleEl.textContent = 'الإملاء';
-  else if (currentView === 'archive') titleEl.textContent = 'الأرشيف والاستيراد';
-  else if (currentView === 'settings') titleEl.textContent = getSettingsHeaderTitle();
-  else if (currentView === 'offline') titleEl.textContent = 'التخزين بدون إنترنت';
-  else if (currentView === 'stats') titleEl.textContent = 'التقدّم والإحصاءات';
-  else if (currentView === 'favorites') titleEl.textContent = 'المفضّلة الشاملة';
-  else if (currentView === 'privacy') titleEl.textContent = 'الخصوصية والأمان';
-  else if (currentView === 'globalReview') titleEl.textContent = reviewSessionActive ? getReviewScopeTitle() : 'المراجعة';
+  if (titleEl) {
+    if (currentView === 'home') titleEl.textContent = APP_NAME;
+    else if (currentView === 'section') {
+      titleEl.textContent = activeDialogueId ? 'تفاصيل المحادثة' : (SECTION_META[currentSection]?.label || APP_NAME);
+    } else if (currentView === 'dictation') titleEl.textContent = 'الإملاء';
+    else if (currentView === 'archive') titleEl.textContent = 'الأرشيف والاستيراد';
+    else if (currentView === 'settings') titleEl.textContent = getSettingsHeaderTitle();
+    else if (currentView === 'offline') titleEl.textContent = 'التخزين بدون إنترنت';
+    else if (currentView === 'stats') titleEl.textContent = 'التقدّم والإحصاءات';
+    else if (currentView === 'favorites') titleEl.textContent = 'المفضّلة الشاملة';
+    else if (currentView === 'privacy') titleEl.textContent = 'الخصوصية والأمان';
+    else if (currentView === 'globalReview') titleEl.textContent = reviewSessionActive ? getReviewScopeTitle() : 'المراجعة';
+  }
 
   const dueAll = getDueItems('all').length;
   const isStudyActive = (currentView === 'home' || currentView === 'section');
@@ -1658,15 +1665,150 @@ function openSettingsSubPage(sub) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function openUpdatesFromDrawer() {
-  closeDrawer();
-  returnToSettings = false;
-  openedSubPageFromDrawer = true;
-  settingsSubPage = 'updates';
-  navigate('settings');
-  if (!updatesState.checking && !updatesState.lastCheckedAt) {
-    checkUpdatesAndPacks(true);
+let drawerNewCardsBusy = false;
+
+function getPendingNewCardsInfo() {
+  const packs = Array.isArray(updatesState?.catalog?.packs) ? updatesState.catalog.packs : [];
+  let pendingPacks = 0;
+  let pendingItems = 0;
+  packs.forEach(p => {
+    const st = getPackInstallState(p);
+    if (st.code !== 'up_to_date') {
+      pendingPacks += 1;
+      pendingItems += Math.max(0, Number(p.itemCount) || 0);
+    }
+  });
+  return { totalPacks: packs.length, pendingPacks, pendingItems, hasUpdate: pendingPacks > 0 };
+}
+
+function updateDrawerNewCardsBadge() {
+  const btn = document.getElementById('drawerNewCardsBtn');
+  const icon = document.getElementById('drawerNewCardsIcon');
+  const badge = document.getElementById('drawerNewCardsBadge');
+  if (!btn || !icon || !badge) return;
+
+  btn.disabled = drawerNewCardsBusy;
+  btn.classList.toggle('opacity-70', drawerNewCardsBusy);
+  if (drawerNewCardsBusy) {
+    icon.innerHTML = '<span class="qabas-spinner text-teal-500" aria-hidden="true"></span>';
+    badge.textContent = 'جارٍ الفحص...';
+    badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 bg-teal-500/15 text-teal-600 dark:text-teal-400';
+    return;
   }
+
+  icon.textContent = '✨';
+  const info = getPendingNewCardsInfo();
+  if (info.hasUpdate) {
+    badge.textContent = info.pendingItems > 0 ? `+${info.pendingItems}` : 'جديد';
+    badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 bg-teal-500 text-slate-950';
+  } else if (info.totalPacks > 0 && updatesState.lastCheckedAt) {
+    badge.textContent = 'محدّث';
+    badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+  } else {
+    badge.textContent = '';
+    badge.className = 'hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0';
+  }
+}
+
+async function fetchNewCardsFromDrawer() {
+  if (drawerNewCardsBusy) return;
+  if (!navigator.onLine) {
+    showToast('لا يوجد اتصال للفحص');
+    return;
+  }
+
+  drawerNewCardsBusy = true;
+  updateDrawerNewCardsBadge();
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const manifestUrl = `./packs/manifest.json?t=${Date.now()}`;
+    const res = await fetch(manifestUrl, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_manifest');
+
+    const catalog = {
+      appVersion: String(data.appVersion || '').trim(),
+      updatedAt: String(data.updatedAt || '').trim(),
+      releaseNotes: Array.isArray(data.releaseNotes)
+        ? data.releaseNotes.map(n => String(n ?? '').trim()).filter(Boolean)
+        : [],
+      packs: Array.isArray(data.packs)
+        ? data.packs
+            .filter(p => p && p.id && p.title && p.url)
+            .map(p => ({
+              id: sanitizeId(p.id, 'pack'),
+              title: String(p.title).trim(),
+              description: String(p.description || '').trim(),
+              version: String(p.version || '1.0.0').trim(),
+              itemCount: Math.max(0, parseInt(p.itemCount, 10) || 0),
+              url: String(p.url).trim()
+            }))
+        : []
+    };
+    updatesState.catalog = catalog;
+    try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}
+    updatesState.lastCheckedAt = new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
+
+    const pending = catalog.packs.filter(p => getPackInstallState(p).code !== 'up_to_date');
+    if (!pending.length) {
+      showToast('لديك أحدث البطاقات بالفعل ✓');
+      return;
+    }
+
+    let totalAdded = 0;
+    let totalUpdated = 0;
+    let installedAny = false;
+    let failedAny = false;
+
+    for (const pack of pending) {
+      const safeUrl = sanitizePackFetchUrl(pack.url);
+      if (!safeUrl) { failedAny = true; continue; }
+      try {
+        const bustUrl = `${safeUrl}${safeUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+        const pRes = await fetch(bustUrl, { cache: 'no-store', signal: ctrl.signal });
+        if (!pRes.ok) throw new Error(`HTTP ${pRes.status}`);
+        const packJson = await pRes.json();
+        const mergeRes = mergeContentPackPayload(packJson, `${pack.title} (v${pack.version})`, { silentToast: true });
+        if (!mergeRes || !mergeRes.ok) throw new Error('merge_failed');
+        totalAdded += Number(mergeRes.added) || 0;
+        totalUpdated += Number(mergeRes.updated) || 0;
+        installedPacks[pack.id] = {
+          version: pack.version,
+          title: pack.title,
+          installedAt: new Date().toISOString()
+        };
+        installedAny = true;
+      } catch {
+        failedAny = true;
+      }
+    }
+
+    if (installedAny) persistInstalledPacks();
+    if (totalAdded > 0) {
+      showToast(`أُضيفت ${totalAdded} بطاقة جديدة ✓`, 3400);
+      render();
+    } else if (totalUpdated > 0) {
+      showToast(`تم تحديث ${totalUpdated} بطاقة ✓`, 3200);
+      render();
+    } else if (failedAny && !installedAny) {
+      showToast('لا يوجد اتصال للفحص');
+    } else {
+      showToast('لديك أحدث البطاقات بالفعل ✓');
+    }
+  } catch {
+    showToast('لا يوجد اتصال للفحص');
+  } finally {
+    clearTimeout(timer);
+    drawerNewCardsBusy = false;
+    updateDrawerNewCardsBadge();
+  }
+}
+
+function openUpdatesFromDrawer() {
+  fetchNewCardsFromDrawer();
 }
 
 function openSettingsRoute(view) {
@@ -1674,26 +1816,22 @@ function openSettingsRoute(view) {
   navigate(view);
 }
 
-function formatRtlSettingsSubtitleHtml(rawText) {
-  const safe = escapeHtml(rawText);
-  // Isolate LTR version/address tokens (e.g. v1.2.3, 127.0.0.1:8765) and anchor bullet separators in RTL
-  // so UBA never merges "v1.2.3 • 1" into a single reversed LTR run.
-  return safe
-    .replace(/\b(v\d+(?:\.\d+)*|\d+\.\d+\.\d+\.\d+(?::\d+)?|\d+(?:\.\d+)?\s*(?:B|KB|MB|GB)|IndexedDB|JSON|SM-2)\b/g, '<bdi dir="ltr">$1</bdi>')
-    .replace(/\s*•\s*/g, '\u200F • \u200F');
-}
-
-function renderSettingsRow(id, icon, title, subtitle, onclickCode) {
+function renderSettingsRow(id, icon, title, badgeText, onclickCode, badgeTone = 'neutral') {
+  const toneCls = badgeTone === 'accent'
+    ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30'
+    : badgeTone === 'warn'
+      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+      : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8]';
   return `
     <button type="button" id="${escapeAttr(id)}" onclick="${onclickCode}" class="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-right hover:bg-slate-50 dark:hover:bg-[#182338] active:bg-slate-100 dark:active:bg-[#1c2840] transition">
       <div class="flex items-center gap-3 min-w-0">
         <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-lg flex items-center justify-center shrink-0">${icon}</div>
-        <div class="min-w-0">
-          <div class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(title)}</div>
-          <div dir="rtl" class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate mt-0.5">${formatRtlSettingsSubtitleHtml(subtitle)}</div>
-        </div>
+        <div class="font-extrabold text-sm text-slate-900 dark:text-white truncate">${escapeHtml(title)}</div>
       </div>
-      <span class="text-slate-400 dark:text-slate-500 font-extrabold text-base shrink-0 leading-none">&lt;</span>
+      <div class="flex items-center gap-2 shrink-0">
+        ${badgeText ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${toneCls}">${escapeHtml(badgeText)}</span>` : ''}
+        <span class="text-slate-400 dark:text-slate-500 font-extrabold text-base leading-none">&lt;</span>
+      </div>
     </button>
   `;
 }
@@ -1813,6 +1951,7 @@ async function checkUpdatesAndPacks(silentAuto = false) {
   } finally {
     clearTimeout(timer);
     updatesState.checking = false;
+    updateDrawerNewCardsBadge();
     if (currentView === 'settings') render();
   }
 }
@@ -1870,7 +2009,7 @@ async function downloadAndInstallPack(packId) {
   }
 }
 
-function renderUpdatesSettingsSubPage() {
+function renderAppVersionAndNotesCards() {
   const cat = (updatesState.catalog && typeof updatesState.catalog === 'object') ? updatesState.catalog : null;
   const remoteVer = cat?.appVersion ? `v${normalizeVerStr(cat.appVersion)}` : '';
   const hasRemoteNewer = !!(cat?.appVersion && compareVersions(cat.appVersion, APP_VERSION) > 0);
@@ -1878,126 +2017,75 @@ function renderUpdatesSettingsSubPage() {
   const notes = (Array.isArray(cat?.releaseNotes) && cat.releaseNotes.length)
     ? cat.releaseNotes
     : DEFAULT_RELEASE_NOTES;
-  const packs = Array.isArray(cat?.packs) ? cat.packs : [];
 
   return `
-    <div id="updatesSettingsView" class="space-y-4 animate-fade">
-      ${hasWaitingSw ? `
-        <div id="settingsSwWaitingBox" class="p-4 rounded-2xl bg-teal-500/15 border border-teal-500/45 space-y-2.5">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <div class="font-extrabold text-xs sm:text-sm text-teal-700 dark:text-teal-300">✨ يتوفر تحديث جديد للتطبيق جاهز للتفعيل</div>
-            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500 text-slate-950">اختياري</span>
+    ${hasWaitingSw ? `
+      <div id="settingsSwWaitingBox" class="p-4 rounded-2xl bg-teal-500/15 border border-teal-500/45 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="font-extrabold text-xs sm:text-sm text-teal-700 dark:text-teal-300">✨ يتوفر تحديث جديد للتطبيق جاهز للتفعيل</div>
+          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500 text-slate-950">اختياري</span>
+        </div>
+        <div class="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">تقدّمك في المراجعة (<span class="en-text">SM-2</span>) وبطاقاتك وصوتياتك المحفوظة محلياً لن تتأثر بالتحديث.</div>
+        <button type="button" id="btnSettingsApplySwUpdate" onclick="applyWaitingServiceWorker()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition">يتوفر تحديث جديد للتطبيق — تحديث الآن</button>
+      </div>
+    ` : ''}
+
+    <!-- App Version & Check Updates Card -->
+    <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="space-y-0.5">
+          <div class="font-extrabold text-sm">🚀 حالة إصدار التطبيق</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">
+            الإصدار الحالي: <span class="en-text font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(APP_VERSION)}</span>
+            ${remoteVer ? ` • أحدث إصدار متاح: <span class="en-text font-extrabold ${hasRemoteNewer ? 'text-amber-500' : 'text-emerald-500'}">${escapeHtml(remoteVer)}</span>` : ''}
           </div>
-          <div class="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">تقدّمك في المراجعة (<span class="en-text">SM-2</span>) وبطاقاتك وصوتياتك المحفوظة محلياً لن تتأثر بالتحديث.</div>
-          <button type="button" id="btnSettingsApplySwUpdate" onclick="applyWaitingServiceWorker()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition">يتوفر تحديث جديد للتطبيق — تحديث الآن</button>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${hasWaitingSw || hasRemoteNewer ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}">
+          ${hasWaitingSw || hasRemoteNewer ? '● يتوفر تحديث' : '● محدّث'}
+        </span>
+      </div>
+
+      <button type="button" id="btnCheckUpdates" onclick="checkUpdatesAndPacks(false)" ${updatesState.checking ? 'disabled' : ''} class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${updatesState.checking ? 'opacity-60 cursor-wait' : ''}">
+        ${updatesState.checking ? '⏳ جارٍ فحص التحديثات...' : '🔄 فحص التحديثات'}
+      </button>
+
+      ${updatesState.lastCheckedAt ? `<div class="text-[11px] text-slate-400 font-semibold">آخر فحص ناجح: ${escapeHtml(updatesState.lastCheckedAt)}</div>` : ''}
+
+      ${updatesState.offlineNotice ? `
+        <div id="updatesOfflineNotice" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold leading-relaxed">
+          📡 ${escapeHtml(updatesState.offlineNotice)}
         </div>
       ` : ''}
 
-      <!-- App Version & Check Updates Card -->
-      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="space-y-0.5">
-            <div class="font-extrabold text-sm">🚀 حالة إصدار التطبيق</div>
-            <div class="text-xs text-slate-500 dark:text-[#94a3b8]">
-              الإصدار الحالي: <span class="en-text font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(APP_VERSION)}</span>
-              ${remoteVer ? ` • أحدث إصدار متاح: <span class="en-text font-extrabold ${hasRemoteNewer ? 'text-amber-500' : 'text-emerald-500'}">${escapeHtml(remoteVer)}</span>` : ''}
-            </div>
-          </div>
-          <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${hasWaitingSw || hasRemoteNewer ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}">
-            ${hasWaitingSw || hasRemoteNewer ? '● يتوفر تحديث' : '● محدّث'}
-          </span>
+      ${updatesState.errorNotice ? `
+        <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold leading-relaxed">
+          ⚠️ ${escapeHtml(updatesState.errorNotice)}
         </div>
+      ` : ''}
+    </section>
 
-        <button type="button" id="btnCheckUpdates" onclick="checkUpdatesAndPacks(false)" ${updatesState.checking ? 'disabled' : ''} class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${updatesState.checking ? 'opacity-60 cursor-wait' : ''}">
-          ${updatesState.checking ? '⏳ جارٍ فحص التحديثات...' : '🔄 فحص التحديثات'}
-        </button>
+    <!-- What's New / Release Notes -->
+    <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-extrabold text-sm">📋 ما الجديد؟</h2>
+        <span class="en-text text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8]">${escapeHtml(remoteVer || APP_VERSION)}</span>
+      </div>
+      <ul class="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        ${notes.map(note => `
+          <li class="flex items-start gap-2">
+            <span class="text-teal-500 font-extrabold shrink-0">•</span>
+            <span>${escapeHtml(note)}</span>
+          </li>
+        `).join('')}
+      </ul>
+    </section>
+  `;
+}
 
-        ${updatesState.lastCheckedAt ? `<div class="text-[11px] text-slate-400 font-semibold">آخر فحص ناجح: ${escapeHtml(updatesState.lastCheckedAt)}</div>` : ''}
-
-        ${updatesState.offlineNotice ? `
-          <div id="updatesOfflineNotice" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold leading-relaxed">
-            📡 ${escapeHtml(updatesState.offlineNotice)}
-          </div>
-        ` : ''}
-
-        ${updatesState.errorNotice ? `
-          <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold leading-relaxed">
-            ⚠️ ${escapeHtml(updatesState.errorNotice)}
-          </div>
-        ` : ''}
-      </section>
-
-      <!-- What's New / Release Notes -->
-      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="font-extrabold text-sm">📋 ما الجديد؟</h2>
-          <span class="en-text text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8]">${escapeHtml(remoteVer || APP_VERSION)}</span>
-        </div>
-        <ul class="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          ${notes.map(note => `
-            <li class="flex items-start gap-2">
-              <span class="text-teal-500 font-extrabold shrink-0">•</span>
-              <span>${escapeHtml(note)}</span>
-            </li>
-          `).join('')}
-        </ul>
-      </section>
-
-      <!-- Downloadable Content Packs -->
-      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <div class="space-y-0.5">
-          <h2 class="font-extrabold text-sm">📦 حزم المحتوى الاختيارية</h2>
-          <p class="text-[11px] text-slate-500 dark:text-[#94a3b8]">تُدمج البطاقات الجديدة وتُستكمل الحقول النصية الناقصة (مثل النطق المعرّب) تلقائياً دون تكرار ودون المساس بجدول <span class="en-text">SM-2</span> أو المفضّلة.</p>
-        </div>
-
-        ${packs.length ? `
-          <div class="space-y-3">
-            ${packs.map(p => {
-              const st = getPackInstallState(p);
-              const isBusy = updatesState.downloadingPackId === p.id;
-              const badgeCls = st.code === 'up_to_date'
-                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                : st.code === 'update_available'
-                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                  : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8] border-slate-200 dark:border-[#24324a]';
-              const btnCls = st.code === 'up_to_date'
-                ? 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#24324a]'
-                : st.code === 'update_available'
-                  ? 'bg-indigo-500 text-white'
-                  : 'bg-teal-500 text-slate-950';
-              const btnLabel = isBusy
-                ? '⏳ جارٍ التنزيل والدمج...'
-                : st.code === 'up_to_date'
-                  ? '✓ محدّثة (إعادة دمج الناقص)'
-                  : st.code === 'update_available'
-                    ? `🔄 تحديث الحزمة (v${p.version})`
-                    : '📥 تنزيل الحزمة';
-              const fb = updatesState.packFeedback && updatesState.packFeedback[p.id];
-
-              return `
-                <article class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2.5">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">${escapeHtml(p.title)}</div>
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${badgeCls}">${escapeHtml(st.label)}</span>
-                  </div>
-                  ${p.description ? `<p class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">${escapeHtml(p.description)}</p>` : ''}
-                  <div class="flex items-center gap-2 flex-wrap text-[11px] font-bold">
-                    <span class="en-text px-2 py-0.5 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-teal-600 dark:text-teal-400">v${escapeHtml(p.version)}</span>
-                    ${st.installedVer && st.installedVer !== p.version ? `<span class="en-text text-[10px] text-slate-400">المثبّتة: v${escapeHtml(st.installedVer)}</span>` : ''}
-                    <span class="px-2 py-0.5 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300">${p.itemCount} عنصر</span>
-                  </div>
-                  <button type="button" data-pack-id="${escapeAttr(p.id)}" onclick="downloadPackFromBtn(this)" ${isBusy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl text-xs font-extrabold active:scale-[0.99] transition ${btnCls} ${isBusy ? 'opacity-60 cursor-wait' : ''}">${escapeHtml(btnLabel)}</button>
-                  ${fb ? `<div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">${escapeHtml(fb)}</div>` : ''}
-                </article>
-              `;
-            }).join('')}
-          </div>
-        ` : `
-          <div class="p-5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 dark:text-[#94a3b8] font-bold">
-            اضغط «فحص التحديثات» أعلاه لعرض الحزم المتاحة للتنزيل.
-          </div>
-        `}
-      </section>
+function renderUpdatesSettingsSubPage() {
+  return `
+    <div id="updatesSettingsView" class="space-y-4 animate-fade">
+      ${renderAppVersionAndNotesCards()}
     </div>
   `;
 }
@@ -2257,67 +2345,22 @@ function renderSettings() {
   if (settingsSubPage === 'about') {
     return `
       <div class="space-y-4 animate-fade">
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
-          <div class="font-extrabold text-sm">ℹ️ حول التطبيق</div>
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-500 dark:text-[#94a3b8]">اسم التطبيق</span>
-            <span class="font-extrabold">${APP_NAME}</span>
-          </div>
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-500 dark:text-[#94a3b8]">الإصدار</span>
-            <span class="en-text font-extrabold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-400 border border-teal-500/25">${APP_VERSION}</span>
-          </div>
-          <div class="pt-2 border-t border-slate-100 dark:border-[#24324a] text-[11px] text-slate-500 dark:text-[#94a3b8] space-y-1">
-            <div class="font-bold text-slate-700 dark:text-slate-200">أبرز تحديثات ${APP_VERSION}:</div>
-            <div>• إذابة قسم «الدراسة» (4 أقسام رئيسية): مصطلحاته صارت في الكلمات ← «مصطلحات الدراسة»، وأُضيف موضوع «جمل علمية وتعريفات» في الجمل. تبويب «مراجعة» يعرض الآن اختيار الجلسة (شاملة / حسب القسم / جلساتي المخصصة)، وتوضيح الفرق بين استعادة النسخة الشاملة في الإعدادات واستيراد المحتوى في الأرشيف.</div>
-            <div>• تنظيم الشريط السفلي في 3 تبويبات مركّزة (دراسة، مراجعة بشارة المستحقات، إملاء)، وفصل مهام الدراسة عن التعديل والحذف، وتحويل التقدّم والإحصاءات لشاشة قراءة فقط، وبناء قائمة الإعدادات بأسلوب صفوف الهاتف مع قسم تحذيري منفصل للتصفير ونافذة تأكيد واضحة.</div>
-            <div>• تقسيم التطبيق إلى هيكلة ملفات معيارية نظيفة (index.html و css/styles.css ووحدات js/) مع تبويب «الإملاء» المستقل بـ 3 مستويات ومقارنة Damerau-Levenshtein والتحصين الشامل ضد XSS عبر سمات data-*.</div>
-            <div>• استيراد تلقائي عند الفتح من مجلد imports/ مع منع التكرار ونقل الملفات إلى imports/done/ على الرابط الثابت http://127.0.0.1:8765/.</div>
-          </div>
-        </div>
+        ${renderAppVersionAndNotesCards()}
         ${renderPrivacy()}
       </div>
     `;
   }
 
-  // Root Phone-Style Settings List
-  const curPackVer = typeof getStoredContentVersion === 'function' ? getStoredContentVersion() : 0;
+  // Simplified 5-Row Phone-Style Settings List
   const hasSwWaiting = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
-  const installedCount = Object.keys(installedPacks || {}).length;
-  const updatesStatus = hasSwWaiting
-    ? `✨ يتوفر تحديث جديد للتطبيق — اضغط للتحديث (${APP_VERSION})`
-    : `الإصدار الحالي ${APP_VERSION} • ${installedCount > 0 ? `${installedCount} حزمة مثبّتة` : 'فحص التحديثات وتنزيل الحزم'}`;
   const wifiConfigured = !!(normalizeWifiServerUrl(wifiSyncConfig.serverUrl) && String(wifiSyncConfig.pin || '').trim());
-  const wifiSyncStatus = wifiSyncConfig.lastSyncAt
-    ? `آخر مزامنة: ${wifiSyncConfig.lastSyncAt} • التلقائية: ${wifiSyncConfig.autoSync ? 'مفعّلة' : 'معطّلة'}`
-    : (wifiConfigured
-      ? `${wifiSyncConfig.serverUrl} • التلقائية: ${wifiSyncConfig.autoSync ? 'مفعّلة' : 'معطّلة'}`
-      : 'مزامنة البطاقات وتقدّم SM-2 مع الحاسوب عبر رمز PIN');
-  const statsStatus = `السلسلة: ${stats.streak} يوم • المستحقة اليوم: ${dueNow} • الإجمالي: ${stats.totalReviews} مراجعة`;
-  const shareStatus = `تصدير أو تحديث المحتوى فقط بدون التقدّم الشخصي${curPackVer > 0 ? ` (v${curPackVer})` : ''}`;
-  const archiveStatus = `${totalItems} عنصر محفوظ • نسخ احتياطي واستعادة شاملة (JSON)`;
-  const dictStatus = `التساهل مع علامات الترقيم: ${settings.dictationIgnorePunctuation ? 'مفعّل' : 'غير مفعّل'}`;
-  const srvState = !settings.localTtsEnabled ? 'معطّل'
-    : localTts.ok === true ? 'متصل ✓'
+  const wifiBadge = wifiSyncConfig.lastSyncAt ? 'مزامنة ✓' : (wifiConfigured ? 'جاهز' : '');
+  const srvBadge = !settings.localTtsEnabled ? 'معطّل'
+    : localTts.ok === true ? 'متصل'
     : localTts.ok === false ? 'غير متاح'
-    : 'جاهز للفحص';
-  const audioStatus = `127.0.0.1:8765 (${srvState}) • IndexedDB: ${ttsCacheStats.count} مقطع (${formatBytes(ttsCacheStats.bytes + audioBytes)})`;
-  const themeStatus = `${settings.theme === 'light' ? 'الفاتح' : 'الداكن'} • النطق المعرّب: ${settings.showPronAr !== false ? 'مفعّل' : 'مخفي'}`;
-  const aboutStatus = 'معلومات التطبيق والخصوصية وسجل التحديثات';
-
-  const reviewedEntries = [];
-  ['sentences', 'words', 'tenses'].forEach(sec => {
-    (items[sec] || []).forEach(it => {
-      if (progressMap[it.id]) reviewedEntries.push({ sec, item: it, p: progressMap[it.id] });
-    });
-  });
-  const fq = statsResetFilter.trim().toLowerCase();
-  const filteredReviewed = fq
-    ? reviewedEntries.filter(x =>
-        String(x.item.en || '').toLowerCase().includes(fq) ||
-        String(x.item.msa || '').toLowerCase().includes(fq)
-      )
-    : reviewedEntries;
+    : '';
+  const themeBadge = settings.theme === 'light' ? 'فاتح' : 'داكن';
+  const aboutBadge = hasSwWaiting ? 'تحديث' : APP_VERSION;
 
   return `
     <div class="space-y-5 animate-fade">
@@ -2331,70 +2374,14 @@ function renderSettings() {
         </div>
       ` : ''}
 
-      <!-- Phone-Style Clickable Settings Rows -->
+      <!-- Simplified 5-Item Phone-Style Settings List -->
       <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
-        ${renderSettingsRow('settingsRowUpdates', '🚀', 'التحديثات وحزم المحتوى', updatesStatus, "openSettingsSubPage('updates')")}
-        ${renderSettingsRow('settingsRowWifiSync', '📡', 'المزامنة المحلية عبر Wi-Fi', wifiSyncStatus, "openSettingsSubPage('wifiSync')")}
-        ${renderSettingsRow('settingsRowStats', '📊', 'التقدّم والإحصاءات', statsStatus, "openSettingsRoute('stats')")}
-        ${renderSettingsRow('settingsRowSharePack', '📱', 'مشاركة وحزمة الهاتف', shareStatus, "openSettingsSubPage('share')")}
-        ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف والاستيراد والنسخ الاحتياطي', archiveStatus, "openSettingsSubPage('backup')")}
-        ${renderSettingsRow('settingsRowDictation', '✍️', 'الإملاء والترقيم', dictStatus, "openSettingsSubPage('dictation')")}
-        ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت والخادم المحلي', audioStatus, "openSettingsSubPage('audio')")}
-        ${renderSettingsRow('settingsRowAppearance', '🎨', 'المظهر', themeStatus, "openSettingsSubPage('appearance')")}
-        ${renderSettingsRow('settingsRowAbout', 'ℹ️', 'حول التطبيق', aboutStatus, "openSettingsSubPage('about')")}
+        ${renderSettingsRow('settingsRowWifiSync', '📡', 'المزامنة', wifiBadge, "openSettingsSubPage('wifiSync')", wifiConfigured ? 'accent' : 'neutral')}
+        ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف', String(totalItems), "openSettingsSubPage('backup')")}
+        ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت', srvBadge, "openSettingsSubPage('audio')", localTts.ok === true ? 'accent' : 'neutral')}
+        ${renderSettingsRow('settingsRowAppearance', '🎨', 'المظهر', themeBadge, "openSettingsSubPage('appearance')")}
+        ${renderSettingsRow('settingsRowAbout', 'ℹ️', 'حول التطبيق', aboutBadge, "openSettingsSubPage('about')", hasSwWaiting ? 'warn' : 'neutral')}
       </div>
-
-      <!-- Separate Bottom Warning Section: Reset Actions -->
-      <section id="settingsDangerZone" class="p-4 rounded-2xl bg-rose-500/5 dark:bg-rose-950/20 border border-rose-500/35 space-y-3">
-        <div class="space-y-0.5">
-          <h2 class="font-extrabold text-sm text-rose-600 dark:text-rose-400">⚠️ منطقة التصفير وإعادة الضبط</h2>
-          <p class="text-[11px] text-slate-600 dark:text-slate-300">لا يمسّ التصفير الجمل أو الكلمات أو المحادثات أو الصوتيات المحفوظة في IndexedDB.</p>
-        </div>
-
-        <div class="space-y-2.5">
-          <button type="button" id="btnResetStudyOnly" onclick="openResetConfirmModal('study')" class="w-full p-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-right transition space-y-0.5">
-            <div class="text-xs font-extrabold text-amber-700 dark:text-amber-300">🔄 تصفير بطاقات الدراسة فقط</div>
-            <div class="text-[11px] text-slate-600 dark:text-slate-300">إرجاع جميع البطاقات إلى حالة جديدة وحذف جداول المراجعة مع بقاء الإحصاءات والصوتيات.</div>
-          </button>
-
-          <button type="button" id="btnResetAllProgress" onclick="openResetConfirmModal('all')" class="w-full p-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-right transition space-y-0.5">
-            <div class="text-xs font-extrabold text-rose-600 dark:text-rose-400">🗑️ تصفير التقدّم بالكامل</div>
-            <div class="text-[11px] text-slate-600 dark:text-slate-300">تصفير حالة البطاقات وجداول المراجعة وعدّادات الإحصاءات بالكامل دون حذف الأرشيف أو الصوتيات.</div>
-          </button>
-        </div>
-
-        <details class="rounded-xl bg-white/80 dark:bg-[#0b1220] border border-rose-500/25 p-3 space-y-3">
-          <summary class="text-xs font-extrabold cursor-pointer text-slate-700 dark:text-slate-200">🎯 إرجاع جزئي بحسب الوقت أو لبطاقات محددة (${reviewedEntries.length})</summary>
-          <div class="pt-2 space-y-3">
-            <div class="grid grid-cols-3 gap-2 text-xs font-extrabold">
-              <button type="button" onclick="resetProgressByWindow(1,'آخر ساعة')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر ساعة</button>
-              <button type="button" onclick="resetProgressByWindow(24,'آخر يوم')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر يوم</button>
-              <button type="button" onclick="resetProgressByWindow(168,'آخر أسبوع')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر أسبوع</button>
-            </div>
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-slate-500">تحديد بطاقات لإرجاعها للدراسة</span>
-                <button type="button" onclick="resetSelectedStatsCards()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">إرجاع المحدد (${statsSelectedCards.size})</button>
-              </div>
-              <input type="text" value="${escapeAttr(statsResetFilter)}" oninput="statsResetFilter=this.value; render()" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
-              <div class="max-h-52 overflow-y-auto space-y-1.5">
-                ${filteredReviewed.map(({ sec, item, p }) => {
-                  const checked = statsSelectedCards.has(item.id);
-                  return `
-                    <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#131c2e] cursor-pointer text-xs">
-                      <input type="checkbox" ${checked?'checked':''} data-card-id="${escapeAttr(item.id)}" onchange="toggleStatsSelectFromEl(this)" class="accent-teal-500 w-4 h-4 shrink-0" />
-                      <div class="min-w-0 flex-1">
-                        <div class="en-text font-bold truncate">${escapeHtml(item.en)}</div>
-                        <div class="text-[10px] text-slate-400 truncate">${SECTION_META[sec]?.label || sec} • الاستحقاق: ${escapeHtml(formatProgressDue(p))}</div>
-                      </div>
-                    </label>
-                  `;
-                }).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد بطاقات مُراجَعة حالياً.</div>`}
-              </div>
-            </div>
-          </div>
-        </details>
-      </section>
     </div>
   `;
 }
@@ -2607,6 +2594,20 @@ function renderStats() {
   const dueNowCount = getDueItems('all').length;
   const dialoguesCount = (items.dialogues || []).length;
 
+  const reviewedEntries = [];
+  studySections.forEach(sec => {
+    (items[sec] || []).forEach(it => {
+      if (progressMap[it.id]) reviewedEntries.push({ sec, item: it, p: progressMap[it.id] });
+    });
+  });
+  const fq = statsResetFilter.trim().toLowerCase();
+  const filteredReviewed = fq
+    ? reviewedEntries.filter(x =>
+        String(x.item.en || '').toLowerCase().includes(fq) ||
+        String(x.item.msa || '').toLowerCase().includes(fq)
+      )
+    : reviewedEntries;
+
   return `
     <div id="statsReadOnlyView" class="space-y-4 animate-fade">
       <!-- Section 1: Today & Archive Summary (Read-Only) -->
@@ -2674,6 +2675,55 @@ function renderStats() {
           `;
         }).join('')}
       </section>
+
+      <!-- Collapsed-by-default Reset Progress Section -->
+      <details id="statsResetAccordion" class="rounded-2xl bg-rose-500/5 dark:bg-rose-950/20 border border-rose-500/35 overflow-hidden">
+        <summary class="p-4 flex items-center justify-between gap-2 cursor-pointer font-extrabold text-sm text-rose-600 dark:text-rose-400">
+          <span>⚠️ إعادة ضبط التقدّم</span>
+          <span class="text-[11px] font-bold text-slate-400">عرض</span>
+        </summary>
+        <div class="px-4 pb-4 space-y-2.5 border-t border-rose-500/20 pt-3">
+          <button type="button" id="btnResetStudyOnly" onclick="openResetConfirmModal('study')" class="w-full p-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-right transition text-xs font-extrabold text-amber-700 dark:text-amber-300">
+            🔄 تصفير بطاقات الدراسة
+          </button>
+
+          <button type="button" id="btnResetAllProgress" onclick="openResetConfirmModal('all')" class="w-full p-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-right transition text-xs font-extrabold text-rose-600 dark:text-rose-400">
+            🗑️ تصفير التقدّم بالكامل
+          </button>
+
+          <details class="rounded-xl bg-white/80 dark:bg-[#0b1220] border border-rose-500/25 p-3 space-y-3">
+            <summary class="text-xs font-extrabold cursor-pointer text-slate-700 dark:text-slate-200">🎯 إرجاع جزئي (${reviewedEntries.length})</summary>
+            <div class="pt-2 space-y-3">
+              <div class="grid grid-cols-3 gap-2 text-xs font-extrabold">
+                <button type="button" onclick="resetProgressByWindow(1,'آخر ساعة')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر ساعة</button>
+                <button type="button" onclick="resetProgressByWindow(24,'آخر يوم')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر يوم</button>
+                <button type="button" onclick="resetProgressByWindow(168,'آخر أسبوع')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر أسبوع</button>
+              </div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-slate-500">تحديد بطاقات</span>
+                  <button type="button" onclick="resetSelectedStatsCards()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">إرجاع (${statsSelectedCards.size})</button>
+                </div>
+                <input type="text" value="${escapeAttr(statsResetFilter)}" oninput="statsResetFilter=this.value; render()" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
+                <div class="max-h-52 overflow-y-auto space-y-1.5">
+                  ${filteredReviewed.map(({ sec, item, p }) => {
+                    const checked = statsSelectedCards.has(item.id);
+                    return `
+                      <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#131c2e] cursor-pointer text-xs">
+                        <input type="checkbox" ${checked?'checked':''} data-card-id="${escapeAttr(item.id)}" onchange="toggleStatsSelectFromEl(this)" class="accent-teal-500 w-4 h-4 shrink-0" />
+                        <div class="min-w-0 flex-1">
+                          <div class="en-text font-bold truncate">${escapeHtml(item.en)}</div>
+                          <div class="text-[10px] text-slate-400 truncate">${SECTION_META[sec]?.label || sec} • الاستحقاق: ${escapeHtml(formatProgressDue(p))}</div>
+                        </div>
+                      </label>
+                    `;
+                  }).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد بطاقات مُراجَعة حالياً.</div>`}
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </details>
     </div>
   `;
 }

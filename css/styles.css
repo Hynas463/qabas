@@ -110,6 +110,18 @@ body {
 .qabas-card-soft-swap {
   animation: qabasSoftSwap 0.14s ease-out;
 }
+@keyframes qabasSpin {
+  to { transform: rotate(360deg); }
+}
+.qabas-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: qabasSpin 0.7s linear infinite;
+}
 .qabas-card-stable {
   min-height: 220px;
   transition: opacity 0.14s ease-out;

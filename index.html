@@ -102,8 +102,12 @@
         <span class="flex items-center gap-2.5"><span>⭐</span><span>المفضّلة الشاملة</span></span>
         <span id="drawerFavBadge" class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-[11px] font-extrabold">0</span>
       </button>
-      <button onclick="openUpdatesFromDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
-        <span>🚀</span><span>حزم المحتوى والتحديثات</span>
+      <button type="button" id="drawerNewCardsBtn" onclick="fetchNewCardsFromDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right transition">
+        <span class="flex items-center gap-2.5 min-w-0">
+          <span id="drawerNewCardsIcon" class="inline-flex items-center justify-center w-5 h-5 shrink-0">✨</span>
+          <span class="truncate">بطاقات جديدة</span>
+        </span>
+        <span id="drawerNewCardsBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0"></span>
       </button>
       <button onclick="openedSubPageFromDrawer=false; returnToSettings=false; settingsSubPage=null; navigate('settings'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
         <span>⚙️</span><span>الإعدادات</span>
