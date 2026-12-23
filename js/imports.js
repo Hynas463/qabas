@@ -90,7 +90,7 @@ function renderArchive() {
           ${lastImportReport ? `
             <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold space-y-1">
               <div class="text-teal-600 dark:text-teal-400">نتيجة الاستيراد (${escapeHtml(lastImportReport.fileName)}):</div>
-              <div>أُضيف: <span class="text-emerald-500 font-extrabold">${lastImportReport.added}</span> • تخطّي بسبب التكرار: <span class="text-amber-500 font-extrabold">${lastImportReport.skipped}</span></div>
+              <div>أُضيف: <span class="text-emerald-500 font-extrabold">${lastImportReport.added}</span>${lastImportReport.updated ? ` • حُدِّث/دُمج: <span class="text-teal-500 font-extrabold">${lastImportReport.updated}</span>` : ''} • تخطّي بسبب التكرار: <span class="text-amber-500 font-extrabold">${lastImportReport.skipped}</span></div>
             </div>
           ` : ''}
         </div>
@@ -1051,8 +1051,9 @@ async function runAiParse() {
 }
 
 function commitAiPreview() {
-  const existingEn = buildArchiveEnSet();
+  const existingMap = buildArchiveEnMap();
   const newBatch = [];
+  let updated = 0;
   let skipped = 0;
   const now = Date.now();
   aiPreviewRows.forEach((r, i) => {
@@ -1060,8 +1061,11 @@ function commitAiPreview() {
     const cleanEn = String(r.en).trim();
     const norm = normalizeEnKey(cleanEn);
     if (!norm) return;
-    if (existingEn.has(norm)) { skipped++; return; }
-    existingEn.add(norm);
+    if (existingMap.has(norm)) {
+      if (mergeImportedCardContext(existingMap.get(norm), r, null)) updated++;
+      else skipped++;
+      return;
+    }
     const obj = {
       id: `${aiTargetSection[0]}_${now}_${i}`,
       en: cleanEn, msa: String(r.msa).trim(), iraqi: String(r.iraqi || '').trim(),
@@ -1071,13 +1075,15 @@ function commitAiPreview() {
     if (r.pronAr !== undefined && String(r.pronAr).trim()) obj.pronAr = String(r.pronAr).trim();
     if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
     if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
+    existingMap.set(norm, obj);
     newBatch.push(obj);
   });
   if (newBatch.length) items[aiTargetSection].unshift(...newBatch);
   persistItems();
   closeModal();
   render();
-  showToast(`أُضيف ${newBatch.length} عنصر (جديد للدراسة) • تخطّي ${skipped} مكرر ✓`, 4000);
+  const updTag = updated > 0 ? ` • دُمج سياق ${updated}` : '';
+  showToast(`أُضيف ${newBatch.length} عنصر (جديد للدراسة)${updTag} • تخطّي ${skipped} مكرر ✓`, 4000);
 }
 
 function downloadSampleJson() {
@@ -1187,10 +1193,167 @@ function fillMissingDialogueLineFields(existingDlg, cleanDlg, keepTimestamp = fa
   return updated;
 }
 
-function mergeDuplicateMeta(prev, r) {
-  if (!prev) return;
-  fillMissingCardTextFields(prev, r);
+const GENERIC_IMPORT_TOPICS = new Set(['', 'عام', 'مستورد', 'مستورد ai']);
+
+function normalizeContextCmp(val) {
+  return String(val ?? '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function appendUniqueNoteLine(prev, rawLine) {
+  const candidate = String(rawLine ?? '').replace(/\s+/g, ' ').trim();
+  if (!candidate) return false;
+  const normCand = normalizeContextCmp(candidate);
+  if (!normCand) return false;
+
+  const rawLines = String(prev.note ?? '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const normExisting = normalizeContextCmp(rawLines[i]);
+    if (normExisting === normCand || normExisting.startsWith(normCand + ' — ')) {
+      return false;
+    }
+    if (normCand.startsWith(normExisting + ' — ') && /^سياق\s+[آاأ]خر\b/.test(normExisting)) {
+      rawLines[i] = candidate;
+      prev.note = rawLines.join('\n');
+      return true;
+    }
+  }
+
+  rawLines.push(candidate);
+  prev.note = rawLines.join('\n');
+  return true;
+}
+
+// Merges an imported duplicate-`en` row into an existing card WITHOUT creating a duplicate card
+// and WITHOUT touching SM-2 progressMap, due dates, status, or favorite:
+// - Backfills missing optional fields (pronAr, audioUrl, etc.).
+// - If incoming topic / msa / iraqi / note introduces a new meaning or context not already on the card,
+//   appends a concise deduplicated line into `prev.note`:
+//   "سياق آخر (<topic>): <msa> / <iraqi>" (+ " — <note>" when an imported note is present).
+function mergeImportedCardContext(prev, r, forceTopic = null) {
+  if (!prev || !r || typeof r !== 'object') return false;
+
+  const rawIncTopic = String(forceTopic || (r.topic !== undefined && r.topic !== null ? r.topic : '')).trim();
+  const incMsa = String(r.msa ?? '').trim();
+  const incIraqi = String(r.iraqi ?? '').trim();
+  const rawIncNote = String(r.note ?? '').trim();
+
+  const curTopicCmp = normalizeContextCmp(prev.topic);
+  const incTopicCmp = normalizeContextCmp(rawIncTopic);
+  const curMsaCmp = normalizeContextCmp(prev.msa);
+  const incMsaCmp = normalizeContextCmp(incMsa);
+  const curIraqiCmp = normalizeContextCmp(prev.iraqi);
+  const incIraqiCmp = normalizeContextCmp(incIraqi);
+
+  const incNoteLines = rawIncNote
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+  const preformattedCtxLines = [];
+  const plainIncNotes = [];
+  incNoteLines.forEach(line => {
+    if (/^سياق\s+[آاأ]خر\b/.test(line)) preformattedCtxLines.push(line);
+    else plainIncNotes.push(line);
+  });
+
+  const existingNoteLinesCmp = new Set(
+    String(prev.note ?? '')
+      .split(/\r?\n/)
+      .map(l => normalizeContextCmp(l))
+      .filter(Boolean)
+  );
+
+  const hasNewTopic = !!(incTopicCmp && !GENERIC_IMPORT_TOPICS.has(incTopicCmp) && incTopicCmp !== curTopicCmp);
+  const hasNewMsa = !!(incMsaCmp && incMsaCmp !== curMsaCmp);
+  const hasNewIraqi = !!(incIraqiCmp && curIraqiCmp && incIraqiCmp !== curIraqiCmp);
+  const hasAlternateSenseOrTopic = hasNewTopic || hasNewMsa || hasNewIraqi;
+
+  let changed = false;
+
+  // 1. Backfill missing fields. When incoming row represents a different meaning/topic, only backfill
+  //    headword-level fields (pronAr, audioUrl, etc.) so primary `iraqi`/`note` stay aligned with primary `msa`.
+  if (hasAlternateSenseOrTopic) {
+    const headwordFields = {
+      pronAr: r.pronAr,
+      audioUrl: r.audioUrl,
+      pos: r.pos,
+      kind: r.kind,
+      role: r.role,
+      formula: r.formula,
+      examples: r.examples,
+      exampleAudioUrls: r.exampleAudioUrls
+    };
+    if (fillMissingCardTextFields(prev, headwordFields, true)) changed = true;
+  } else {
+    const sameContextFields = Object.assign({}, r);
+    if (preformattedCtxLines.length) {
+      sameContextFields.note = plainIncNotes.join('\n');
+    }
+    if (fillMissingCardTextFields(prev, sameContextFields, true)) {
+      changed = true;
+      existingNoteLinesCmp.clear();
+      String(prev.note ?? '')
+        .split(/\r?\n/)
+        .map(l => normalizeContextCmp(l))
+        .filter(Boolean)
+        .forEach(c => existingNoteLinesCmp.add(c));
+    }
+  }
+
+  // 2. Append formatted alternate-context line if topic/msa/iraqi differs or a new distinct note exists.
+  const curNoteHasContent = existingNoteLinesCmp.size > 0;
+  const remainingPlainNotes = plainIncNotes.filter(line => {
+    const cmp = normalizeContextCmp(line);
+    return cmp && !existingNoteLinesCmp.has(cmp) && cmp !== curMsaCmp && cmp !== curIraqiCmp;
+  });
+
+  if (hasAlternateSenseOrTopic || (curNoteHasContent && remainingPlainNotes.length > 0)) {
+    const topicLabel = rawIncTopic || String(prev.topic || '').trim();
+    const header = topicLabel ? `سياق آخر (${topicLabel})` : 'سياق آخر';
+
+    let meaningPart = '';
+    if (incMsa && incIraqi && incIraqiCmp !== incMsaCmp) {
+      meaningPart = `${incMsa} / ${incIraqi}`;
+    } else {
+      meaningPart = incMsa || incIraqi;
+    }
+
+    const noteSuffix = remainingPlainNotes.join(' — ');
+    const body = (meaningPart && noteSuffix) ? `${meaningPart} — ${noteSuffix}` : (meaningPart || noteSuffix);
+
+    if (body) {
+      const formattedLine = `${header}: ${body}`;
+      if (appendUniqueNoteLine(prev, formattedLine)) {
+        changed = true;
+      }
+    }
+  }
+
+  // 3. Preserve any pre-formatted "سياق آخر (...)" lines carried inside r.note without duplication.
+  preformattedCtxLines.forEach(ctxLine => {
+    if (appendUniqueNoteLine(prev, ctxLine)) {
+      changed = true;
+    }
+  });
+
+  if (changed) {
+    prev.updatedAt = Date.now();
+  }
+  return changed;
+}
+
+function mergeDuplicateMeta(prev, r, forceTopic = null) {
+  if (!prev) return false;
+  const updated = mergeImportedCardContext(prev, r, forceTopic);
   if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
+  return updated;
 }
 
 // The dropdown section is only the DEFAULT; per-item `section`/`sec` in the JSON overrides it.
@@ -1206,6 +1369,7 @@ function handleImportFile(event, sec) {
       const existingMap = buildArchiveEnMap();
       const addedBySec = {};
       let added = 0;
+      let updated = 0;
       let skipped = 0;
       const now = Date.now();
       const looksLikeJson = f.name.toLowerCase().endsWith('.json') || text.startsWith('[') || text.startsWith('{');
@@ -1216,7 +1380,11 @@ function handleImportFile(event, sec) {
           const cleanEn = String(r.en).trim();
           const norm = normalizeEnKey(cleanEn);
           if (!norm) return;
-          if (existingMap.has(norm)) { mergeDuplicateMeta(existingMap.get(norm), r); skipped++; return; }
+          if (existingMap.has(norm)) {
+            if (mergeDuplicateMeta(existingMap.get(norm), r, forceTopic)) updated++;
+            else skipped++;
+            return;
+          }
           const obj = buildImportedObject(r, cleanEn, `${tSec[0]}_${now}_${i}`, pickImportTopic(r, forceTopic), false);
           existingMap.set(norm, obj);
           (addedBySec[tSec] = addedBySec[tSec] || []).push(obj);
@@ -1231,11 +1399,18 @@ function handleImportFile(event, sec) {
             if (!norm) return;
             if (existingMap.has(norm)) {
               const prev = existingMap.get(norm);
-              if (prev && !hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
-              skipped++;
+              const csvRow = {
+                en: cleanEn,
+                msa: parts[1].trim(),
+                iraqi: (parts[2] || '').trim(),
+                topic: '',
+                note: (parts[3] || '').trim()
+              };
+              if (mergeDuplicateMeta(prev, csvRow, null)) updated++;
+              else skipped++;
               return;
             }
-            const obj = { id: `${defSec[0]}_${now}_${i}`, en: cleanEn, msa: parts[1].trim(), iraqi: (parts[2] || '').trim(), topic: 'مستورد', note: '', favorite: false, status: 'new', inReview: false, updatedAt: now };
+            const obj = { id: `${defSec[0]}_${now}_${i}`, en: cleanEn, msa: parts[1].trim(), iraqi: (parts[2] || '').trim(), topic: 'مستورد', note: (parts[3] || '').trim(), favorite: false, status: 'new', inReview: false, updatedAt: now };
             existingMap.set(norm, obj);
             (addedBySec[defSec] = addedBySec[defSec] || []).push(obj);
             added++;
@@ -1243,10 +1418,11 @@ function handleImportFile(event, sec) {
         });
       }
       Object.entries(addedBySec).forEach(([s, arr]) => items[s].unshift(...arr));
-      lastImportReport = { sec: defSec, added, skipped, fileName: f.name };
+      lastImportReport = { sec: defSec, added, updated, skipped, fileName: f.name };
       persistItems();
       render();
-      showToast(`تم الاستيراد: أُضيف ${added} • تخطّي ${skipped} مكرر ✓`, 4200);
+      const updTag = updated > 0 ? ` • حُدِّث/دُمج ${updated}` : '';
+      showToast(`تم الاستيراد: أُضيف ${added}${updTag} • تخطّي ${skipped} مكرر ✓`, 4200);
     } catch { showToast('تعذّر قراءة الملف — تأكد من الصيغة.'); }
   };
   reader.readAsText(f);
@@ -1440,7 +1616,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
         const norm = normalizeEnKey(cleanEn);
         if (!norm) return;
         if (existingMap.has(norm)) {
-          if (fillMissingCardTextFields(existingMap.get(norm), r)) updated++;
+          if (mergeImportedCardContext(existingMap.get(norm), r, null)) updated++;
           else skipped++;
           return;
         }
@@ -1489,7 +1665,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
       const norm = normalizeEnKey(cleanEn);
       if (!norm) return;
       if (existingMap.has(norm)) {
-        if (fillMissingCardTextFields(existingMap.get(norm), r)) updated++;
+        if (mergeImportedCardContext(existingMap.get(norm), r, forceTopic)) updated++;
         else skipped++;
         return;
       }
@@ -1533,7 +1709,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
   };
   render();
   const verTag = verLabel ? ` (v${verLabel})` : '';
-  const updTag = updated > 0 ? ` • حُدِّث ${updated} ناقص` : '';
+  const updTag = updated > 0 ? ` • حُدِّث/دُمج ${updated}` : '';
   if (!opts.silentToast) {
     showToast(`تحديث المحتوى${verTag}: أُضيف ${added} جديد${updTag} • تخطّي ${skipped} مكرر — دون المساس بتقدّمك ✓`, 4600);
   }
@@ -1673,24 +1849,29 @@ function handleImportBackupJson(event) {
       }
       const existingMap = buildArchiveEnMap();
       const now = Date.now();
-      let added = 0, skipped = 0;
+      let added = 0, updated = 0, skipped = 0;
       const addedBySec = {};
       rows.forEach(({ sec, row: r, forceTopic }, i) => {
         if (!r || !r.en || !r.msa) return;
         const cleanEn = String(r.en).trim();
         const norm = normalizeEnKey(cleanEn);
         if (!norm) return;
-        if (existingMap.has(norm)) { mergeDuplicateMeta(existingMap.get(norm), r); skipped++; return; }
+        if (existingMap.has(norm)) {
+          if (mergeDuplicateMeta(existingMap.get(norm), r, forceTopic)) updated++;
+          else skipped++;
+          return;
+        }
         const obj = buildImportedObject(r, cleanEn, `${sec[0]}_${now}_bk_${i}`, pickImportTopic(r, forceTopic), r.favorite);
         existingMap.set(norm, obj);
         (addedBySec[sec] = addedBySec[sec] || []).push(obj);
         added++;
       });
       Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
-      lastImportReport = { sec: 'backup', added, skipped, fileName: f.name };
+      lastImportReport = { sec: 'backup', added, updated, skipped, fileName: f.name };
       persistItems();
       render();
-      showToast(`استيراد JSON: أُضيف ${added} • تخطّي ${skipped} مكرر ✓`, 4500);
+      const updTag = updated > 0 ? ` • حُدِّث/دُمج ${updated}` : '';
+      showToast(`استيراد JSON: أُضيف ${added}${updTag} • تخطّي ${skipped} مكرر ✓`, 4500);
     } catch {
       showToast('تعذّر قراءة ملف JSON — تحقق من سلامة الملف.');
     }
@@ -1764,7 +1945,7 @@ async function checkAutoImports() {
   const addedBySec = {};
   const addedObjs = [];
   const toAck = [];
-  let added = 0, skipped = 0;
+  let added = 0, updated = 0, skipped = 0;
 
   files.forEach((f, fi) => {
     const rows = normalizeAutoImportPayload(f.data);
@@ -1776,11 +1957,8 @@ async function checkAutoImports() {
       if (!norm) return;
       if (existingMap.has(norm)) {
         const prev = existingMap.get(norm);
-        if (prev) {
-          fillMissingCardTextFields(prev, r);
-          if (!hasSm2Schedule(prev)) { prev.status = 'new'; prev.inReview = false; }
-        }
-        skipped++;
+        if (prev && mergeDuplicateMeta(prev, r, forceTopic)) updated++;
+        else skipped++;
         return;
       }
       const obj = buildImportedObject(r, cleanEn, `${sec[0]}_${now}_${fi}_${i}`, pickImportTopic(r, forceTopic), false);
@@ -1798,7 +1976,7 @@ async function checkAutoImports() {
     const ids = new Set(addedObjs.map(o => o.id));
     Object.keys(addedBySec).forEach(sec => { items[sec] = items[sec].filter(x => !ids.has(x.id)); });
     showToast('تعذّر حفظ الاستيراد التلقائي — بقيت الملفات في مجلد imports', 4500);
-    return { added: 0, skipped, moved: 0, bad, failed: true };
+    return { added: 0, updated: 0, skipped, moved: 0, bad, failed: true };
   }
 
   let moved = 0;
@@ -1812,9 +1990,10 @@ async function checkAutoImports() {
       if (r.ok) moved = ((await r.json()).moved || []).length;
     } catch {}
   }
-  lastImportReport = { sec: 'auto', added, skipped, fileName: `imports/ (${toAck.length} ملف)` };
+  lastImportReport = { sec: 'auto', added, updated, skipped, fileName: `imports/ (${toAck.length} ملف)` };
   render();
-  showToast(`استيراد تلقائي: أُضيف ${added} • تخطّي ${skipped} مكرر • نُقل ${moved} ملف إلى done${bad ? ` • ${bad} ملف غير صالح` : ''} ✓`, 5000);
-  return { added, skipped, moved, bad };
+  const updTag = updated > 0 ? ` • حُدِّث/دُمج ${updated}` : '';
+  showToast(`استيراد تلقائي: أُضيف ${added}${updTag} • تخطّي ${skipped} مكرر • نُقل ${moved} ملف إلى done${bad ? ` • ${bad} ملف غير صالح` : ''} ✓`, 5000);
+  return { added, updated, skipped, moved, bad };
 }
 
