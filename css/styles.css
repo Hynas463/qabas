@@ -81,6 +81,10 @@ body {
   contain-intrinsic-size: 0 220px;
   contain: layout style;
 }
+.cv-card.qabas-no-cv {
+  content-visibility: visible;
+  contain-intrinsic-size: auto;
+}
 .cv-row {
   content-visibility: auto;
   contain-intrinsic-size: 0 72px;
@@ -91,11 +95,42 @@ body {
   transform: translateZ(0);
 }
 
+/* Gentle non-flashing transitions (never drop to opacity: 0 on card switches) */
 @keyframes fadeIn {
-  from { opacity: 0; }
+  from { opacity: 0.92; }
   to { opacity: 1; }
 }
-.animate-fade { animation: fadeIn 0.16s ease-out both; }
+.animate-fade { animation: fadeIn 0.14s ease-out both; }
+.animate-fade .animate-fade { animation: none; }
+
+@keyframes qabasSoftSwap {
+  from { opacity: 0.84; }
+  to { opacity: 1; }
+}
+.qabas-card-soft-swap {
+  animation: qabasSoftSwap 0.14s ease-out;
+}
+.qabas-card-stable {
+  min-height: 220px;
+  transition: opacity 0.14s ease-out;
+}
+.qabas-review-card-stable {
+  min-height: 240px;
+  transition: opacity 0.14s ease-out;
+}
+#mainContent {
+  overflow-anchor: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade,
+  .qabas-card-soft-swap {
+    animation: none !important;
+  }
+  .qabas-card-stable,
+  .qabas-review-card-stable {
+    transition: none !important;
+  }
+}
 
 .drawer-footer-safe { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 .bottom-nav-safe { padding-bottom: env(safe-area-inset-bottom); }

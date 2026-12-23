@@ -314,28 +314,294 @@ function updateHeaderAndNav() {
   const dueAll = getDueItems('all').length;
   const isStudyActive = (currentView === 'home' || currentView === 'section');
   const nav = document.getElementById('bottomNav');
-  nav.innerHTML = `
-    <div class="h-16 max-w-3xl mx-auto grid grid-cols-3 text-xs font-bold">
-      <button id="navBtnStudy" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="flex flex-col items-center justify-center gap-0.5 ${isStudyActive?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>📖</span><span>دراسة</span></button>
-      <button id="navBtnReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('globalReview')" class="relative flex flex-col items-center justify-center gap-0.5 ${currentView==='globalReview'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>🧠</span><span>مراجعة</span>${dueAll > 0 ? `<span id="navReviewDueBadge" class="absolute top-1.5 left-1/2 translate-x-3.5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] leading-tight">${dueAll}</span>` : ''}</button>
-      <button id="navBtnDictation" onclick="returnToSettings=false; settingsSubPage=null; navigate('dictation')" class="flex flex-col items-center justify-center gap-0.5 ${currentView==='dictation'?'text-teal-500':'text-slate-500 dark:text-[#94a3b8]'}"><span>✍️</span><span>إملاء</span></button>
-    </div>
-  `;
+  if (nav) {
+    let navBtnStudy = document.getElementById('navBtnStudy');
+    if (!navBtnStudy) {
+      nav.innerHTML = `
+        <div class="h-16 max-w-3xl mx-auto grid grid-cols-3 text-xs font-bold">
+          <button id="navBtnStudy" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="flex flex-col items-center justify-center gap-0.5 text-slate-500 dark:text-[#94a3b8]"><span>📖</span><span>دراسة</span></button>
+          <button id="navBtnReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('globalReview')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-500 dark:text-[#94a3b8]"><span>🧠</span><span>مراجعة</span><span id="navReviewDueBadge" class="hidden absolute top-1.5 left-1/2 translate-x-3.5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] leading-tight">0</span></button>
+          <button id="navBtnDictation" onclick="returnToSettings=false; settingsSubPage=null; navigate('dictation')" class="flex flex-col items-center justify-center gap-0.5 text-slate-500 dark:text-[#94a3b8]"><span>✍️</span><span>إملاء</span></button>
+        </div>
+      `;
+      navBtnStudy = document.getElementById('navBtnStudy');
+    }
+    const navBtnReview = document.getElementById('navBtnReview');
+    const navBtnDictation = document.getElementById('navBtnDictation');
+    const dueBadge = document.getElementById('navReviewDueBadge');
+    const setNavBtnState = (btn, active) => {
+      if (!btn) return;
+      btn.classList.toggle('text-teal-500', active);
+      btn.classList.toggle('text-slate-500', !active);
+      btn.classList.toggle('dark:text-[#94a3b8]', !active);
+    };
+    setNavBtnState(navBtnStudy, isStudyActive);
+    setNavBtnState(navBtnReview, currentView === 'globalReview');
+    setNavBtnState(navBtnDictation, currentView === 'dictation');
+    if (dueBadge) {
+      if (dueAll > 0) {
+        if (dueBadge.textContent !== String(dueAll)) dueBadge.textContent = String(dueAll);
+        dueBadge.classList.remove('hidden');
+      } else {
+        dueBadge.classList.add('hidden');
+      }
+    }
+  }
   updateFavBadges();
 }
 
 /*************************************************************************
- * 10. RENDER VIEWS
+ * 10. RENDER VIEWS (WITH IN-PLACE UPDATES TO PREVENT FLICKER)
  *************************************************************************/
+function pulseCardSoftSwap(el) {
+  if (!el) return;
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  } catch {}
+  el.classList.remove('qabas-card-soft-swap');
+  void el.offsetWidth;
+  el.classList.add('qabas-card-soft-swap');
+}
+
+function stripFadeClassFromSubtree(root) {
+  if (!root || root.nodeType !== 1) return;
+  if (root.classList && root.classList.contains('animate-fade')) {
+    root.classList.remove('animate-fade');
+  }
+  if (typeof root.querySelectorAll === 'function') {
+    root.querySelectorAll('.animate-fade').forEach(el => el.classList.remove('animate-fade'));
+  }
+}
+
+function syncAttributesInPlace(target, source) {
+  const srcAttrs = source.attributes;
+  const tgtAttrs = target.attributes;
+  for (let i = tgtAttrs.length - 1; i >= 0; i--) {
+    const name = tgtAttrs[i].name;
+    if (!source.hasAttribute(name)) target.removeAttribute(name);
+  }
+  for (let i = 0; i < srcAttrs.length; i++) {
+    const { name, value } = srcAttrs[i];
+    if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+  }
+}
+
+function syncNodeInPlace(target, source) {
+  if (target.nodeType !== source.nodeType) {
+    target.replaceWith(source.cloneNode(true));
+    return;
+  }
+  if (target.nodeType === 3) {
+    if (target.nodeValue !== source.nodeValue) target.nodeValue = source.nodeValue;
+    return;
+  }
+  if (target.nodeType !== 1) return;
+  if (target.tagName !== source.tagName) {
+    target.replaceWith(source.cloneNode(true));
+    return;
+  }
+  const tag = target.tagName;
+  const keepInputFocus = (tag === 'INPUT' || tag === 'TEXTAREA') && document.activeElement === target;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') {
+    const srcVal = source.value;
+    syncAttributesInPlace(target, source);
+    if (!keepInputFocus && target.value !== srcVal) target.value = srcVal;
+    target.disabled = source.disabled;
+    if (target.type === 'checkbox' || target.type === 'radio') target.checked = source.checked;
+    return;
+  }
+  syncAttributesInPlace(target, source);
+  syncDomChildrenInPlace(target, source);
+}
+
+function syncDomChildrenInPlace(target, source) {
+  const tgtNodes = Array.from(target.childNodes);
+  const srcNodes = Array.from(source.childNodes);
+  const minLen = Math.min(tgtNodes.length, srcNodes.length);
+  for (let i = 0; i < minLen; i++) {
+    syncNodeInPlace(tgtNodes[i], srcNodes[i]);
+  }
+  for (let i = srcNodes.length; i < tgtNodes.length; i++) {
+    tgtNodes[i].remove();
+  }
+  for (let i = tgtNodes.length; i < srcNodes.length; i++) {
+    target.appendChild(srcNodes[i].cloneNode(true));
+  }
+}
+
+function parseHtmlToFirstElement(html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = String(html || '').trim();
+  const el = tpl.content.firstElementChild;
+  if (el) stripFadeClassFromSubtree(el);
+  return el;
+}
+
+function tryUpdateStudySessionInPlace(options = {}) {
+  const root = document.getElementById('studySessionRoot');
+  if (!root || !studySession.active || studySession.sec !== currentSection) return false;
+  const sec = studySession.sec;
+  const map = new Map((items[sec] || []).map(x => [x.id, x]));
+  const validIds = studySession.queueIds.filter(id => map.has(id));
+  studySession.queueIds = validIds;
+  if (!validIds.length) return false;
+  if (studySession.idx >= validIds.length) studySession.idx = validIds.length - 1;
+  if (studySession.idx < 0) studySession.idx = 0;
+  const item = map.get(validIds[studySession.idx]);
+  if (!item) return false;
+  const p = progressMap[item.id];
+  const isNew = isCardNew(item) || !hasSm2Schedule(item);
+  const hasPrev = studySession.idx > 0;
+  const hasNext = studySession.idx < validIds.length - 1;
+
+  const prevCardId = root.getAttribute('data-active-card-id') || '';
+  const cardChanged = prevCardId !== String(item.id);
+  root.setAttribute('data-active-card-id', item.id);
+
+  const topicBadge = document.getElementById('studySessionTopicBadge');
+  if (topicBadge && topicBadge.textContent !== studySession.topic) topicBadge.textContent = studySession.topic;
+  const orderBadge = document.getElementById('studySessionOrderBadge');
+  const orderText = studySession.order === 'random' ? '🔀 عشوائي' : '🔢 بالترتيب';
+  if (orderBadge && orderBadge.textContent !== orderText) orderBadge.textContent = orderText;
+  const speedBtn = document.getElementById('studySessionSpeedBtn');
+  const speedText = `${speechRate}x`;
+  if (speedBtn && speedBtn.textContent !== speedText) speedBtn.textContent = speedText;
+  const counterEl = document.getElementById('studySessionCounter');
+  const counterText = `${studySession.idx + 1} / ${validIds.length}`;
+  if (counterEl && counterEl.textContent !== counterText) counterEl.textContent = counterText;
+
+  const cardSlot = document.getElementById('studySessionCardSlot');
+  if (cardSlot) {
+    const nextCardEl = parseHtmlToFirstElement(renderStudyCard(sec, item, true));
+    if (nextCardEl) {
+      if (cardSlot.firstElementChild) syncNodeInPlace(cardSlot.firstElementChild, nextCardEl);
+      else cardSlot.appendChild(nextCardEl);
+      if (cardChanged || options.pulse) pulseCardSoftSwap(cardSlot.firstElementChild);
+    }
+  }
+
+  const prevBtn = document.getElementById('studySessionPrevBtn');
+  if (prevBtn) {
+    prevBtn.disabled = !hasPrev;
+    prevBtn.className = `py-3 rounded-xl border ${hasPrev ? 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] active:scale-[0.99]' : 'bg-slate-100/60 dark:bg-[#131c2e]/40 border-slate-200/50 dark:border-[#24324a]/50 opacity-45 cursor-not-allowed'}`;
+  }
+  const nextBtn = document.getElementById('studySessionNextBtn');
+  if (nextBtn) {
+    nextBtn.disabled = !hasNext;
+    nextBtn.className = `py-3 rounded-xl border ${hasNext ? 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] active:scale-[0.99]' : 'bg-slate-100/60 dark:bg-[#131c2e]/40 border-slate-200/50 dark:border-[#24324a]/50 opacity-45 cursor-not-allowed'}`;
+  }
+
+  const actionSlot = document.getElementById('studySessionActionSlot');
+  if (actionSlot) {
+    const actionHtml = isNew
+      ? `<button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="markStudiedFromBtn(this)" class="w-full py-3.5 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm active:scale-[0.99] transition">✅ درستُها (أضف للمراجعة)</button>`
+      : `<div class="w-full py-3 px-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-extrabold text-xs text-center">✓ مضافة للمراجعة${(p?.due || p?.dueAt) ? ` • الموعد: ${escapeHtml(formatProgressDue(p))}` : ''}</div>`;
+    const nextAction = parseHtmlToFirstElement(actionHtml);
+    if (nextAction) {
+      if (actionSlot.firstElementChild) syncNodeInPlace(actionSlot.firstElementChild, nextAction);
+      else actionSlot.appendChild(nextAction);
+    }
+  }
+  return true;
+}
+
+function tryUpdateReviewInPlace() {
+  const root = document.getElementById('globalReviewRoot');
+  const uiSlot = document.getElementById('reviewUiSlot');
+  if (!root || !uiSlot || !reviewSessionActive) return false;
+
+  const dueScope = getDueItems(activeReviewScope).length;
+  const dueEl = document.getElementById('reviewDueScopeCount');
+  if (dueEl && dueEl.textContent !== String(dueScope)) dueEl.textContent = String(dueScope);
+  const todayEl = document.getElementById('reviewTodayCount');
+  const todayStr = String(stats.reviewedToday || 0);
+  if (todayEl && todayEl.textContent !== todayStr) todayEl.textContent = todayStr;
+  const titleEl = document.getElementById('reviewScopeTitle');
+  const titleStr = `🧠 ${getReviewScopeTitle()}`;
+  if (titleEl && titleEl.textContent !== titleStr) titleEl.textContent = titleStr;
+
+  const curEntry = (reviewQueue.length && reviewIdx < reviewQueue.length) ? reviewQueue[reviewIdx] : null;
+  const nextCardKey = curEntry ? `${curEntry.item.id}|${reviewIdx}` : '__DONE__';
+  const prevCardKey = root.getAttribute('data-active-review-key') || '';
+  const cardChanged = prevCardKey !== nextCardKey;
+  root.setAttribute('data-active-review-key', nextCardKey);
+
+  const nextUi = parseHtmlToFirstElement(renderReviewUI(activeReviewScope));
+  if (!nextUi) return false;
+  // Stabilize height on the main review card box so flipping/advancing doesn't jump
+  if (curEntry && nextUi.children && nextUi.children[1]) {
+    nextUi.children[1].classList.add('qabas-review-card-stable');
+  }
+
+  if (uiSlot.firstElementChild) syncNodeInPlace(uiSlot.firstElementChild, nextUi);
+  else uiSlot.appendChild(nextUi);
+
+  if (cardChanged && curEntry && uiSlot.firstElementChild?.children?.[1]) {
+    pulseCardSoftSwap(uiSlot.firstElementChild.children[1]);
+  }
+  return true;
+}
+
+function tryUpdateDictationInPlace() {
+  const main = document.getElementById('mainContent');
+  if (!main) return false;
+  const existing = main.querySelector('[data-dict-root="1"]');
+  if (!existing) return false;
+
+  const nextRoot = parseHtmlToFirstElement(renderDictationTab());
+  if (!nextRoot) return false;
+  nextRoot.setAttribute('data-dict-root', '1');
+  const nextCard = nextRoot.querySelector('section');
+  if (nextCard) nextCard.classList.add('qabas-card-stable');
+
+  const curEntry = (dictState.queue && dictState.idx < dictState.queue.length) ? dictState.queue[dictState.idx] : null;
+  const nextKey = curEntry ? `${curEntry.cardId}|${dictState.idx}|${dictState.level}` : '__EMPTY__';
+  const prevKey = existing.getAttribute('data-dict-card-key') || '';
+  nextRoot.setAttribute('data-dict-card-key', nextKey);
+
+  syncNodeInPlace(existing, nextRoot);
+
+  if (curEntry && prevKey !== nextKey) {
+    const liveCard = existing.querySelector('section');
+    if (liveCard) pulseCardSoftSwap(liveCard);
+  }
+  return true;
+}
+
 function render() {
   updateHeaderAndNav();
   renderSwUpdateBanner();
   renderPwaInstallBanner();
   const main = document.getElementById('mainContent');
+  if (currentView === 'section' && !activeDialogueId && currentSectionTab === 'study' && studySession.active && studySession.sec === currentSection) {
+    if (tryUpdateStudySessionInPlace()) { updateCacheDotsOnly(); return; }
+  }
+  if (currentView === 'globalReview' && reviewSessionActive) {
+    if (tryUpdateReviewInPlace()) { updateCacheDotsOnly(); return; }
+  }
+  if (currentView === 'dictation') {
+    if (tryUpdateDictationInPlace()) { updateCacheDotsOnly(); return; }
+  }
   if (currentView === 'home') main.innerHTML = renderHome();
   else if (currentView === 'section') main.innerHTML = activeDialogueId ? renderDialogueDetail(activeDialogueId) : renderSection();
-  else if (currentView === 'dictation') main.innerHTML = renderDictationTab();
-  else if (currentView === 'globalReview') main.innerHTML = renderGlobalReviewTab();
+  else if (currentView === 'dictation') {
+    main.innerHTML = renderDictationTab();
+    const dr = main.firstElementChild;
+    if (dr) {
+      dr.setAttribute('data-dict-root', '1');
+      const curEntry = (dictState.queue && dictState.idx < dictState.queue.length) ? dictState.queue[dictState.idx] : null;
+      dr.setAttribute('data-dict-card-key', curEntry ? `${curEntry.cardId}|${dictState.idx}|${dictState.level}` : '__EMPTY__');
+      const secEl = dr.querySelector('section');
+      if (secEl) secEl.classList.add('qabas-card-stable');
+    }
+  }
+  else if (currentView === 'globalReview') {
+    main.innerHTML = renderGlobalReviewTab();
+    const revUi = document.getElementById('reviewUiSlot')?.firstElementChild;
+    if (revUi && reviewQueue.length && reviewIdx < reviewQueue.length && revUi.children?.[1]) {
+      revUi.children[1].classList.add('qabas-review-card-stable');
+    }
+  }
   else if (currentView === 'archive') main.innerHTML = renderArchive();
   else if (currentView === 'offline') main.innerHTML = renderOffline();
   else if (currentView === 'settings') { main.innerHTML = renderSettings(); renderApiTestStatusBox(); }
@@ -590,20 +856,22 @@ function renderReviewSessionPicker() {
 function renderGlobalReviewTab() {
   if (!reviewSessionActive) return renderReviewSessionPicker();
   const dueScope = getDueItems(activeReviewScope).length;
+  const curEntry = (reviewQueue.length && reviewIdx < reviewQueue.length) ? reviewQueue[reviewIdx] : null;
+  const activeKey = curEntry ? `${curEntry.item.id}|${reviewIdx}` : '__DONE__';
   return `
-    <div class="space-y-4 animate-fade">
+    <div id="globalReviewRoot" data-active-review-key="${escapeAttr(activeKey)}" class="space-y-4">
       <div id="inlineAudioNoticeSlot"></div>
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
         <div class="space-y-0.5 min-w-0">
-          <div class="font-extrabold text-sm sm:text-base truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">المستحقة: <span class="font-extrabold text-rose-500">${dueScope}</span> • راجعت اليوم: <span class="font-extrabold text-teal-500">${stats.reviewedToday || 0}</span></div>
+          <div id="reviewScopeTitle" class="font-extrabold text-sm sm:text-base truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">المستحقة: <span id="reviewDueScopeCount" class="font-extrabold text-rose-500">${dueScope}</span> • راجعت اليوم: <span id="reviewTodayCount" class="font-extrabold text-teal-500">${stats.reviewedToday || 0}</span></div>
         </div>
         <div class="flex gap-1.5 shrink-0">
           <button type="button" id="btnBackToSessionPicker" onclick="exitReviewSession()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار الجلسة</button>
           <button type="button" onclick="startReview(activeReviewScope); render()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">🔄 تحديث</button>
         </div>
       </div>
-      ${renderReviewUI(activeReviewScope)}
+      <div id="reviewUiSlot">${renderReviewUI(activeReviewScope)}</div>
     </div>
   `;
 }
@@ -694,9 +962,9 @@ function renderSection() {
         <span id="studyCountBadge" class="mr-auto text-[11px] text-slate-400 font-bold">${filtered.length} عنصر</span>
       </div>
       ${searchOpen ? `<input id="sectionSearchInput" type="text" value="${escapeAttr(searchQuery)}" oninput="onStudySearchInput(this.value)" placeholder="ابحث بالإنجليزية أو العربية أو الموضوع..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />` : ''}
-      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-        <button onclick="topicFilter='ALL_RANDOM'; isShuffled=true; cachedShuffleKey=''; studyRenderLimit=PAGE_SIZE; render()" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === 'ALL_RANDOM' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (عشوائي)</button>
-        ${topics.map(t => `<button data-topic-pill="${escapeAttr(t)}" onclick="topicFilter=this.getAttribute('data-topic-pill'); cachedShuffleKey=''; studyRenderLimit=PAGE_SIZE; render()" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>`).join('')}
+      <div id="studyTopicPills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button data-topic-pill="ALL_RANDOM" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === 'ALL_RANDOM' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (عشوائي)</button>
+        ${topics.map(t => `<button data-topic-pill="${escapeAttr(t)}" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>`).join('')}
       </div>
       <div id="studyCardsContainer" class="space-y-3">
         ${visible.map(it => renderStudyCard(currentSection, it)).join('')}
@@ -764,14 +1032,29 @@ function prevStudyCard() {
   if (!studySession.active || studySession.idx <= 0) return;
   TTSEngine.stop();
   studySession.idx -= 1;
-  render();
+  if (!tryUpdateStudySessionInPlace({ pulse: true })) render();
 }
 
 function nextStudyCard() {
   if (!studySession.active || studySession.idx >= studySession.queueIds.length - 1) return;
   TTSEngine.stop();
   studySession.idx += 1;
-  render();
+  if (!tryUpdateStudySessionInPlace({ pulse: true })) render();
+}
+
+function selectStudyTopicFilter(el) {
+  if (!el) return;
+  const val = el.getAttribute('data-topic-pill') || 'ALL_RANDOM';
+  topicFilter = val;
+  if (val === 'ALL_RANDOM') isShuffled = true;
+  cachedShuffleKey = '';
+  studyRenderLimit = PAGE_SIZE;
+  const pills = document.querySelectorAll('#studyTopicPills [data-topic-pill]');
+  pills.forEach(btn => {
+    const isActive = btn.getAttribute('data-topic-pill') === val;
+    btn.className = `shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${isActive ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}`;
+  });
+  updateStudyCardsOnly();
 }
 
 function markCardStudied(sec, cardId) {
@@ -802,7 +1085,11 @@ function markCardStudied(sec, cardId) {
   persistItems();
   persistProgress();
   persistStats();
-  render();
+  if (currentView === 'section' && currentSectionTab === 'study' && studySession.active && studySession.sec === sec && tryUpdateStudySessionInPlace()) {
+    updateHeaderAndNav();
+  } else {
+    render();
+  }
   showToast(`أُضيفت للمراجعة — أول موعد: غداً (${firstDue}) ✓`);
 }
 
@@ -874,32 +1161,34 @@ function renderStudySessionView() {
   const hasNext = studySession.idx < validIds.length - 1;
 
   return `
-    <div class="space-y-3.5 animate-fade">
+    <div id="studySessionRoot" data-active-card-id="${escapeAttr(item.id)}" class="space-y-3.5">
       <div id="inlineAudioNoticeSlot"></div>
       <div class="flex items-center justify-between gap-2 text-xs font-bold">
         <button onclick="exitStudySession()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">→ المواضيع</button>
         <div class="flex items-center gap-1.5 min-w-0">
-          <span class="px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 truncate max-w-[150px]">${escapeHtml(studySession.topic)}</span>
-          <span class="px-2 py-1 rounded-full bg-slate-200/70 dark:bg-[#1c2840] text-[10px]">${studySession.order === 'random' ? '🔀 عشوائي' : '🔢 بالترتيب'}</span>
+          <span id="studySessionTopicBadge" class="px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 truncate max-w-[150px]">${escapeHtml(studySession.topic)}</span>
+          <span id="studySessionOrderBadge" class="px-2 py-1 rounded-full bg-slate-200/70 dark:bg-[#1c2840] text-[10px]">${studySession.order === 'random' ? '🔀 عشوائي' : '🔢 بالترتيب'}</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">${speechRate}x</button>
-          <span class="en-text px-2.5 py-1 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">${studySession.idx + 1} / ${validIds.length}</span>
+          <button id="studySessionSpeedBtn" onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">${speechRate}x</button>
+          <span id="studySessionCounter" class="en-text px-2.5 py-1 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">${studySession.idx + 1} / ${validIds.length}</span>
         </div>
       </div>
 
-      ${renderStudyCard(sec, item, true)}
+      <div id="studySessionCardSlot">${renderStudyCard(sec, item, true)}</div>
 
       <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
-        <button onclick="prevStudyCard()" ${!hasPrev ? 'disabled' : ''} class="py-3 rounded-xl border ${hasPrev ? 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] active:scale-[0.99]' : 'bg-slate-100/60 dark:bg-[#131c2e]/40 border-slate-200/50 dark:border-[#24324a]/50 opacity-45 cursor-not-allowed'}">→ السابق</button>
-        <button onclick="nextStudyCard()" ${!hasNext ? 'disabled' : ''} class="py-3 rounded-xl border ${hasNext ? 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] active:scale-[0.99]' : 'bg-slate-100/60 dark:bg-[#131c2e]/40 border-slate-200/50 dark:border-[#24324a]/50 opacity-45 cursor-not-allowed'}">التالي ←</button>
+        <button id="studySessionPrevBtn" onclick="prevStudyCard()" ${!hasPrev ? 'disabled' : ''} class="py-3 rounded-xl border ${hasPrev ? 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] active:scale-[0.99]' : 'bg-slate-100/60 dark:bg-[#131c2e]/40 border-slate-200/50 dark:border-[#24324a]/50 opacity-45 cursor-not-allowed'}">→ السابق</button>
+        <button id="studySessionNextBtn" onclick="nextStudyCard()" ${!hasNext ? 'disabled' : ''} class="py-3 rounded-xl border ${hasNext ? 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] active:scale-[0.99]' : 'bg-slate-100/60 dark:bg-[#131c2e]/40 border-slate-200/50 dark:border-[#24324a]/50 opacity-45 cursor-not-allowed'}">التالي ←</button>
       </div>
 
+      <div id="studySessionActionSlot">
       ${isNew ? `
         <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="markStudiedFromBtn(this)" class="w-full py-3.5 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm active:scale-[0.99] transition">✅ درستُها (أضف للمراجعة)</button>
       ` : `
         <div class="w-full py-3 px-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-extrabold text-xs text-center">✓ مضافة للمراجعة${(p?.due || p?.dueAt) ? ` • الموعد: ${escapeHtml(formatProgressDue(p))}` : ''}</div>
       `}
+      </div>
     </div>
   `;
 }
@@ -1008,7 +1297,7 @@ function renderStudyCard(sec, item, inSession = false) {
   const isNew = isCardNew(item);
   const pronArText = (settings.showPronAr !== false && item.pronAr) ? String(item.pronAr).trim() : '';
   return `
-    <article class="cv-card p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+    <article class="cv-card ${inSession ? 'qabas-no-cv qabas-card-stable' : ''} p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
       ${kindLabel ? `<div><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span></div>` : ''}
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-1.5 flex-wrap">
@@ -1061,7 +1350,11 @@ function toggleFavorite(sec, id) {
   it.favorite = !it.favorite;
   it.updatedAt = Date.now();
   persistItems();
-  render();
+  if (currentView === 'section' && currentSectionTab === 'study' && studySession.active && studySession.sec === sec && tryUpdateStudySessionInPlace()) {
+    updateFavBadges();
+  } else {
+    render();
+  }
   showToast(it.favorite ? 'أُضيف إلى المفضّلة ⭐' : 'أُزيل من المفضّلة');
 }
 
