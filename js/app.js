@@ -2242,7 +2242,9 @@ function renderWifiSyncSettingsSubPage() {
           <div class="font-extrabold text-sm">📡 المزامنة المحلية (<span class="en-text">Wi-Fi</span>)</div>
           <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${hasCreds ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500'}">${hasCreds ? 'جاهز' : 'غير مُعدّ'}</span>
         </div>
-        <p class="text-[11px] text-slate-500 dark:text-[#94a3b8]">مزامنة مباشرة على نفس الشبكة بحماية <span class="en-text">PIN</span>.</p>
+        <p class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">
+          <b>تصدير/استيراد <span class="en-text">JSON</span></b> مناسب لمستخدمي الهاتف والآيباد فقط، أما <b>المزامنة المحلية (<span class="en-text">Wi-Fi</span>)</b> فلمن يشغّل الخادم المحلي على <span class="en-text">PC</span> عبر <span class="en-text font-bold">start_qabas.bat</span>.
+        </p>
 
         <div class="space-y-2.5 text-xs font-bold">
           <div class="space-y-1">
@@ -2288,13 +2290,16 @@ function renderWifiSyncSettingsSubPage() {
 
       <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-2">
         <summary class="font-extrabold cursor-pointer">أمر تشغيل الخادم</summary>
-        <div class="pt-2 space-y-2 text-[11px] text-slate-600 dark:text-slate-300">
-          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">المزامنة المحلية مخصّصة للمطورين وعند تشغيل الخادم المحلي فقط (يمكن التشغيل مباشرة عبر <span class="en-text font-bold">start_qabas.bat</span>).</div>
+        <div class="pt-2 space-y-2 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+          <ol class="list-decimal list-inside space-y-1">
+            <li>تأكد من تثبيت <span class="en-text font-bold">Python</span> على جهاز <span class="en-text font-bold">PC</span>.</li>
+            <li>شغّل ملف <span class="en-text font-bold">start_qabas.bat</span> (أو نفّذ الأمر أدناه) على نفس شبكة <span class="en-text">Wi-Fi</span>.</li>
+            <li>انسخ <b>العنوان</b> ورمز <span class="en-text font-bold">PIN</span> من النافذة السوداء وأدخلهما أعلاه ثم اضغط <b>مزامنة الآن</b>.</li>
+          </ol>
           <div class="flex items-center gap-2">
             <div class="en-text flex-1 p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] font-mono text-[11px] font-bold overflow-x-auto whitespace-nowrap">python qabas_tts_server.py --lan</div>
             <button type="button" onclick="copyWifiSyncServerCmd()" class="px-3 py-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-600 dark:text-teal-400 text-[11px] font-extrabold shrink-0 transition">📋 نسخ</button>
           </div>
-          <div>أدخل العنوان ورمز <span class="en-text">PIN</span> الظاهرين ثم اضغط <b>مزامنة الآن</b>.</div>
         </div>
       </details>
     </div>
@@ -2378,6 +2383,55 @@ function renderContentPackSettingsCard() {
   `;
 }
 
+function copyCustomCardsPrompt() {
+  const promptText = [
+    'حوّل الصور أو النص التالي إلى ملف JSON خام فقط (بدون أي شرح أو نص خارج كود JSON) متوافق مع تطبيق «قبس»:',
+    '',
+    '1) للبطاقات الإنجليزية (sentences / words / tenses):',
+    '[{"section":"sentences","en":"...","msa":"...","iraqi":"...","pronAr":"...","topic":"...","note":""}]',
+    '2) للمحادثات (dialogues) أضف speaker و gender ("male" أو "female") لكل سطر:',
+    '{"type":"qabas_content_pack","dialogues":[{"title":"...","setting":"...","topic":"...","lines":[{"speaker":"...","gender":"male","en":"...","msa":"...","iraqi":"...","pronAr":"..."}]}]}',
+    '3) للمواد الدراسية أو التعريفات (مثل الكيمياء أو الأحياء): ضع المصطلح/السؤال في "en" والشرح/التعريف في "msa" واترك "iraqi": "" و "pronAr": "" فارغين.',
+    '',
+    'نوع المحتوى: [اكتب هنا: جمل / كلمات / قواعد / محادثات / مادة دراسية مثل الكيمياء]',
+    'التصنيف (topic): [اكتب هنا اسم التصنيف المطلوب]'
+  ].join('\n');
+
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(promptText)
+      .then(() => showToast('تم نسخ البرومبت ✓'))
+      .catch(() => showToast('تعذّر النسخ التلقائي — حاول مجدداً'));
+    return;
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = promptText;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('تم نسخ البرومبت ✓');
+  } catch {
+    showToast('تعذّر النسخ التلقائي — حاول مجدداً');
+  }
+}
+
+function renderCreateCustomJsonGuideCard() {
+  return `
+    <details id="createCustomJsonGuide" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-2.5">
+      <summary class="font-extrabold cursor-pointer">✨ كيف تنشئ بطاقاتك الخاصة (JSON)؟</summary>
+      <div class="pt-2 space-y-2.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+        <div>1. انسخ البرومبت أدناه وأرسله مع صورة أو نص من دراستك لأي ذكاء اصطناعي، وحدّد نوع المحتوى والتصنيف (<span class="en-text font-bold">topic</span>).</div>
+        <div>2. احفظ الناتج كملف <span class="en-text font-bold">.json</span> ثم استورده من زر <b>استيراد</b> أعلاه، وسيُضاف التصنيف الجديد تلقائياً.</div>
+        <button type="button" id="btnCopyCustomCardsPrompt" onclick="copyCustomCardsPrompt()" class="w-full py-2.5 px-3 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold active:scale-[0.99] transition">📋 نسخ البرومبت</button>
+      </div>
+    </details>
+  `;
+}
+
 function renderSettings() {
   const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
   const dueNow = getDueItems('all').length;
@@ -2396,6 +2450,7 @@ function renderSettings() {
     return `
       <div class="space-y-4 animate-fade">
         ${renderContentPackSettingsCard()}
+        ${renderCreateCustomJsonGuideCard()}
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
           <div class="font-extrabold text-sm">🗂️ إدارة الأرشيف الكاملة</div>

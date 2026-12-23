@@ -1433,7 +1433,30 @@ function buildArchiveEnMap() {
 }
 
 function pickImportTopic(r, forceTopic) {
-  return forceTopic || String(r.topic || 'مستورد').trim() || 'مستورد';
+  const explicit = String(r?.topic ?? '').trim().slice(0, 60);
+  if (explicit) return explicit;
+  return String(forceTopic || 'مستورد').trim().slice(0, 60) || 'مستورد';
+}
+
+function registerImportedTopicsMap(addedBySec, addedDialogues = []) {
+  const ct = getCustomTopicsMap();
+  let changed = false;
+  const ensure = (sec, rawTopic) => {
+    if (!SECTION_META[sec]) return;
+    const name = String(rawTopic ?? '').trim().slice(0, 60);
+    if (!name || name === 'عام') return;
+    if (!Array.isArray(ct[sec])) ct[sec] = [];
+    const exists = ct[sec].some(t => String(t || '').trim().toLowerCase() === name.toLowerCase());
+    if (!exists) {
+      ct[sec].push(name);
+      changed = true;
+    }
+  };
+  Object.entries(addedBySec || {}).forEach(([sec, arr]) => {
+    (arr || []).forEach(it => ensure(sec, it?.topic));
+  });
+  (addedDialogues || []).forEach(d => ensure('dialogues', d?.topic));
+  if (changed && typeof persistSettings === 'function') persistSettings();
 }
 
 function buildImportedObject(r, cleanEn, id, topic, favorite) {
@@ -1734,6 +1757,7 @@ function handleImportFile(event, sec) {
         });
       }
       Object.entries(addedBySec).forEach(([s, arr]) => items[s].unshift(...arr));
+      registerImportedTopicsMap(addedBySec);
       lastImportReport = { sec: defSec, added, updated, skipped, fileName: f.name };
       persistItems();
       render();
@@ -2003,6 +2027,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
   if (addedDialogues.length) {
     items.dialogues.push(...addedDialogues);
   }
+  registerImportedTopicsMap(addedBySec, addedDialogues);
 
   let verLabel = '';
   if (parsed && !Array.isArray(parsed) && parsed.contentVersion !== undefined && parsed.contentVersion !== null && String(parsed.contentVersion).trim() !== '') {
@@ -2179,6 +2204,7 @@ function importBackupJsonText(rawText, fileName = 'imported.json') {
       added++;
     });
     Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
+    registerImportedTopicsMap(addedBySec);
     lastImportReport = { sec: 'backup', added, updated, skipped, fileName };
     persistItems();
     render();
@@ -2301,6 +2327,7 @@ async function checkAutoImports() {
     showToast('تعذّر حفظ الاستيراد التلقائي — بقيت الملفات في مجلد imports', 4500);
     return { added: 0, updated: 0, skipped, moved: 0, bad, failed: true };
   }
+  registerImportedTopicsMap(addedBySec);
 
   let moved = 0;
   if (toAck.length) {
