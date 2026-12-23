@@ -152,8 +152,13 @@ def resolve_static_asset(raw_url_path: str):
         allowed_root = ICONS_DIR
         ctype = ICON_MIME_TYPES[ext]
     elif clean.startswith("/packs/audio/") and clean.lower().endswith(".mp3"):
-        rel = clean[len("/packs/audio/"):]
-        allowed_root = PACKS_AUDIO_DIR
+        sub = clean[len("/packs/audio/"):]
+        if sub.startswith("en-GB/") or sub.startswith("en-US/"):
+            acc_dir, rel = sub.split("/", 1)
+            allowed_root = os.path.join(PACKS_AUDIO_DIR, acc_dir)
+        else:
+            rel = sub
+            allowed_root = PACKS_AUDIO_DIR
         ctype = "audio/mpeg"
     elif clean.startswith("/packs/") and clean.lower().endswith(".json"):
         rel = clean[len("/packs/"):]
@@ -829,20 +834,24 @@ def _atomic_write_json(path: str, data: dict):
     os.replace(tmp_path, path)
 
 
-def _list_valid_audio_mp3s():
-    """Return sorted list of (filename, size_bytes) for valid MP3s in packs/audio/, ignoring *.bg.tmp."""
-    if not os.path.isdir(PACKS_AUDIO_DIR):
+SUPPORTED_AUDIO_ACCENTS = ("en-GB", "en-US")
+
+
+def _list_valid_audio_mp3s(accent: str = None):
+    """Return sorted list of (filename, size_bytes) for valid MP3s in packs/audio/<accent>/, ignoring *.bg.tmp."""
+    target_dir = os.path.join(PACKS_AUDIO_DIR, accent) if accent in SUPPORTED_AUDIO_ACCENTS else PACKS_AUDIO_DIR
+    if not os.path.isdir(target_dir):
         return []
     entries = []
     try:
-        names = sorted(os.listdir(PACKS_AUDIO_DIR))
+        names = sorted(os.listdir(target_dir))
     except OSError:
         return []
     for name in names:
         low = name.lower()
         if low.endswith(".bg.tmp") or not low.endswith(".mp3"):
             continue
-        full = os.path.join(PACKS_AUDIO_DIR, name)
+        full = os.path.join(target_dir, name)
         if not os.path.isfile(full):
             continue
         try:
@@ -855,13 +864,14 @@ def _list_valid_audio_mp3s():
     return entries
 
 
-def _build_audio_map_items(mp3_entries: list) -> dict:
-    """Build cardId -> packs/audio/<file>.mp3 map (adding _L<idx> aliases for dialogue lines)."""
+def _build_audio_map_items(mp3_entries: list, accent: str = None) -> dict:
+    """Build cardId -> packs/audio/<accent>/<file>.mp3 map (adding _L<idx> aliases for dialogue lines)."""
     dialogue_ids = _collect_dialogue_ids_for_index()
+    base_prefix = f"packs/audio/{accent}/" if accent in SUPPORTED_AUDIO_ACCENTS else "packs/audio/"
     items_map = {}
     for name, _size in mp3_entries:
         stem = name[:-4]  # strip .mp3
-        rel_url = f"packs/audio/{name}"
+        rel_url = f"{base_prefix}{name}"
         matched_dlg = None
         matched_idx = None
         for did in dialogue_ids:
@@ -882,28 +892,35 @@ def _build_audio_map_items(mp3_entries: list) -> dict:
     return items_map
 
 
-def reindex_audio_pack(accent: str = "en-US", force_write: bool = False) -> dict:
-    """Rebuild packs/audio-map.json and update optional audioPack metadata in packs/manifest.json.
+def reindex_audio_pack(accent: str = None, force_write: bool = False) -> dict:
+    """Rebuild packs/audio-map.json and update per-accent audioPacks metadata in packs/manifest.json.
 
-    Ignores temporary *.bg.tmp files and zero-byte files inside packs/audio/.
+    Indexes packs/audio/en-GB/ and packs/audio/en-US/ separately, ignoring *.bg.tmp and zero-byte files.
     """
-    clean_accent = accent if accent in ("en-US", "en-GB") else "en-US"
-    mp3_entries = _list_valid_audio_mp3s()
-    items_map = _build_audio_map_items(mp3_entries)
-    total_clips = len(mp3_entries)
-    total_bytes = sum(sz for _, sz in mp3_entries)
+    per_accent_entries = {}
+    per_accent_items = {}
+    for acc in SUPPORTED_AUDIO_ACCENTS:
+        entries = _list_valid_audio_mp3s(acc)
+        per_accent_entries[acc] = entries
+        per_accent_items[acc] = _build_audio_map_items(entries, acc)
+
+    total_clips = sum(len(per_accent_entries[acc]) for acc in SUPPORTED_AUDIO_ACCENTS)
+    total_bytes = sum(sz for acc in SUPPORTED_AUDIO_ACCENTS for _, sz in per_accent_entries[acc])
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     with MANIFEST_LOCK:
-        existing_map_items = None
+        existing_accents_map = {}
         if os.path.isfile(PACKS_AUDIO_MAP_PATH):
             try:
                 with open(PACKS_AUDIO_MAP_PATH, "r", encoding="utf-8") as fh:
                     old_map = json.load(fh)
-                if isinstance(old_map, dict) and isinstance(old_map.get("items"), dict):
-                    existing_map_items = old_map["items"]
+                if isinstance(old_map, dict) and isinstance(old_map.get("accents"), dict):
+                    for acc in SUPPORTED_AUDIO_ACCENTS:
+                        acc_node = old_map["accents"].get(acc)
+                        if isinstance(acc_node, dict) and isinstance(acc_node.get("items"), dict):
+                            existing_accents_map[acc] = acc_node["items"]
             except Exception:  # noqa: BLE001
-                existing_map_items = None
+                existing_accents_map = {}
 
         manifest = {}
         if os.path.isfile(PACKS_MANIFEST_PATH):
@@ -915,57 +932,82 @@ def reindex_audio_pack(accent: str = "en-US", force_write: bool = False) -> dict
             except Exception:  # noqa: BLE001
                 manifest = {}
 
-        old_pack = manifest.get("audioPack") if isinstance(manifest.get("audioPack"), dict) else None
-        map_changed = existing_map_items != items_map
-        pack_missing_or_diff = (
-            old_pack is None
-            or old_pack.get("count") != total_clips
-            or old_pack.get("accent") != clean_accent
-            or old_pack.get("mapUrl") != "packs/audio-map.json"
-            or old_pack.get("basePath") != "packs/audio/"
-        )
+        old_packs = manifest.get("audioPacks") if isinstance(manifest.get("audioPacks"), dict) else {}
+        new_packs = {}
+        new_accents_payload = {}
+        any_changed = ("audioPack" in manifest) or (not isinstance(manifest.get("audioPacks"), dict))
 
-        if not force_write and not map_changed and not pack_missing_or_diff:
+        for acc in SUPPORTED_AUDIO_ACCENTS:
+            entries = per_accent_entries[acc]
+            items_map = per_accent_items[acc]
+            count = len(entries)
+            base_path = f"packs/audio/{acc}/"
+            old_pack = old_packs.get(acc) if isinstance(old_packs.get(acc), dict) else None
+            map_changed = existing_accents_map.get(acc) != items_map
+            pack_diff = (
+                old_pack is None
+                or old_pack.get("count") != count
+                or old_pack.get("accent") != acc
+                or old_pack.get("mapUrl") != "packs/audio-map.json"
+                or old_pack.get("basePath") != base_path
+            )
+
+            if old_pack and old_pack.get("version"):
+                acc_version = _bump_patch_version(old_pack["version"]) if map_changed else str(old_pack["version"])
+            else:
+                acc_version = "1.0.0"
+
+            if map_changed or pack_diff:
+                any_changed = True
+
+            new_packs[acc] = {
+                "version": acc_version,
+                "accent": acc,
+                "count": count,
+                "mapUrl": "packs/audio-map.json",
+                "basePath": base_path,
+            }
+            new_accents_payload[acc] = {
+                "version": acc_version,
+                "count": count,
+                "basePath": base_path,
+                "items": items_map,
+            }
+
+        summary_accents = {
+            acc: {
+                "version": new_packs[acc]["version"],
+                "count": new_packs[acc]["count"],
+                "keys": len(per_accent_items[acc]),
+            }
+            for acc in SUPPORTED_AUDIO_ACCENTS
+        }
+
+        if not force_write and not any_changed:
             return {
                 "updated": False,
                 "count": total_clips,
-                "keys": len(items_map),
                 "bytes": total_bytes,
-                "version": str(old_pack.get("version") or "1.0.0"),
-                "accent": clean_accent,
+                "accents": summary_accents,
             }
-
-        if old_pack and old_pack.get("version"):
-            new_version = _bump_patch_version(old_pack["version"]) if map_changed else str(old_pack["version"])
-        else:
-            new_version = "1.0.0"
 
         audio_map_payload = {
             "app": "قبس",
-            "version": new_version,
-            "accent": clean_accent,
             "generatedAt": now_iso,
             "totalClips": total_clips,
-            "items": items_map,
+            "accents": new_accents_payload,
         }
         _atomic_write_json(PACKS_AUDIO_MAP_PATH, audio_map_payload)
 
-        manifest["audioPack"] = {
-            "version": new_version,
-            "accent": clean_accent,
-            "count": total_clips,
-            "mapUrl": "packs/audio-map.json",
-            "basePath": "packs/audio/",
-        }
+        manifest.pop("audioPack", None)
+        manifest["audioPacks"] = new_packs
         _atomic_write_json(PACKS_MANIFEST_PATH, manifest)
 
         return {
             "updated": True,
             "count": total_clips,
-            "keys": len(items_map),
             "bytes": total_bytes,
-            "version": new_version,
-            "accent": clean_accent,
+            "accents": summary_accents,
         }
 
 
@@ -1002,11 +1044,11 @@ def _generate_missing_audio_for_sync_state():
         except Exception as exc:  # noqa: BLE001
             log(f"background audio post-save link error: {exc}")
         try:
-            idx_res = reindex_audio_pack(accent="en-US")
+            idx_res = reindex_audio_pack()
             if idx_res.get("updated"):
                 log(
-                    f"audio pack reindexed: version={idx_res['version']}, "
-                    f"clips={idx_res['count']}, keys={idx_res['keys']}"
+                    f"audio packs reindexed: total_clips={idx_res['count']}, "
+                    f"accents={idx_res['accents']}"
                 )
         except Exception as exc:  # noqa: BLE001
             log(f"audio pack reindex error: {exc}")
@@ -1207,7 +1249,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.reindex_audio:
-        res = reindex_audio_pack(accent="en-US")
+        res = reindex_audio_pack()
         print(json.dumps(res, ensure_ascii=False))
         return 0
 

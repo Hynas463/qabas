@@ -91,6 +91,7 @@ function refreshTtsCacheIndex() {
       const bytes = all.reduce((s, x) => s + (x.size || (x.blob ? x.blob.size : 0)), 0);
       ttsCacheStats = { count: all.length, bytes };
       updateCacheDotsOnly();
+      if (typeof refreshDialectAudioMissingStatus === 'function') refreshDialectAudioMissingStatus(false);
       if (currentView === 'offline' || currentView === 'settings') render();
     };
   } catch {}
@@ -234,17 +235,41 @@ function ttsMemSet(key, blob) {
   while (ttsMemUrls.size > TTS_MEM_MAX) ttsMemDrop(ttsMemUrls.keys().next().value);
   return url;
 }
+function getPregenAudioMapForAccent(accent = settings.dialect) {
+  const acc = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  if (!pregenAudioMap || typeof pregenAudioMap !== 'object' || Array.isArray(pregenAudioMap)) return {};
+  if (pregenAudioMap[acc] && typeof pregenAudioMap[acc] === 'object' && !Array.isArray(pregenAudioMap[acc])) {
+    return pregenAudioMap[acc];
+  }
+  return {};
+}
+
 async function loadPregenAudioMap() {
   try {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     const res = await fetch('./packs/audio-map.json', { cache: 'no-cache' });
     if (!res.ok) return;
     const data = await res.json();
-    const map = (data && typeof data === 'object' && data.items && typeof data.items === 'object')
-      ? data.items
-      : ((data && typeof data === 'object' && !Array.isArray(data)) ? data : null);
-    if (map) {
-      pregenAudioMap = Object.assign({}, pregenAudioMap, map);
+    const nextMap = {
+      'en-GB': Object.assign({}, getPregenAudioMapForAccent('en-GB')),
+      'en-US': Object.assign({}, getPregenAudioMapForAccent('en-US'))
+    };
+    let changed = false;
+    if (data && typeof data === 'object' && data.accents && typeof data.accents === 'object') {
+      ['en-GB', 'en-US'].forEach(acc => {
+        const itemsObj = data.accents[acc]?.items;
+        if (itemsObj && typeof itemsObj === 'object' && !Array.isArray(itemsObj)) {
+          nextMap[acc] = Object.assign({}, itemsObj);
+          changed = true;
+        }
+      });
+    } else if (data && typeof data === 'object' && data.items && typeof data.items === 'object') {
+      const acc = (data.accent === 'en-GB' || data.accent === 'en-US') ? data.accent : 'en-GB';
+      nextMap[acc] = Object.assign({}, data.items);
+      changed = true;
+    }
+    if (changed) {
+      pregenAudioMap = nextMap;
       try { localStorage.setItem(LS_KEYS.audioMapCache, JSON.stringify(pregenAudioMap)); } catch {}
     }
   } catch {}
@@ -263,23 +288,33 @@ function sanitizeAudioAssetUrl(rawUrl) {
   }
 }
 
-function resolveCardAudioUrl(cardId, explicitUrl = '') {
-  if (explicitUrl) {
+function isAudioUrlCompatibleWithAccent(rawUrl, accent) {
+  const s = String(rawUrl ?? '');
+  if (!s) return false;
+  if (accent === 'en-US' && /\/packs\/audio\/en-GB\//i.test(s)) return false;
+  if (accent === 'en-GB' && /\/packs\/audio\/en-US\//i.test(s)) return false;
+  return true;
+}
+
+function resolveCardAudioUrl(cardId, explicitUrl = '', accent = settings.dialect) {
+  const acc = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  if (explicitUrl && isAudioUrlCompatibleWithAccent(explicitUrl, acc)) {
     const cleanExp = sanitizeAudioAssetUrl(explicitUrl);
     if (cleanExp) return cleanExp;
   }
   const id = String(cardId ?? '').trim();
   if (!id) return '';
 
-  if (pregenAudioMap && pregenAudioMap[id]) {
-    const mapped = sanitizeAudioAssetUrl(pregenAudioMap[id]);
+  const accentMap = getPregenAudioMapForAccent(acc);
+  if (accentMap && accentMap[id]) {
+    const mapped = sanitizeAudioAssetUrl(accentMap[id]);
     if (mapped) return mapped;
   }
 
   // Check card audioUrl / exampleAudioUrls / dialogue line audioUrl in items
   for (const sec of ['sentences', 'words', 'tenses']) {
     const found = (items[sec] || []).find(x => x && x.id === id);
-    if (found && found.audioUrl) {
+    if (found && found.audioUrl && isAudioUrlCompatibleWithAccent(found.audioUrl, acc)) {
       const u = sanitizeAudioAssetUrl(found.audioUrl);
       if (u) return u;
     }
@@ -292,7 +327,7 @@ function resolveCardAudioUrl(cardId, explicitUrl = '') {
     for (const sec of ['sentences', 'words', 'tenses']) {
       const found = (items[sec] || []).find(x => x && x.id === baseId);
       const exUrl = found?.exampleAudioUrls?.[exIdx];
-      if (exUrl) {
+      if (exUrl && isAudioUrlCompatibleWithAccent(exUrl, acc)) {
         const u = sanitizeAudioAssetUrl(exUrl);
         if (u) return u;
       }
@@ -305,7 +340,7 @@ function resolveCardAudioUrl(cardId, explicitUrl = '') {
     const lIdx = parseInt(dlgMatch[2], 10);
     const dlg = (items.dialogues || []).find(d => d && d.id === dlgId);
     const lineUrl = dlg?.lines?.[lIdx]?.audioUrl;
-    if (lineUrl) {
+    if (lineUrl && isAudioUrlCompatibleWithAccent(lineUrl, acc)) {
       const u = sanitizeAudioAssetUrl(lineUrl);
       if (u) return u;
     }
@@ -332,7 +367,7 @@ async function fetchPregenAudioBlob(safeAudioUrl, timeoutMs = 6000) {
   }
 }
 
-function sanitizeAudioPackMeta(raw) {
+function sanitizeAudioPackMeta(raw, fallbackAccent = 'en-GB') {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const mapUrl = String(raw.mapUrl || '').trim();
   if (!mapUrl || mapUrl.includes('..') || mapUrl.includes('\\')) return null;
@@ -343,16 +378,32 @@ function sanitizeAudioPackMeta(raw) {
   } catch {
     return null;
   }
-  const rawAccent = String(raw.accent || 'en-US').trim();
-  const accent = (rawAccent === 'en-GB' || rawAccent === 'en-US') ? rawAccent : 'en-US';
-  const basePath = String(raw.basePath || 'packs/audio/').trim();
+  const rawAccent = String(raw.accent || fallbackAccent || 'en-GB').trim();
+  const accent = (rawAccent === 'en-GB' || rawAccent === 'en-US') ? rawAccent : 'en-GB';
+  const defaultBase = `packs/audio/${accent}/`;
+  const basePath = String(raw.basePath || defaultBase).trim();
   return {
     version: String(raw.version || '1.0.0').trim(),
     accent,
     count: Math.max(0, parseInt(raw.count, 10) || 0),
     mapUrl,
-    basePath: (basePath && !basePath.includes('..') && !basePath.includes('\\')) ? basePath : 'packs/audio/'
+    basePath: (basePath && !basePath.includes('..') && !basePath.includes('\\')) ? basePath : defaultBase
   };
+}
+
+function sanitizeAudioPacksMeta(rawAudioPacks, legacyAudioPack = null) {
+  const result = {};
+  if (rawAudioPacks && typeof rawAudioPacks === 'object' && !Array.isArray(rawAudioPacks)) {
+    ['en-GB', 'en-US'].forEach(acc => {
+      const clean = sanitizeAudioPackMeta(rawAudioPacks[acc], acc);
+      if (clean) result[acc] = clean;
+    });
+  }
+  if (!Object.keys(result).length && legacyAudioPack) {
+    const legacy = sanitizeAudioPackMeta(legacyAudioPack);
+    if (legacy) result[legacy.accent] = legacy;
+  }
+  return Object.keys(result).length ? result : null;
 }
 
 function idbEnsureTtsKeysLoaded() {
@@ -370,17 +421,53 @@ function idbEnsureTtsKeysLoaded() {
   });
 }
 
-async function syncMissingAudioFromPack(audioPack, opts = {}) {
-  const cleanPack = sanitizeAudioPackMeta(audioPack);
-  if (!cleanPack) return { ok: false, added: 0, skipped: 0, failed: 0, accent: 'en-US', version: '' };
+function countMissingAudioForAccent(accent = settings.dialect) {
+  const acc = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  const targets = (typeof getAllTtsTargets === 'function') ? getAllTtsTargets() : [];
+  let missing = 0;
+  const seen = new Set();
+  for (const t of targets) {
+    if (!t || !t.cardId || !t.text) continue;
+    const cleanText = String(t.text).trim();
+    if (!cleanText) continue;
+    const key = buildTtsCacheKey(t.cardId, acc, cleanText);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!ttsCachedKeys.has(key)) missing += 1;
+  }
+  return { total: seen.size, missing, cached: Math.max(0, seen.size - missing), accent: acc };
+}
+
+async function checkMissingAudioForAccent(accent = settings.dialect, reloadIdb = true) {
+  if (reloadIdb) await idbEnsureTtsKeysLoaded();
+  return countMissingAudioForAccent(accent);
+}
+
+async function syncMissingAudioFromPack(audioPackOrPacks, opts = {}) {
+  const requestedAccent = (opts.accent === 'en-GB' || opts.accent === 'en-US')
+    ? opts.accent
+    : ((settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB');
+
+  let cleanPack = null;
+  if (audioPackOrPacks && typeof audioPackOrPacks === 'object' && !Array.isArray(audioPackOrPacks)) {
+    if (audioPackOrPacks['en-GB'] || audioPackOrPacks['en-US']) {
+      cleanPack = sanitizeAudioPackMeta(audioPackOrPacks[requestedAccent], requestedAccent);
+    } else {
+      const single = sanitizeAudioPackMeta(audioPackOrPacks, requestedAccent);
+      if (single && single.accent === requestedAccent) cleanPack = single;
+    }
+  }
+  if (!cleanPack) {
+    return { ok: true, added: 0, skipped: 0, failed: 0, available: 0, accent: requestedAccent, version: '' };
+  }
   if (location.protocol !== 'http:' && location.protocol !== 'https:') {
-    return { ok: false, added: 0, skipped: 0, failed: 0, accent: cleanPack.accent, version: cleanPack.version };
+    return { ok: false, added: 0, skipped: 0, failed: 0, available: cleanPack.count, accent: requestedAccent, version: cleanPack.version };
   }
   if (!db || !navigator.onLine) {
-    return { ok: false, added: 0, skipped: 0, failed: 0, accent: cleanPack.accent, version: cleanPack.version };
+    return { ok: false, added: 0, skipped: 0, failed: 0, available: cleanPack.count, accent: requestedAccent, version: cleanPack.version };
   }
 
-  const packAccent = cleanPack.accent;
+  const packAccent = requestedAccent;
   const ctrl = new AbortController();
   const mapTimer = setTimeout(() => ctrl.abort(), 8000);
   let remoteMap = null;
@@ -390,18 +477,32 @@ async function syncMissingAudioFromPack(audioPack, opts = {}) {
     const res = await fetch(bustUrl, { cache: 'no-store', signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    remoteMap = (data && typeof data === 'object' && data.items && typeof data.items === 'object')
-      ? data.items
-      : ((data && typeof data === 'object' && !Array.isArray(data)) ? data : null);
-    if (!remoteMap) throw new Error('invalid_audio_map');
+    if (data && typeof data === 'object' && data.accents && typeof data.accents === 'object') {
+      const accItems = data.accents[packAccent]?.items;
+      remoteMap = (accItems && typeof accItems === 'object' && !Array.isArray(accItems)) ? accItems : {};
+    } else if (data && typeof data === 'object' && data.items && typeof data.items === 'object') {
+      const mapAccent = (data.accent === 'en-GB' || data.accent === 'en-US') ? data.accent : 'en-GB';
+      remoteMap = (mapAccent === packAccent) ? data.items : {};
+    } else {
+      throw new Error('invalid_audio_map');
+    }
   } catch {
-    return { ok: false, added: 0, skipped: 0, failed: 1, accent: packAccent, version: cleanPack.version };
+    return { ok: false, added: 0, skipped: 0, failed: 1, available: cleanPack.count, accent: packAccent, version: cleanPack.version };
   } finally {
     clearTimeout(mapTimer);
   }
 
-  pregenAudioMap = Object.assign({}, pregenAudioMap, remoteMap);
+  const otherAccent = packAccent === 'en-GB' ? 'en-US' : 'en-GB';
+  pregenAudioMap = {
+    [otherAccent]: Object.assign({}, getPregenAudioMapForAccent(otherAccent)),
+    [packAccent]: Object.assign({}, remoteMap)
+  };
   try { localStorage.setItem(LS_KEYS.audioMapCache, JSON.stringify(pregenAudioMap)); } catch {}
+
+  const availableCount = Object.keys(remoteMap).length;
+  if (!availableCount) {
+    return { ok: true, added: 0, skipped: 0, failed: 0, available: 0, accent: packAccent, version: cleanPack.version };
+  }
 
   await idbEnsureTtsKeysLoaded();
 
@@ -422,19 +523,19 @@ async function syncMissingAudioFromPack(audioPack, opts = {}) {
       continue;
     }
 
-    let rawUrl = remoteMap[t.cardId] || pregenAudioMap[t.cardId] || '';
+    let rawUrl = remoteMap[t.cardId] || '';
     if (!rawUrl && /_L(\d+)$/.test(t.cardId)) {
       const altId = t.cardId.replace(/_L(\d+)$/, '_$1');
-      rawUrl = remoteMap[altId] || pregenAudioMap[altId] || '';
+      rawUrl = remoteMap[altId] || '';
     }
-    const safeUrl = sanitizeAudioAssetUrl(rawUrl) || resolveCardAudioUrl(t.cardId);
+    const safeUrl = sanitizeAudioAssetUrl(rawUrl) || resolveCardAudioUrl(t.cardId, '', packAccent);
     if (!safeUrl) continue;
 
     queue.push({ cacheKey, cardId: t.cardId, text: cleanText, safeUrl });
   }
 
   if (!queue.length) {
-    return { ok: true, added: 0, skipped, failed: 0, accent: packAccent, version: cleanPack.version };
+    return { ok: true, added: 0, skipped, failed: 0, available: availableCount, accent: packAccent, version: cleanPack.version };
   }
 
   const concurrency = Math.max(1, Math.min(6, Number(opts.concurrency) || 4));
@@ -496,7 +597,7 @@ async function syncMissingAudioFromPack(audioPack, opts = {}) {
     checkStorageStatus(false);
   }
 
-  return { ok: true, added, skipped, failed, accent: packAccent, version: cleanPack.version };
+  return { ok: true, added, skipped, failed, available: availableCount, accent: packAccent, version: cleanPack.version };
 }
 
 async function prefetchTts(text, cardId, accent = settings.dialect) {
@@ -1154,6 +1255,18 @@ function updateLocalTtsBox() {
   const el = document.getElementById('localTtsBox');
   if (el) el.innerHTML = renderLocalTtsBoxInner();
   else if (currentView === 'settings' && !settingsSubPage) render();
+
+  const ownerDetails = document.getElementById('ownerLocalAudioTools');
+  const ownerBadge = document.getElementById('ownerLocalAudioBadge');
+  if (ownerDetails) {
+    const isConnected = localTts.ok === true;
+    ownerDetails.className = `p-4 rounded-2xl border space-y-3 transition ${isConnected ? 'bg-white dark:bg-[#131c2e] border-teal-500/45 shadow-sm' : 'bg-white/70 dark:bg-[#131c2e]/70 border-slate-200 dark:border-[#24324a] opacity-80'}`;
+  }
+  if (ownerBadge) {
+    const isConnected = localTts.ok === true;
+    ownerBadge.textContent = isConnected ? '● متصل' : 'محلي فقط';
+    ownerBadge.className = `text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}`;
+  }
 }
 
 async function startLocalBatchTts() {
@@ -1255,7 +1368,7 @@ const TTSEngine = {
       }
       if (url) return await this.playUrl(url, opts.onEnd);
 
-      const readyAudioUrl = resolveCardAudioUrl(cardId, opts.audioUrl || '');
+      const readyAudioUrl = resolveCardAudioUrl(cardId, opts.audioUrl || '', accent);
       if (readyAudioUrl) {
         const preBlob = await fetchPregenAudioBlob(readyAudioUrl, 6000);
         if (token !== this._tok) return false;

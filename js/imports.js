@@ -344,9 +344,7 @@ function renderArchiveTopicsManagerHtml() {
 
 function renderArchive() {
   if (!SECTION_META[archiveSection]) archiveSection = 'sentences';
-  const candidates = getAllTtsTargets();
-  const cachedCount = candidates.filter(c => isCardCached(c.cardId, c.text, settings.dialect)).length;
-  const missingCount = Math.max(0, candidates.length - cachedCount);
+  if (archiveTab === 'audio') archiveTab = 'content';
 
   let tabBody = '';
   if (archiveTab === 'content') {
@@ -411,48 +409,13 @@ function renderArchive() {
         </div>
       </div>
     `;
-  } else {
-    tabBody = `
-      <div class="space-y-3">
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/30 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div class="font-extrabold text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>
-            <span class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">${settings.dialect}</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2 text-center text-xs">
-            <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div class="font-extrabold">${candidates.length}</div></div>
-            <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div class="font-extrabold text-emerald-500">${cachedCount}</div></div>
-            <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div class="font-extrabold text-amber-500">${missingCount}</div></div>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <button onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${settings.dialect})</button>
-            <button onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
-          </div>
-          <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
-        </div>
-
-        <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-indigo-500/30 space-y-3">
-          <summary class="font-extrabold text-xs cursor-pointer">🎙️ أدوات الحزمة اليدوية (edge-tts / استيراد MP3)</summary>
-          <div class="pt-3 space-y-2.5">
-            <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">لتوليد الصوتيات خارج التطبيق واستيرادها دفعة واحدة إلى IndexedDB.</div>
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="exportTtsManifest()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📋 تصدير قائمة الناقص</button>
-              <button onclick="downloadEdgeTtsScript()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">🐍 تنزيل سكربت Python</button>
-              <label class="col-span-2 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد ملفات MP3 (تحديد متعدد)<input type="file" accept="audio/mpeg,audio/*,.mp3" multiple onchange="handleImportTtsPack(event)" class="hidden" /></label>
-            </div>
-            <div id="ttsImportStatus" class="hidden p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed"></div>
-          </div>
-        </details>
-      </div>
-    `;
   }
 
   return `
     <div class="space-y-4 animate-fade">
-      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
         <button onclick="archiveTab='content'; render()" class="py-2 rounded-xl transition ${archiveTab==='content'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📚 المحتوى</button>
         <button onclick="archiveTab='import'; render()" class="py-2 rounded-xl transition ${archiveTab==='import'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📤 الاستيراد</button>
-        <button onclick="archiveTab='audio'; render()" class="py-2 rounded-xl transition ${archiveTab==='audio'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">🔊 الصوتيات</button>
       </div>
       ${tabBody}
     </div>

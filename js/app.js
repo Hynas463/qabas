@@ -1510,7 +1510,7 @@ function renderDialogueDetail(id) {
         <div class="text-sm font-bold leading-relaxed">${escapeHtml(d.setting || '')}</div>
         ${d.audioId
           ? `<button type="button" data-audio-id="${escapeAttr(d.audioId)}" data-audio-title="${escapeAttr(d.title)}" onclick="playAudioFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">▶ تشغيل الصوت المرتبط (MP3)</button>`
-          : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الصوتيات».</div>`
+          : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الاستيراد».</div>`
         }
         ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ تشغيل المحادثة كاملة بتعدّد الأصوات</button>` : ''}
       </div>
@@ -1667,6 +1667,8 @@ function openSettingsSubPage(sub) {
 }
 
 let drawerNewCardsBusy = false;
+let dialectAudioDownloading = false;
+let dialectAudioMissingCount = 0;
 
 function getPendingNewCardsInfo() {
   const packs = Array.isArray(updatesState?.catalog?.packs) ? updatesState.catalog.packs : [];
@@ -1682,10 +1684,40 @@ function getPendingNewCardsInfo() {
   return { totalPacks: packs.length, pendingPacks, pendingItems, hasUpdate: pendingPacks > 0 };
 }
 
+async function refreshDialectAudioMissingStatus(reloadIdb = true) {
+  if (typeof checkMissingAudioForAccent === 'function') {
+    const res = await checkMissingAudioForAccent(settings.dialect, reloadIdb);
+    dialectAudioMissingCount = Math.max(0, Number(res?.missing) || 0);
+  } else {
+    dialectAudioMissingCount = 0;
+  }
+  updateDrawerNewCardsBadge();
+  return dialectAudioMissingCount;
+}
+
+async function setAppDialect(accent) {
+  const clean = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  settings.dialect = clean;
+  persistSettings();
+  updateCacheDotsOnly();
+  render();
+  await refreshDialectAudioMissingStatus(true);
+}
+
 function updateDrawerNewCardsBadge() {
   const btn = document.getElementById('drawerNewCardsBtn');
   const icon = document.getElementById('drawerNewCardsIcon');
   const badge = document.getElementById('drawerNewCardsBadge');
+  const dialectBtn = document.getElementById('drawerDownloadDialectBtn');
+
+  if (dialectBtn) {
+    const showDialectBtn = dialectAudioDownloading || dialectAudioMissingCount > 0;
+    dialectBtn.classList.toggle('hidden', !showDialectBtn);
+    dialectBtn.disabled = dialectAudioDownloading || drawerNewCardsBusy;
+    dialectBtn.classList.toggle('opacity-70', dialectAudioDownloading);
+    dialectBtn.textContent = dialectAudioDownloading ? '⏳ جارٍ...' : '⬇️ تنزيل اللهجة';
+  }
+
   if (!btn || !icon || !badge) return;
 
   btn.disabled = drawerNewCardsBusy;
@@ -1711,6 +1743,55 @@ function updateDrawerNewCardsBadge() {
   }
 }
 
+async function downloadCurrentDialectAudio() {
+  if (dialectAudioDownloading || drawerNewCardsBusy) return;
+  if (!navigator.onLine) {
+    showToast('لا يوجد اتصال لتنزيل صوتيات اللهجة');
+    return;
+  }
+  const activeAccent = (settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB';
+  dialectAudioDownloading = true;
+  updateDrawerNewCardsBadge();
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const manifestUrl = `./packs/manifest.json?t=${Date.now()}`;
+    const res = await fetch(manifestUrl, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    clearTimeout(timer);
+
+    const audioPacks = (typeof sanitizeAudioPacksMeta === 'function')
+      ? sanitizeAudioPacksMeta(data?.audioPacks, data?.audioPack)
+      : null;
+
+    if (!audioPacks || !audioPacks[activeAccent] || !(audioPacks[activeAccent].count > 0)) {
+      showToast(`لا توجد حزمة صوتية جاهزة للهجة (${activeAccent}) حالياً`, 3600);
+      return;
+    }
+
+    const audioRes = await syncMissingAudioFromPack(audioPacks, { accent: activeAccent });
+    await refreshDialectAudioMissingStatus(true);
+    if (audioRes?.added > 0) {
+      showToast(`تم تنزيل ${audioRes.added} ملف صوتي (${activeAccent}) ✓`, 3600);
+      if (currentView === 'settings') render();
+    } else if (audioRes?.available === 0) {
+      showToast(`لا توجد ملفات صوتية جاهزة للهجة (${activeAccent}) حالياً`, 3400);
+    } else if (audioRes?.failed > 0) {
+      showToast(`تعذّر تنزيل ${audioRes.failed} ملف صوتي (${activeAccent})`, 3600);
+    } else {
+      showToast(`صوتيات اللهجة (${activeAccent}) مكتملة بالفعل ✓`);
+    }
+  } catch {
+    showToast('تعذّر تنزيل صوتيات اللهجة — تحقق من الاتصال');
+  } finally {
+    clearTimeout(timer);
+    dialectAudioDownloading = false;
+    updateDrawerNewCardsBadge();
+  }
+}
+
 async function fetchNewCardsFromDrawer() {
   if (drawerNewCardsBusy) return;
   if (!navigator.onLine) {
@@ -1730,6 +1811,9 @@ async function fetchNewCardsFromDrawer() {
     const data = await res.json();
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_manifest');
 
+    const audioPacks = (typeof sanitizeAudioPacksMeta === 'function')
+      ? sanitizeAudioPacksMeta(data.audioPacks, data.audioPack)
+      : null;
     const catalog = {
       appVersion: String(data.appVersion || '').trim(),
       updatedAt: String(data.updatedAt || '').trim(),
@@ -1748,7 +1832,8 @@ async function fetchNewCardsFromDrawer() {
               url: String(p.url).trim()
             }))
         : [],
-      audioPack: (typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null
+      audioPacks,
+      audioPack: (audioPacks && audioPacks[settings.dialect]) || ((typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null)
     };
     updatesState.catalog = catalog;
     try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}
@@ -1786,16 +1871,18 @@ async function fetchNewCardsFromDrawer() {
     if (installedAny) persistInstalledPacks();
     clearTimeout(timer);
 
-    // Sync only missing MP3 files for the current cards under audioPack.accent
+    // Sync only missing MP3 files for the currently selected dialect without deleting the other dialect
     let audioAdded = 0;
     let audioFailed = 0;
-    if (catalog.audioPack && typeof syncMissingAudioFromPack === 'function') {
-      const audioRes = await syncMissingAudioFromPack(catalog.audioPack);
+    const activeAccent = (settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB';
+    if ((catalog.audioPacks || catalog.audioPack) && typeof syncMissingAudioFromPack === 'function') {
+      const audioRes = await syncMissingAudioFromPack(catalog.audioPacks || catalog.audioPack, { accent: activeAccent });
       if (audioRes) {
         audioAdded = Number(audioRes.added) || 0;
         audioFailed = Number(audioRes.failed) || 0;
       }
     }
+    await refreshDialectAudioMissingStatus(true);
 
     if (totalAdded > 0 && audioAdded > 0) {
       showToast(`أُضيفت ${totalAdded} بطاقة و${audioAdded} صوت ✓`, 3800);
@@ -1908,12 +1995,48 @@ function sanitizePackFetchUrl(rawUrl) {
   }
 }
 
+function updateAboutUpdateControlsDom() {
+  const cat = (updatesState.catalog && typeof updatesState.catalog === 'object') ? updatesState.catalog : null;
+  const hasRemoteNewer = !!(cat?.appVersion && compareVersions(cat.appVersion, APP_VERSION) > 0);
+  const hasWaitingSw = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
+  const hasUpdate = hasWaitingSw || hasRemoteNewer;
+
+  const statusLine = document.getElementById('appUpdateStatusLine');
+  if (statusLine) {
+    statusLine.textContent = updatesState.statusText
+      || (hasUpdate
+        ? '✨ يتوفر تحديث جديد للتطبيق — اضغط «تحديث» للتثبيت.'
+        : (updatesState.lastCheckedAt ? `✓ لديك أحدث إصدار (آخر فحص: ${updatesState.lastCheckedAt})` : 'اضغط «فحص» للتحقق من وجود إصدار أحدث.'));
+    statusLine.className = `min-h-[1.25rem] text-[11px] font-bold leading-relaxed ${
+      updatesState.errorNotice ? 'text-rose-500'
+      : updatesState.offlineNotice ? 'text-amber-600 dark:text-amber-400'
+      : hasUpdate ? 'text-teal-600 dark:text-teal-400'
+      : 'text-slate-500 dark:text-[#94a3b8]'
+    }`;
+  }
+
+  const applyBtn = document.getElementById('btnApplyAppUpdate');
+  if (applyBtn) {
+    applyBtn.disabled = !hasUpdate;
+    applyBtn.className = hasUpdate
+      ? 'py-3 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition'
+      : 'py-3 px-3 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-slate-500 dark:text-slate-400 text-xs font-extrabold opacity-50 cursor-not-allowed transition';
+  }
+
+  const badge = document.getElementById('appVersionStatusBadge');
+  if (badge) {
+    badge.textContent = hasUpdate ? '● يتوفر تحديث' : '● محدّث';
+    badge.className = `px-2.5 py-1 rounded-full text-[11px] font-extrabold ${hasUpdate ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}`;
+  }
+}
+
 async function checkUpdatesAndPacks(silentAuto = false) {
   if (updatesState.checking) return;
   updatesState.checking = true;
   updatesState.offlineNotice = '';
   updatesState.errorNotice = '';
-  if (currentView === 'settings' && settingsSubPage === 'updates') render();
+  updatesState.statusText = '⏳ جارٍ فحص التحديثات...';
+  updateAboutUpdateControlsDom();
 
   try {
     if (swRegistrationRef && typeof swRegistrationRef.update === 'function') {
@@ -1923,9 +2046,10 @@ async function checkUpdatesAndPacks(silentAuto = false) {
 
   if (!navigator.onLine) {
     updatesState.checking = false;
-    updatesState.offlineNotice = 'أنت تعمل حالياً بدون إنترنت — يستمر «قبس» بالعمل محلياً بالكامل، ويمكنك فحص التحديثات وتنزيل الحزم عند توفر الاتصال.';
+    updatesState.offlineNotice = 'أنت تعمل حالياً بدون إنترنت — تعذّر فحص التحديثات الآن.';
+    updatesState.statusText = '📡 أنت بدون إنترنت — تعذّر الفحص حالياً.';
     if (!silentAuto) showToast('أنت في وضع عدم الاتصال (أوفلاين)');
-    if (currentView === 'settings') render();
+    updateAboutUpdateControlsDom();
     return;
   }
 
@@ -1938,6 +2062,9 @@ async function checkUpdatesAndPacks(silentAuto = false) {
     const data = await res.json();
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_manifest');
 
+    const audioPacks = (typeof sanitizeAudioPacksMeta === 'function')
+      ? sanitizeAudioPacksMeta(data.audioPacks, data.audioPack)
+      : null;
     const catalog = {
       appVersion: String(data.appVersion || '').trim(),
       updatedAt: String(data.updatedAt || '').trim(),
@@ -1956,24 +2083,29 @@ async function checkUpdatesAndPacks(silentAuto = false) {
               url: String(p.url).trim()
             }))
         : [],
-      audioPack: (typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null
+      audioPacks,
+      audioPack: (audioPacks && audioPacks[settings.dialect]) || ((typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null)
     };
     updatesState.catalog = catalog;
     try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}
     updatesState.lastCheckedAt = new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
 
+    const hasNewerApp = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting) || (catalog.appVersion && compareVersions(catalog.appVersion, APP_VERSION) > 0));
+    updatesState.statusText = hasNewerApp
+      ? `✨ يتوفر تحديث جديد (${catalog.appVersion ? 'v' + normalizeVerStr(catalog.appVersion) : 'جديد'}) — اضغط «تحديث» للتثبيت.`
+      : `✓ لديك أحدث إصدار بالفعل (آخر فحص: ${updatesState.lastCheckedAt})`;
     if (!silentAuto) {
-      const hasNewerApp = swWaitingWorker || (catalog.appVersion && compareVersions(catalog.appVersion, APP_VERSION) > 0);
-      showToast(hasNewerApp ? 'يتوفر تحديث جديد للتطبيق! راجع التفاصيل أدناه ✨' : 'تم فحص التحديثات وتحديث قائمة الحزم المتاحة ✓');
+      showToast(hasNewerApp ? 'يتوفر تحديث جديد للتطبيق! اضغط «تحديث» ✨' : 'لديك أحدث إصدار بالفعل ✓');
     }
   } catch {
-    updatesState.offlineNotice = 'تعذّر الوصول إلى فهرس التحديثات حالياً — تحقق من الاتصال بالإنترنت، بينما تبقى جميع بياناتك ومراجعاتك متاحة أوفلاين.';
+    updatesState.offlineNotice = 'تعذّر الوصول إلى فهرس التحديثات حالياً — تحقق من الاتصال بالإنترنت.';
+    updatesState.statusText = '⚠️ تعذّر الوصول إلى الخادم للفحص حالياً.';
     if (!silentAuto) showToast('تعذّر الاتصال بفهرس التحديثات — التطبيق يعمل محلياً');
   } finally {
     clearTimeout(timer);
     updatesState.checking = false;
     updateDrawerNewCardsBadge();
-    if (currentView === 'settings') render();
+    updateAboutUpdateControlsDom();
   }
 }
 
@@ -2035,23 +2167,17 @@ function renderAppVersionAndNotesCards() {
   const remoteVer = cat?.appVersion ? `v${normalizeVerStr(cat.appVersion)}` : '';
   const hasRemoteNewer = !!(cat?.appVersion && compareVersions(cat.appVersion, APP_VERSION) > 0);
   const hasWaitingSw = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
+  const hasUpdate = hasWaitingSw || hasRemoteNewer;
   const notes = (Array.isArray(cat?.releaseNotes) && cat.releaseNotes.length)
     ? cat.releaseNotes
     : DEFAULT_RELEASE_NOTES;
+  const statusText = updatesState.statusText
+    || (hasUpdate
+      ? '✨ يتوفر تحديث جديد للتطبيق — اضغط «تحديث» للتثبيت.'
+      : (updatesState.lastCheckedAt ? `✓ لديك أحدث إصدار (آخر فحص: ${updatesState.lastCheckedAt})` : 'اضغط «فحص» للتحقق من وجود إصدار أحدث.'));
 
   return `
-    ${hasWaitingSw ? `
-      <div id="settingsSwWaitingBox" class="p-4 rounded-2xl bg-teal-500/15 border border-teal-500/45 space-y-2.5">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="font-extrabold text-xs sm:text-sm text-teal-700 dark:text-teal-300">✨ يتوفر تحديث جديد للتطبيق جاهز للتفعيل</div>
-          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500 text-slate-950">اختياري</span>
-        </div>
-        <div class="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">تقدّمك في المراجعة (<span class="en-text">SM-2</span>) وبطاقاتك وصوتياتك المحفوظة محلياً لن تتأثر بالتحديث.</div>
-        <button type="button" id="btnSettingsApplySwUpdate" onclick="applyWaitingServiceWorker()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition">يتوفر تحديث جديد للتطبيق — تحديث الآن</button>
-      </div>
-    ` : ''}
-
-    <!-- App Version & Check Updates Card -->
+    <!-- App Version & Check/Update Card -->
     <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="space-y-0.5">
@@ -2061,28 +2187,21 @@ function renderAppVersionAndNotesCards() {
             ${remoteVer ? ` • أحدث إصدار متاح: <span class="en-text font-extrabold ${hasRemoteNewer ? 'text-amber-500' : 'text-emerald-500'}">${escapeHtml(remoteVer)}</span>` : ''}
           </div>
         </div>
-        <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${hasWaitingSw || hasRemoteNewer ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}">
-          ${hasWaitingSw || hasRemoteNewer ? '● يتوفر تحديث' : '● محدّث'}
+        <span id="appVersionStatusBadge" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${hasUpdate ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}">
+          ${hasUpdate ? '● يتوفر تحديث' : '● محدّث'}
         </span>
       </div>
 
-      <button type="button" id="btnCheckUpdates" onclick="checkUpdatesAndPacks(false)" ${updatesState.checking ? 'disabled' : ''} class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${updatesState.checking ? 'opacity-60 cursor-wait' : ''}">
-        ${updatesState.checking ? '⏳ جارٍ فحص التحديثات...' : '🔄 فحص التحديثات'}
-      </button>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnCheckUpdates" onclick="checkUpdatesAndPacks(false)" class="py-3 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold active:scale-[0.99] transition">
+          🔍 فحص
+        </button>
+        <button type="button" id="btnApplyAppUpdate" onclick="applyWaitingServiceWorker()" ${hasUpdate ? '' : 'disabled'} class="${hasUpdate ? 'py-3 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition' : 'py-3 px-3 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-slate-500 dark:text-slate-400 text-xs font-extrabold opacity-50 cursor-not-allowed transition'}">
+          ⬇️ تحديث
+        </button>
+      </div>
 
-      ${updatesState.lastCheckedAt ? `<div class="text-[11px] text-slate-400 font-semibold">آخر فحص ناجح: ${escapeHtml(updatesState.lastCheckedAt)}</div>` : ''}
-
-      ${updatesState.offlineNotice ? `
-        <div id="updatesOfflineNotice" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold leading-relaxed">
-          📡 ${escapeHtml(updatesState.offlineNotice)}
-        </div>
-      ` : ''}
-
-      ${updatesState.errorNotice ? `
-        <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold leading-relaxed">
-          ⚠️ ${escapeHtml(updatesState.errorNotice)}
-        </div>
-      ` : ''}
+      <div id="appUpdateStatusLine" class="min-h-[1.25rem] text-[11px] font-bold leading-relaxed ${updatesState.errorNotice ? 'text-rose-500' : updatesState.offlineNotice ? 'text-amber-600 dark:text-amber-400' : hasUpdate ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-[#94a3b8]'}">${escapeHtml(statusText)}</div>
     </section>
 
     <!-- What's New / Release Notes -->
@@ -2169,13 +2288,41 @@ function renderWifiSyncSettingsSubPage() {
 
       <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-2">
         <summary class="font-extrabold cursor-pointer">أمر تشغيل الخادم</summary>
-        <div class="pt-2 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-          <div class="en-text p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] font-mono text-[11px] font-bold">python qabas_tts_server.py --lan</div>
+        <div class="pt-2 space-y-2 text-[11px] text-slate-600 dark:text-slate-300">
+          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">المزامنة المحلية مخصّصة للمطورين وعند تشغيل الخادم المحلي فقط (يمكن التشغيل مباشرة عبر <span class="en-text font-bold">start_qabas.bat</span>).</div>
+          <div class="flex items-center gap-2">
+            <div class="en-text flex-1 p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] font-mono text-[11px] font-bold overflow-x-auto whitespace-nowrap">python qabas_tts_server.py --lan</div>
+            <button type="button" onclick="copyWifiSyncServerCmd()" class="px-3 py-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-600 dark:text-teal-400 text-[11px] font-extrabold shrink-0 transition">📋 نسخ</button>
+          </div>
           <div>أدخل العنوان ورمز <span class="en-text">PIN</span> الظاهرين ثم اضغط <b>مزامنة الآن</b>.</div>
         </div>
       </details>
     </div>
   `;
+}
+
+function copyWifiSyncServerCmd() {
+  const cmd = 'python qabas_tts_server.py --lan';
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(cmd)
+      .then(() => showToast('تم نسخ أمر التشغيل ✓'))
+      .catch(() => showToast('تعذّر النسخ التلقائي — انسخ الأمر يدوياً'));
+    return;
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = cmd;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('تم نسخ أمر التشغيل ✓');
+  } catch {
+    showToast('تعذّر النسخ التلقائي — انسخ الأمر يدوياً');
+  }
 }
 
 let includePersonalProgressExport = false;
@@ -2284,15 +2431,55 @@ function renderSettings() {
       }
     }
     const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim()) || inheritedSyncUrl || '127.0.0.1:8765';
+    const audioStats = (typeof countMissingAudioForAccent === 'function')
+      ? countMissingAudioForAccent(settings.dialect)
+      : { total: 0, cached: 0, missing: 0 };
+    const isLocalConnected = localTts.ok === true;
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold">
           <span>اللهجة</span>
           <div class="flex gap-1">
-            <button type="button" onclick="settings.dialect='en-US'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-US'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">أمريكية (US)</button>
-            <button type="button" onclick="settings.dialect='en-GB'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-GB'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">بريطانية (UK)</button>
+            <button type="button" onclick="setAppDialect('en-US')" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-US'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">أمريكية (US)</button>
+            <button type="button" onclick="setAppDialect('en-GB')" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-GB'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">بريطانية (UK)</button>
           </div>
         </div>
+
+        <details id="ownerLocalAudioTools" class="p-4 rounded-2xl border space-y-3 transition ${isLocalConnected ? 'bg-white dark:bg-[#131c2e] border-teal-500/45 shadow-sm' : 'bg-white/70 dark:bg-[#131c2e]/70 border-slate-200 dark:border-[#24324a] opacity-80'}">
+          <summary class="flex items-center justify-between gap-2 cursor-pointer font-extrabold text-xs sm:text-sm">
+            <span>🛠️ أدوات المالك / الخادم المحلي</span>
+            <span id="ownerLocalAudioBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isLocalConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}">${isLocalConnected ? '● متصل' : 'محلي فقط'}</span>
+          </summary>
+          <div class="pt-3 space-y-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-extrabold text-xs sm:text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>
+                <span class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">${escapeHtml(settings.dialect)}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                <div class="p-2.5 rounded-xl bg-white dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div class="font-extrabold">${audioStats.total}</div></div>
+                <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div class="font-extrabold text-emerald-500">${audioStats.cached}</div></div>
+                <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div class="font-extrabold text-amber-500">${audioStats.missing}</div></div>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${escapeHtml(settings.dialect)})</button>
+                <button type="button" onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
+              </div>
+              <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-white dark:bg-[#131c2e] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-indigo-500/30 space-y-2.5">
+              <div class="font-extrabold text-xs">🎙️ أدوات الحزمة اليدوية (edge-tts / استيراد MP3)</div>
+              <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">لتوليد الصوتيات خارج التطبيق واستيرادها دفعة واحدة إلى IndexedDB.</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="exportTtsManifest()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📋 تصدير قائمة الناقص</button>
+                <button type="button" onclick="downloadEdgeTtsScript()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">🐍 تنزيل سكربت Python</button>
+                <label class="col-span-2 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد ملفات MP3 (تحديد متعدد)<input type="file" accept="audio/mpeg,audio/*,.mp3" multiple onchange="handleImportTtsPack(event)" class="hidden" /></label>
+              </div>
+              <div id="ttsImportStatus" class="hidden p-2.5 rounded-xl bg-white dark:bg-[#131c2e] text-[11px] font-bold leading-relaxed"></div>
+            </div>
+          </div>
+        </details>
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
           <div class="flex items-center justify-between">
@@ -2965,7 +3152,8 @@ function onNewServiceWorkerWaiting(worker) {
   swWaitingWorker = worker;
   swBannerDismissed = false;
   renderSwUpdateBanner();
-  if (currentView === 'settings') {
+  updateAboutUpdateControlsDom();
+  if (currentView === 'settings' && !settingsSubPage) {
     const activeTag = document.activeElement?.tagName;
     if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) render();
   }

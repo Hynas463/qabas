@@ -18,11 +18,20 @@
       "url": "packs/starter-pack.json"
     }
   ],
-  "audioPack": {
-    "version": "1.0.0",
-    "accent": "en-US",
-    "count": 470,
-    "mapUrl": "packs/audio-map.json",
-    "basePath": "packs/audio/"
+  "audioPacks": {
+    "en-GB": {
+      "version": "1.0.0",
+      "accent": "en-GB",
+      "count": 470,
+      "mapUrl": "packs/audio-map.json",
+      "basePath": "packs/audio/en-GB/"
+    },
+    "en-US": {
+      "version": "1.0.0",
+      "accent": "en-US",
+      "count": 0,
+      "mapUrl": "packs/audio-map.json",
+      "basePath": "packs/audio/en-US/"
+    }
   }
 }
