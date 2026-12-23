@@ -245,3 +245,15 @@ html:not(.dark) .qabas-toggle-track {
   outline: 2px solid #14b8a6;
   outline-offset: 2px;
 }
+
+/* Dictation compact single-row controls */
+.dict-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+.dict-filter-select {
+  max-width: 140px;
+}

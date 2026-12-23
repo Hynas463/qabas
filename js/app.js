@@ -580,6 +580,7 @@ function render() {
   renderSwUpdateBanner();
   renderPwaInstallBanner();
   const main = document.getElementById('mainContent');
+  if (!main) return;
   if (currentView === 'section' && !activeDialogueId && currentSectionTab === 'study' && studySession.active && studySession.sec === currentSection) {
     if (tryUpdateStudySessionInPlace()) { updateCacheDotsOnly(); return; }
   }
@@ -2117,14 +2118,12 @@ function renderWifiSyncSettingsSubPage() {
 
   return `
     <div id="wifiSyncSettingsView" class="space-y-4 animate-fade">
-      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3.5">
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="font-extrabold text-sm">📡 المزامنة المحلية عبر Wi-Fi</div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${hasCreds ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500'}">${hasCreds ? 'جاهز للمزامنة' : 'غير مُعدّ بعد'}</span>
+          <div class="font-extrabold text-sm">📡 المزامنة المحلية (<span class="en-text">Wi-Fi</span>)</div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${hasCreds ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500'}">${hasCreds ? 'جاهز' : 'غير مُعدّ'}</span>
         </div>
-        <p class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">
-          مزامنة البطاقات والمحادثات وتقدّم المراجعة (<span class="en-text">SM-2</span>) مباشرةً بين الهاتف والحاسوب على نفس شبكة <span class="en-text">Wi-Fi</span> دون سحابة خارجية وبحماية رمز <span class="en-text">PIN</span>.
-        </p>
+        <p class="text-[11px] text-slate-500 dark:text-[#94a3b8]">مزامنة مباشرة على نفس الشبكة بحماية <span class="en-text">PIN</span>.</p>
 
         <div class="space-y-2.5 text-xs font-bold">
           <div class="space-y-1">
@@ -2133,7 +2132,7 @@ function renderWifiSyncSettingsSubPage() {
           </div>
 
           <div class="space-y-1">
-            <label for="wifiSyncPinInput" class="block text-slate-600 dark:text-slate-300">رمز الـ PIN (6 أرقام)</label>
+            <label for="wifiSyncPinInput" class="block text-slate-600 dark:text-slate-300">رمز الـ PIN</label>
             <div class="flex gap-2">
               <input id="wifiSyncPinInput" type="${wifiSyncRuntime.showPinPlain ? 'text' : 'password'}" dir="ltr" inputmode="numeric" maxlength="16" autocomplete="off" value="${escapeAttr(wifiSyncConfig.pin)}" placeholder="••••••" class="en-text flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold tracking-widest focus:outline-none focus:border-teal-400" />
               <button type="button" onclick="wifiSyncRuntime.showPinPlain=!wifiSyncRuntime.showPinPlain; saveWifiSyncSettings(false); render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold shrink-0">${wifiSyncRuntime.showPinPlain ? 'إخفاء' : 'إظهار'}</button>
@@ -2141,17 +2140,14 @@ function renderWifiSyncSettingsSubPage() {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button type="button" id="btnSaveWifiSyncCfg" onclick="saveWifiSyncSettings(true)" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">💾 حفظ العنوان والـ PIN</button>
-          <button type="button" id="btnRunWifiSyncNow" onclick="triggerManualWifiSync()" ${isBusy ? 'disabled' : ''} class="py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${isBusy ? 'opacity-60 cursor-wait' : ''}">${isBusy ? '⏳ جارٍ المزامنة...' : '🔄 مزامنة الآن'}</button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="btnSaveWifiSyncCfg" onclick="saveWifiSyncSettings(true)" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">💾 حفظ</button>
+          <button type="button" id="btnRunWifiSyncNow" onclick="triggerManualWifiSync()" ${isBusy ? 'disabled' : ''} class="py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${isBusy ? 'opacity-60 cursor-wait' : ''}">${isBusy ? '⏳ جارٍ...' : '🔄 مزامنة الآن'}</button>
         </div>
 
         <div class="pt-3 border-t border-slate-100 dark:border-[#24324a] flex items-center justify-between gap-3">
-          <div class="space-y-0.5">
-            <div class="text-xs font-extrabold">المزامنة التلقائية عند فتح التطبيق</div>
-            <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">مزامنة صامتة بالخلفية بمهلة 3 ثوانٍ دون إبطاء الفتح أوفلاين</div>
-          </div>
-          <button type="button" id="btnToggleWifiAutoSync" onclick="toggleWifiAutoSync()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${autoOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${autoOn ? 'مفعّل ✓' : 'معطّل'}</button>
+          <div class="text-xs font-extrabold">مزامنة تلقائية عند الفتح</div>
+          <button type="button" id="btnToggleWifiAutoSync" onclick="toggleWifiAutoSync()" class="px-4 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${autoOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${autoOn ? 'مفعّل ✓' : 'معطّل'}</button>
         </div>
 
         ${wifiSyncRuntime.errorMsg ? `
@@ -2163,7 +2159,7 @@ function renderWifiSyncSettingsSubPage() {
         ${wifiSyncConfig.lastSyncAt ? `
           <div id="wifiSyncSummaryBox" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
             <div class="flex items-center justify-between gap-2 font-extrabold text-emerald-700 dark:text-emerald-300">
-              <span>✓ آخر مزامنة ناجحة</span>
+              <span>✓ آخر مزامنة</span>
               <span>${escapeHtml(wifiSyncConfig.lastSyncAt)}</span>
             </div>
             ${wifiSyncConfig.lastSummary ? `<div dir="rtl" class="text-[11px] font-bold text-slate-700 dark:text-slate-200">${escapeHtml(wifiSyncConfig.lastSummary)}</div>` : ''}
@@ -2172,12 +2168,10 @@ function renderWifiSyncSettingsSubPage() {
       </section>
 
       <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-2">
-        <summary class="font-extrabold cursor-pointer">📘 كيف أشغّل خادم المزامنة على الحاسوب؟</summary>
-        <div class="pt-2 space-y-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-          <div>١) وصّل الحاسوب والهاتف بنفس شبكة <span class="en-text font-bold">Wi-Fi</span>.</div>
-          <div>٢) شغّل الخادم على الحاسوب مع خيار الشبكة المحلية:</div>
+        <summary class="font-extrabold cursor-pointer">أمر تشغيل الخادم</summary>
+        <div class="pt-2 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
           <div class="en-text p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] font-mono text-[11px] font-bold">python qabas_tts_server.py --lan</div>
-          <div>٣) سيطبع الخادم في الطرفية عنوان الشبكة (مثل <span class="en-text">http://192.168.1.x:8765</span>) ورمز <span class="en-text">PIN</span> من 6 أرقام — أدخلهما أعلاه واضغط <b>مزامنة الآن</b>.</div>
+          <div>أدخل العنوان ورمز <span class="en-text">PIN</span> الظاهرين ثم اضغط <b>مزامنة الآن</b>.</div>
         </div>
       </details>
     </div>
@@ -2269,27 +2263,31 @@ function renderSettings() {
     const isOn = !!settings.dictationIgnorePunctuation;
     return `
       <div class="space-y-4 animate-fade">
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-          <div class="flex items-center justify-between gap-3">
-            <div class="space-y-1">
-              <div class="font-extrabold text-sm">✍️ التساهل مع علامات الترقيم في الإملاء</div>
-              <div class="text-xs text-slate-500 dark:text-[#94a3b8]">الحالة الحالية: <span class="font-extrabold ${isOn ? 'text-teal-500' : 'text-amber-500'}">${isOn ? 'مفعّل' : 'غير مفعّل'}</span></div>
-            </div>
-            <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${isOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${isOn ? 'مفعّل ✓' : 'غير مفعّل'}</button>
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <div class="font-extrabold text-sm">✍️ الترقيم في الإملاء</div>
+            <div class="text-xs text-slate-500 dark:text-[#94a3b8]">الوضع: <span class="font-extrabold ${isOn ? 'text-teal-500' : 'text-amber-500'}">${isOn ? 'مرن' : 'صارم'}</span></div>
           </div>
-          <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8] pt-2 border-t border-slate-100 dark:border-[#24324a]">
-            عند التفعيل، يتجاهل تقييم الإملاء الفواصل والنقاط وعلامات الاستفهام والتعجب وعلامات الاقتباس أثناء حسم النتيجة، مع الاستمرار في عرض المقارنة البصرية الملونة عبر خوارزمية <span class="en-text">Damerau-Levenshtein</span>.
-          </div>
+          <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${isOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${isOn ? 'مرن' : 'صارم'}</button>
         </div>
       </div>
     `;
   }
 
   if (settingsSubPage === 'audio') {
+    const inheritedSyncUrl = (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined')
+      ? normalizeWifiServerUrl(wifiSyncConfig.serverUrl)
+      : String((typeof settings !== 'undefined' && settings.syncServerUrl) || (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig.serverUrl) || '').trim().replace(/\/+$/, '');
+    if (typeof settings !== 'undefined' && settings && inheritedSyncUrl) {
+      if (!String(settings.localTtsUrl || '').trim() && !String(settings.ttsServerUrl || '').trim()) {
+        settings.localTtsUrl = inheritedSyncUrl;
+      }
+    }
+    const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim()) || inheritedSyncUrl || '127.0.0.1:8765';
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold">
-          <span>اللهجة المعتمدة للنطق</span>
+          <span>اللهجة</span>
           <div class="flex gap-1">
             <button type="button" onclick="settings.dialect='en-US'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-US'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">أمريكية (US)</button>
             <button type="button" onclick="settings.dialect='en-GB'; persistSettings(); updateCacheDotsOnly(); render()" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-GB'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">بريطانية (UK)</button>
@@ -2298,18 +2296,7 @@ function renderSettings() {
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
           <div class="flex items-center justify-between">
-            <div class="font-extrabold text-sm">🖥️ خادم TTS المحلي</div>
-            <span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">127.0.0.1:8765</span>
-          </div>
-          <div id="localTtsBox" class="space-y-2.5">${renderLocalTtsBoxInner()}</div>
-          <div class="text-[11px] leading-relaxed font-normal text-slate-500 dark:text-[#94a3b8]">يدعم <span class="en-text">GET /health</span> و<span class="en-text">POST /tts</span> ويحفظ MP3 في <span class="en-text">IndexedDB</span> تلقائياً.</div>
-        </div>
-
-        ${renderOffline()}
-
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
-          <div class="flex items-center justify-between">
-            <div class="font-extrabold text-sm">🔈 أصوات الجهاز (النطق المحلي)</div>
+            <div class="font-extrabold text-sm">🔈 أصوات الجهاز</div>
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">أوفلاين</span>
           </div>
           <div id="voicePanel" class="space-y-3">${renderVoicePanelInner()}</div>
@@ -2317,16 +2304,35 @@ function renderSettings() {
 
         <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
           <summary class="flex items-center justify-between cursor-pointer font-extrabold text-sm">
-            <span>🔑 مفتاح Gemini API (اختياري / احتياطي)</span>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
+            <span>إعدادات متقدمة</span>
+            <span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400 max-w-[160px] truncate">${escapeHtml(effectiveTtsBadge)}</span>
           </summary>
-          <div class="pt-3 space-y-3">
-            <div class="flex gap-2">
-              <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs" />
-              <button type="button" onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
+          <div class="pt-3 space-y-4">
+            <div class="space-y-2.5 text-xs font-bold">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-extrabold">🖥️ خادم TTS المحلي</div>
+                ${inheritedSyncUrl && String(settings.localTtsUrl || '').trim() === inheritedSyncUrl ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">موروث من المزامنة</span>` : ''}
+              </div>
+              <div id="localTtsBox" class="space-y-2.5">${renderLocalTtsBoxInner()}</div>
+              <div class="text-[11px] font-normal text-slate-500 dark:text-[#94a3b8]">يحفظ الصوت محلياً تلقائياً.</div>
             </div>
-            <button type="button" onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح (x-goog-api-key)</button>
-            <div id="apiTestStatusBox" class="hidden"></div>
+
+            <div class="pt-3 border-t border-slate-100 dark:border-[#24324a]">
+              ${renderOffline()}
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 dark:border-[#24324a] space-y-2.5">
+              <div class="flex items-center justify-between text-xs font-extrabold">
+                <span>🔑 مفتاح Gemini API</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
+              </div>
+              <div class="flex gap-2">
+                <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs" />
+                <button type="button" onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
+              </div>
+              <button type="button" onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح</button>
+              <div id="apiTestStatusBox" class="hidden"></div>
+            </div>
           </div>
         </details>
       </div>
