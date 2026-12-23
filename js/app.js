@@ -290,7 +290,7 @@ function getSettingsHeaderTitle() {
   if (settingsSubPage === 'updates') return 'حول التطبيق';
   if (settingsSubPage === 'wifiSync') return 'المزامنة';
   if (settingsSubPage === 'backup') return 'الأرشيف';
-  if (settingsSubPage === 'share') return 'مشاركة وحزمة الهاتف';
+  if (settingsSubPage === 'share') return 'الأرشيف';
   if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
   if (settingsSubPage === 'audio') return 'الصوت';
   if (settingsSubPage === 'appearance') return 'المظهر';
@@ -2184,28 +2184,53 @@ function renderWifiSyncSettingsSubPage() {
   `;
 }
 
+let includePersonalProgressExport = false;
+
+function toggleIncludeProgressExport(forceVal) {
+  includePersonalProgressExport = (typeof forceVal === 'boolean') ? forceVal : !includePersonalProgressExport;
+  const cb = document.getElementById('toggleIncludeProgress');
+  if (cb && cb.checked !== includePersonalProgressExport) cb.checked = includePersonalProgressExport;
+  const hint = document.getElementById('unifiedExportModeHint');
+  if (hint) {
+    hint.textContent = includePersonalProgressExport ? 'نسخة احتياطية كاملة' : 'محتوى فقط للمشاركة';
+    hint.className = `text-[11px] font-bold ${includePersonalProgressExport ? 'text-indigo-500 dark:text-indigo-400' : 'text-teal-600 dark:text-teal-400'}`;
+  }
+}
+
+function handleUnifiedExportJson() {
+  if (includePersonalProgressExport) {
+    if (typeof exportBackupJson === 'function') exportBackupJson();
+  } else {
+    if (typeof exportContentPackJson === 'function') exportContentPackJson();
+  }
+}
+
 function renderContentPackSettingsCard() {
-  const curVer = typeof getStoredContentVersion === 'function' ? getStoredContentVersion() : 0;
-  const rpt = lastContentPackReport;
+  const checked = !!includePersonalProgressExport;
+  const rpt = lastImportReport;
   return `
-    <div id="contentPackSettingsCard" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div class="font-extrabold text-sm">📱 مشاركة وحزمة الهاتف (المحتوى فقط بدون التقدّم)</div>
-        <span class="en-text text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${curVer > 0 ? `contentVersion: v${curVer}` : 'contentVersion: v1'}</span>
+    <div id="unifiedJsonCard" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3.5">
+      <div class="font-extrabold text-sm">تصدير واستيراد (JSON)</div>
+
+      <label for="toggleIncludeProgress" class="flex items-center justify-between gap-3 py-1 cursor-pointer select-none">
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold">تضمين التقدّم الشخصي</div>
+          <div id="unifiedExportModeHint" class="text-[11px] font-bold ${checked ? 'text-indigo-500 dark:text-indigo-400' : 'text-teal-600 dark:text-teal-400'}">${checked ? 'نسخة احتياطية كاملة' : 'محتوى فقط للمشاركة'}</div>
+        </div>
+        <span class="qabas-toggle">
+          <input id="toggleIncludeProgress" type="checkbox" class="sr-only" ${checked ? 'checked' : ''} onchange="toggleIncludeProgressExport(this.checked)" />
+          <span class="qabas-toggle-track" aria-hidden="true"></span>
+        </span>
+      </label>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnUnifiedExportJson" onclick="handleUnifiedExportJson()" class="py-3 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition">تصدير</button>
+        <label id="btnUnifiedImportJson" class="py-3 px-3 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer active:scale-[0.99] transition">استيراد<input id="inputUnifiedImportJson" type="file" accept=".json,application/json" onchange="handleImportBackupJson(event)" class="hidden" /></label>
       </div>
-      <div class="text-xs leading-relaxed text-slate-500 dark:text-[#94a3b8]">
-        يصدّر البطاقات والأقسام والمواضيع فقط (بدون تقدّم <span class="en-text">SM-2</span> أو الإحصاءات أو السلسلة اليومية أو مفاتيح <span class="en-text">API</span>) لمشاركتها أو نقلها إلى الهاتف. وعند الاستيراد يدمج البطاقات الجديدة فقط مع منع التكرار، دون المساس بتقدّمك الحالي أو جدول مراجعاتك.
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <button type="button" id="btnExportContentPack" onclick="exportContentPackJson()" class="py-3 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">📤 تصدير حزمة محتوى للمشاركة (JSON)</button>
-        <label id="btnImportContentPack" class="py-3 px-3 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد/تحديث حزمة محتوى<input id="inputImportContentPack" type="file" accept=".json,application/json" onchange="handleImportContentPackJson(event)" class="hidden" /></label>
-      </div>
+
       ${rpt ? `
-        <div id="contentPackReportBox" class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold space-y-0.5">
-          ${rpt.mode === 'export'
-            ? `<div>آخر تصدير (${escapeHtml(rpt.fileName)}): الإصدار <span class="en-text text-teal-500">v${escapeHtml(rpt.contentVersion)}</span> • <span class="text-emerald-500">${rpt.total}</span> عنصر محتوى صافي</div>`
-            : `<div>آخر تحديث حزمة (${escapeHtml(rpt.fileName)}${rpt.contentVersion ? ` • <span class="en-text text-teal-500">v${escapeHtml(rpt.contentVersion)}</span>` : ''}): أُضيف <span class="text-emerald-500">${rpt.added}</span> جديد${rpt.updated ? ` • حُدِّث <span class="text-sky-500">${rpt.updated}</span> ناقص` : ''} • تخطّي <span class="text-amber-500">${rpt.skipped}</span> مكرر (التقدّم محفوظ ✓)</div>`
-          }
+        <div id="lastImportResultLine" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-[11px] font-bold truncate">
+          آخر استيراد (${escapeHtml(rpt.fileName)}): أُضيف <span class="text-emerald-500">${rpt.added}</span>${rpt.updated ? ` • دُمج <span class="text-teal-500">${rpt.updated}</span>` : ''} • تخطّي <span class="text-amber-500">${rpt.skipped}</span>
         </div>
       ` : ''}
     </div>
@@ -2226,36 +2251,14 @@ function renderSettings() {
     return renderWifiSyncSettingsSubPage();
   }
 
-  if (settingsSubPage === 'share') {
+  if (settingsSubPage === 'share' || settingsSubPage === 'backup') {
     return `
       <div class="space-y-4 animate-fade">
         ${renderContentPackSettingsCard()}
-      </div>
-    `;
-  }
-
-  if (settingsSubPage === 'backup') {
-    return `
-      <div class="space-y-4 animate-fade">
-        ${renderContentPackSettingsCard()}
-
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-          <div class="font-extrabold text-sm">💾 نسخ احتياطي واستعادة شاملة لكل البيانات والتقدّم (JSON)</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">تصدير نسخة كاملة (العناصر + التقدّم + الإحصاءات + الإعدادات + الجلسات المخصصة) أو استعادتها من ملف JSON مع منع التكرار (يُستثنى مفتاح API للأمان). لاستيراد محتوى جديد فقط استخدم «الأرشيف ← استيراد».</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" id="btnExportBackupJson" onclick="exportBackupJson()" class="py-3 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">📥 تصدير نسخة احتياطية JSON</button>
-            <label class="py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold text-center cursor-pointer">📤 استعادة نسخة شاملة (JSON)<input type="file" accept=".json,application/json" onchange="handleImportBackupJson(event)" class="hidden" /></label>
-          </div>
-          ${lastImportReport ? `
-            <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold">
-              آخر استيراد (${escapeHtml(lastImportReport.fileName)}): أُضيف <span class="text-emerald-500">${lastImportReport.added}</span> • تخطّي <span class="text-amber-500">${lastImportReport.skipped}</span> مكرر
-            </div>
-          ` : ''}
-        </div>
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
           <div class="font-extrabold text-sm">🗂️ إدارة الأرشيف الكاملة</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">إضافة وتعديل وحذف العناصر، واستيراد CSV/TXT، وتوليد صوتيات البطاقات.</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">إضافة وتعديل وحذف العناصر والتصنيفات، واستيراد CSV/TXT، وتوليد صوتيات البطاقات.</div>
           <button type="button" onclick="openSettingsRoute('archive')" class="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">فتح شاشة الأرشيف والاستيراد &lt;</button>
         </div>
       </div>
@@ -3030,6 +3033,32 @@ function hideAppSplash() {
 }
 setTimeout(hideAppSplash, 1200);
 
+function initFileLaunchHandler() {
+  try {
+    if (!window.launchQueue || typeof window.launchQueue.setConsumer !== 'function') return;
+    window.launchQueue.setConsumer(async (launchParams) => {
+      const files = launchParams && Array.isArray(launchParams.files) ? launchParams.files : [];
+      if (!files.length) return;
+      for (const handle of files) {
+        try {
+          if (!handle || typeof handle.getFile !== 'function') continue;
+          const file = await handle.getFile();
+          if (!file) continue;
+          const name = String(file.name || 'imported.json');
+          const text = await file.text();
+          if (typeof importBackupJsonText === 'function') {
+            importBackupJsonText(text, name);
+          } else {
+            showToast('تعذّر تشغيل مستورد JSON حالياً.');
+          }
+        } catch {
+          showToast('تعذّر فتح ملف JSON المحدّد.');
+        }
+      }
+    });
+  } catch {}
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   registerServiceWorker();
   initBackHistoryGuard();
@@ -3080,6 +3109,7 @@ window.addEventListener('DOMContentLoaded', () => {
   scheduleNextDueRefresh();
   render();
   hideAppSplash();
+  initFileLaunchHandler();
   checkAutoImports();
   runStartupAutoWifiSync();
 });

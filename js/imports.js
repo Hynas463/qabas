@@ -12,12 +12,249 @@ function getBatchCandidates(scope) {
   return arr;
 }
 
-function renderArchive() {
-  if (!SECTION_META[archiveSection]) archiveSection = 'sentences';
-  const candidates = getAllTtsTargets();
-  const cachedCount = candidates.filter(c => isCardCached(c.cardId, c.text, settings.dialect)).length;
-  const missingCount = Math.max(0, candidates.length - cachedCount);
+let archiveTopicsOpen = false;
 
+function getCustomTopicsMap() {
+  if (!settings || typeof settings !== 'object') return {};
+  if (!settings.customTopics || typeof settings.customTopics !== 'object' || Array.isArray(settings.customTopics)) {
+    settings.customTopics = {};
+  }
+  return settings.customTopics;
+}
+
+function getSectionTopics(sec) {
+  const map = new Map();
+  const addTopic = (raw) => {
+    const t = String(raw ?? '').trim();
+    if (!t) return;
+    const key = t.toLowerCase();
+    if (!map.has(key)) map.set(key, t);
+  };
+  addTopic('عام');
+  (items[sec] || []).forEach(it => addTopic(it && it.topic));
+  const ct = getCustomTopicsMap();
+  (Array.isArray(ct[sec]) ? ct[sec] : []).forEach(addTopic);
+  return Array.from(map.values());
+}
+
+function getSectionTopicCounts(sec) {
+  const counts = new Map();
+  (items[sec] || []).forEach(it => {
+    const t = String(it?.topic || 'عام').trim() || 'عام';
+    const key = t.toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  return counts;
+}
+
+function addCustomTopicToSection(sec, rawName) {
+  if (!SECTION_META[sec]) return '';
+  const name = String(rawName ?? '').trim().slice(0, 60);
+  if (!name) return '';
+  const ct = getCustomTopicsMap();
+  if (!Array.isArray(ct[sec])) ct[sec] = [];
+  const existing = getSectionTopics(sec).find(t => t.toLowerCase() === name.toLowerCase());
+  if (existing) return existing;
+  ct[sec].push(name);
+  if (typeof persistSettings === 'function') persistSettings();
+  return name;
+}
+
+function handleAddArchiveTopic() {
+  const inp = document.getElementById('archiveNewTopicInput');
+  const raw = (inp?.value || '').trim();
+  if (!raw) {
+    showToast('اكتب اسم التصنيف الجديد أولاً.');
+    if (inp) inp.focus();
+    return;
+  }
+  const existing = getSectionTopics(archiveSection).find(t => t.toLowerCase() === raw.toLowerCase());
+  if (existing) {
+    showToast('هذا التصنيف موجود بالفعل في القسم.');
+    return;
+  }
+  addCustomTopicToSection(archiveSection, raw);
+  archiveTopicsOpen = true;
+  if (inp) inp.value = '';
+  render();
+  showToast(`تمت إضافة التصنيف «${raw.slice(0, 60)}» ✓`);
+}
+
+function openRenameTopicModalFromBtn(el) {
+  if (!el) return;
+  const sec = el.getAttribute('data-sec') || archiveSection;
+  const topic = el.getAttribute('data-topic') || '';
+  if (!topic) return;
+  openRenameTopicModal(sec, topic);
+}
+
+function openRenameTopicModal(sec, oldTopic) {
+  const box = document.getElementById('modalBox');
+  const overlay = document.getElementById('modalOverlay');
+  if (!box || !overlay) return;
+  box.innerHTML = `
+    <div id="renameTopicModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-extrabold text-sm sm:text-base">✎ إعادة تسمية التصنيف</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">الاسم الحالي: <span class="text-slate-800 dark:text-slate-100">${escapeHtml(oldTopic)}</span></div>
+        <input id="renameTopicInput" type="text" maxlength="60" value="${escapeAttr(oldTopic)}" placeholder="الاسم الجديد للتصنيف..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-bold focus:outline-none focus:border-teal-400" />
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+        <button type="button" id="btnConfirmRenameTopic" data-sec="${escapeAttr(sec)}" data-old-topic="${escapeAttr(oldTopic)}" onclick="confirmRenameTopicFromBtn(this)" class="py-3 rounded-xl bg-teal-500 text-slate-950">حفظ</button>
+        <button type="button" onclick="closeModal()" class="py-3 rounded-xl bg-slate-200 dark:bg-[#1c2840]">إلغاء</button>
+      </div>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+  if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
+  const inp = document.getElementById('renameTopicInput');
+  if (inp) {
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const btn = document.getElementById('btnConfirmRenameTopic');
+        if (btn) confirmRenameTopicFromBtn(btn);
+      }
+    });
+    try { inp.focus(); inp.select(); } catch {}
+  }
+}
+
+function confirmRenameTopicFromBtn(el) {
+  if (!el) return;
+  const sec = el.getAttribute('data-sec') || archiveSection;
+  const oldTopic = el.getAttribute('data-old-topic') || '';
+  const inp = document.getElementById('renameTopicInput');
+  const newTopic = (inp?.value || '').trim().slice(0, 60);
+  if (!newTopic) {
+    showToast('اكتب اسماً صالحاً للتصنيف.');
+    if (inp) inp.focus();
+    return;
+  }
+  const oldKey = oldTopic.toLowerCase();
+  const newKey = newTopic.toLowerCase();
+  if (oldKey === newKey && oldTopic === newTopic) {
+    closeModal();
+    return;
+  }
+  const conflict = getSectionTopics(sec).some(t => t.toLowerCase() === newKey && t.toLowerCase() !== oldKey);
+  if (conflict) {
+    showToast('يوجد تصنيف آخر بهذا الاسم في نفس القسم.');
+    return;
+  }
+
+  let itemsChanged = false;
+  const nowTs = Date.now();
+  (items[sec] || []).forEach(it => {
+    const cur = String(it?.topic || 'عام').trim() || 'عام';
+    if (cur.toLowerCase() === oldKey) {
+      it.topic = newTopic;
+      it.updatedAt = nowTs;
+      itemsChanged = true;
+    }
+  });
+
+  const ct = getCustomTopicsMap();
+  if (!Array.isArray(ct[sec])) ct[sec] = [];
+  const idx = ct[sec].findIndex(t => String(t).trim().toLowerCase() === oldKey);
+  if (idx >= 0) ct[sec][idx] = newTopic;
+  else if (newKey !== 'عام') ct[sec].push(newTopic);
+  if (typeof persistSettings === 'function') persistSettings();
+  if (itemsChanged && typeof persistItems === 'function') persistItems();
+
+  if (Array.isArray(customSessions) && customSessions.length) {
+    let csChanged = false;
+    customSessions.forEach(s => {
+      if (!Array.isArray(s?.topics)) return;
+      s.topics.forEach(tObj => {
+        if (tObj && tObj.sec === sec && String(tObj.topic || '').trim().toLowerCase() === oldKey) {
+          tObj.topic = newTopic;
+          csChanged = true;
+        }
+      });
+    });
+    if (csChanged && typeof persistCustomSessions === 'function') persistCustomSessions();
+  }
+
+  archiveTopicsOpen = true;
+  closeModal();
+  render();
+  showToast(`تمت إعادة التسمية إلى «${newTopic}» ✓`);
+}
+
+function deleteTopicFromBtn(el) {
+  if (!el) return;
+  const sec = el.getAttribute('data-sec') || archiveSection;
+  const topic = el.getAttribute('data-topic') || '';
+  if (!topic) return;
+  const key = topic.toLowerCase();
+  if (key === 'عام') {
+    showToast('لا يمكن حذف التصنيف الافتراضي «عام».');
+    return;
+  }
+  const count = (items[sec] || []).filter(it => (String(it?.topic || 'عام').trim() || 'عام').toLowerCase() === key).length;
+  if (count === 0) {
+    executeDeleteTopic(sec, topic);
+    return;
+  }
+  const box = document.getElementById('modalBox');
+  const overlay = document.getElementById('modalOverlay');
+  if (!box || !overlay) return;
+  box.innerHTML = `
+    <div id="deleteTopicModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-extrabold text-sm sm:text-base text-rose-500">حذف التصنيف</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <div class="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+        سيتم حذف التصنيف «${escapeHtml(topic)}» ونقل <span class="text-teal-500">${count}</span> عنصر إلى «عام».
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+        <button type="button" data-sec="${escapeAttr(sec)}" data-topic="${escapeAttr(topic)}" onclick="confirmDeleteTopicFromBtn(this)" class="py-3 rounded-xl bg-rose-500 text-white">حذف ونقل</button>
+        <button type="button" onclick="closeModal()" class="py-3 rounded-xl bg-slate-200 dark:bg-[#1c2840]">إلغاء</button>
+      </div>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+  if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
+}
+
+function confirmDeleteTopicFromBtn(el) {
+  if (!el) return;
+  const sec = el.getAttribute('data-sec') || archiveSection;
+  const topic = el.getAttribute('data-topic') || '';
+  closeModal();
+  executeDeleteTopic(sec, topic);
+}
+
+function executeDeleteTopic(sec, topic) {
+  const key = String(topic || '').trim().toLowerCase();
+  if (!key || key === 'عام') return;
+  let moved = 0;
+  const nowTs = Date.now();
+  (items[sec] || []).forEach(it => {
+    const cur = String(it?.topic || 'عام').trim() || 'عام';
+    if (cur.toLowerCase() === key) {
+      it.topic = 'عام';
+      it.updatedAt = nowTs;
+      moved++;
+    }
+  });
+  const ct = getCustomTopicsMap();
+  if (Array.isArray(ct[sec])) {
+    ct[sec] = ct[sec].filter(t => String(t).trim().toLowerCase() !== key);
+    if (typeof persistSettings === 'function') persistSettings();
+  }
+  if (moved > 0 && typeof persistItems === 'function') persistItems();
+  archiveTopicsOpen = true;
+  render();
+  showToast(moved > 0 ? `حُذف التصنيف ونُقل ${moved} عنصر إلى «عام» ✓` : 'تم حذف التصنيف ✓');
+}
+
+function renderArchiveContentListHtml() {
   const baseList = items[archiveSection] || [];
   const aq = archiveSearchQuery.trim().toLowerCase();
   const filteredList = aq
@@ -30,45 +267,107 @@ function renderArchive() {
   const visible = filteredList.slice(0, archiveRenderLimit);
   const remaining = Math.max(0, filteredList.length - visible.length);
 
+  return `
+    ${visible.map(it => {
+      const enTxt = it.en || it.title || '';
+      const cached = archiveSection !== 'dialogues' && isCardCached(it.id, enTxt, settings.dialect);
+      return `
+        <div class="cv-row p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            ${archiveSection !== 'dialogues' ? `<span data-cache-dot-id="${escapeAttr(it.id)}" data-cache-dot-text="${escapeAttr(enTxt)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>` : ''}
+            <div class="min-w-0">
+              <div class="en-text text-sm font-bold truncate">${escapeHtml(enTxt)}</div>
+              <div class="text-xs text-slate-500 truncate">${escapeHtml(it.msa || it.arabicTitle || '')}</div>
+            </div>
+          </div>
+          <div class="flex gap-1 shrink-0">
+            ${archiveSection !== 'dialogues' ? `<button type="button" data-regen-id="${escapeAttr(it.id)}" data-tts-text="${escapeAttr(enTxt)}" onclick="regenerateFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold text-teal-400" title="تحديث الصوت عبر الخادم المحلي">↻</button>` : ''}
+            ${archiveSection !== 'dialogues' ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="openItemModalFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">تعديل</button>` : ''}
+            <button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="deleteItemFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">حذف</button>
+          </div>
+        </div>
+      `;
+    }).join('') || `<div class="p-6 text-center text-xs text-slate-400 font-bold">لا توجد نتائج مطابقة.</div>`}
+    ${remaining > 0 ? `<button type="button" onclick="archiveRenderLimit+=${PAGE_SIZE}; updateArchiveListOnly()" class="w-full py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
+  `;
+}
+
+function onArchiveSearchInput(val) {
+  archiveSearchQuery = String(val ?? '');
+  archiveRenderLimit = PAGE_SIZE;
+  updateArchiveListOnly();
+}
+
+function updateArchiveListOnly() {
+  const container = document.getElementById('archiveListContainer');
+  if (!container) { render(); return; }
+  container.innerHTML = renderArchiveContentListHtml();
+  if (typeof updateCacheDotsOnly === 'function') updateCacheDotsOnly();
+}
+
+function renderArchiveTopicsManagerHtml() {
+  const topics = getSectionTopics(archiveSection);
+  const counts = getSectionTopicCounts(archiveSection);
+  return `
+    <details id="archiveTopicsManager" ${archiveTopicsOpen ? 'open' : ''} ontoggle="archiveTopicsOpen=this.open" class="rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] overflow-hidden">
+      <summary class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer text-xs font-extrabold">
+        <span>🏷️ إدارة التصنيفات (${topics.length})</span>
+        <span class="text-[11px] font-bold text-slate-400">${escapeHtml(SECTION_META[archiveSection]?.label || '')}</span>
+      </summary>
+      <div class="px-3.5 pb-3 pt-2 border-t border-slate-100 dark:border-[#24324a] space-y-2.5">
+        <div class="flex gap-2">
+          <input id="archiveNewTopicInput" type="text" maxlength="60" onkeydown="if(event.key==='Enter'){event.preventDefault();handleAddArchiveTopic();}" placeholder="اسم تصنيف جديد..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
+          <button type="button" onclick="handleAddArchiveTopic()" class="px-3.5 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0">+ إضافة</button>
+        </div>
+        <div class="space-y-1.5 max-h-56 overflow-y-auto">
+          ${topics.map(t => {
+            const cnt = counts.get(t.toLowerCase()) || 0;
+            const isDefault = t.toLowerCase() === 'عام';
+            return `
+              <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-bold truncate">${escapeHtml(t)}</span>
+                  <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8] shrink-0">${cnt}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="openRenameTopicModalFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-[#1c2840] text-[11px] font-bold">تعديل</button>
+                  ${!isDefault ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="deleteTopicFromBtn(this)" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-[11px] font-bold">حذف</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+function renderArchive() {
+  if (!SECTION_META[archiveSection]) archiveSection = 'sentences';
+  const candidates = getAllTtsTargets();
+  const cachedCount = candidates.filter(c => isCardCached(c.cardId, c.text, settings.dialect)).length;
+  const missingCount = Math.max(0, candidates.length - cachedCount);
+
   let tabBody = '';
   if (archiveTab === 'content') {
     tabBody = `
       <div class="space-y-3">
         <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
           ${Object.entries(SECTION_META).map(([k, m]) => `
-            <button onclick="archiveSection='${k}'; archiveRenderLimit=PAGE_SIZE; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${archiveSection===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${m.icon} ${m.label}</button>
+            <button type="button" onclick="archiveSection='${k}'; archiveRenderLimit=PAGE_SIZE; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${archiveSection===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${m.icon} ${m.label}</button>
           `).join('')}
         </div>
 
-        <div class="flex gap-2">
-          <input type="text" value="${escapeAttr(archiveSearchQuery)}" oninput="archiveSearchQuery=this.value; archiveRenderLimit=PAGE_SIZE; render()" placeholder="ابحث داخل القسم..." class="flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
+        <div id="archiveSearchBar" class="flex gap-2">
+          <input id="archiveSearchInput" type="text" value="${escapeAttr(archiveSearchQuery)}" oninput="onArchiveSearchInput(this.value)" placeholder="ابحث داخل القسم..." class="flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
           <button type="button" data-sec="${escapeAttr(archiveSection)}" onclick="openItemModalFromBtn(this)" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0">+ إضافة عنصر</button>
         </div>
 
-        <div class="space-y-2">
-          ${visible.map(it => {
-            const enTxt = it.en || it.title || '';
-            const safeEn = escapeAttr(enTxt).replace(/'/g, "\\'");
-            const cached = archiveSection !== 'dialogues' && isCardCached(it.id, enTxt, settings.dialect);
-            return `
-              <div class="cv-row p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  ${archiveSection !== 'dialogues' ? `<span data-cache-dot-id="${escapeAttr(it.id)}" data-cache-dot-text="${escapeAttr(enTxt)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>` : ''}
-                  <div class="min-w-0">
-                    <div class="en-text text-sm font-bold truncate">${escapeHtml(enTxt)}</div>
-                    <div class="text-xs text-slate-500 truncate">${escapeHtml(it.msa || it.arabicTitle || '')}</div>
-                  </div>
-                </div>
-                <div class="flex gap-1 shrink-0">
-                  ${archiveSection !== 'dialogues' ? `<button type="button" data-regen-id="${escapeAttr(it.id)}" data-tts-text="${escapeAttr(enTxt)}" onclick="regenerateFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold text-teal-400" title="تحديث الصوت عبر الخادم المحلي">↻</button>` : ''}
-                  ${archiveSection !== 'dialogues' ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="openItemModalFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">تعديل</button>` : ''}
-                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="deleteItemFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">حذف</button>
-                </div>
-              </div>
-            `;
-          }).join('') || `<div class="p-6 text-center text-xs text-slate-400 font-bold">لا توجد نتائج مطابقة.</div>`}
+        ${renderArchiveTopicsManagerHtml()}
+
+        <div id="archiveListContainer" class="space-y-2">
+          ${renderArchiveContentListHtml()}
         </div>
-        ${remaining > 0 ? `<button onclick="archiveRenderLimit+=${PAGE_SIZE}; render()" class="w-full py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
       </div>
     `;
   } else if (archiveTab === 'import') {
@@ -418,37 +717,90 @@ function deleteItem(sec, id) {
   showToast('تم الحذف ✓');
 }
 
+function onItemTopicSelectChange(val) {
+  const wrap = document.getElementById('mNewTopicWrap');
+  const inp = document.getElementById('mNewTopicInput');
+  if (!wrap) return;
+  const isNew = val === '__NEW_TOPIC__';
+  wrap.classList.toggle('hidden', !isNew);
+  if (isNew && inp) {
+    try { inp.focus(); } catch {}
+  }
+}
+
 function openItemModal(sec, id = null) {
-  const existing = id ? (items[sec] || []).find(x => x.id === id) : null;
+  const targetSec = SECTION_META[sec] ? sec : 'sentences';
+  const existing = id ? (items[targetSec] || []).find(x => x.id === id) : null;
   const box = document.getElementById('modalBox');
+  const overlay = document.getElementById('modalOverlay');
+  if (!box || !overlay) return;
+  const secTopics = getSectionTopics(targetSec);
+  const currentTopic = String(existing?.topic || 'عام').trim() || 'عام';
+  const currentTopicKey = currentTopic.toLowerCase();
+
   box.innerHTML = `
-    <div class="flex items-center justify-between"><h3 class="font-extrabold text-base">${existing?'تعديل عنصر':'إضافة عنصر جديد'}</h3><button onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button></div>
+    <div class="flex items-center justify-between"><h3 class="font-extrabold text-base">${existing?'تعديل عنصر':'إضافة عنصر جديد'}</h3><button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button></div>
     <div class="space-y-3 text-xs font-bold">
       <input id="mEn" type="text" value="${escapeAttr(existing?.en || '')}" placeholder="English text" class="en-text w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mMsa" type="text" value="${escapeAttr(existing?.msa || '')}" placeholder="المعنى بالعربية الفصحى" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mIraqi" type="text" value="${escapeAttr(existing?.iraqi || '')}" placeholder="المعنى بالعامية العراقية (اختياري)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mPronAr" type="text" value="${escapeAttr(existing?.pronAr || '')}" placeholder="النطق المعرّب التقريبي (اختياري — مثال: آك-يُ-رَت)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
-      <input id="mTopic" type="text" value="${escapeAttr(existing?.topic || '')}" placeholder="الموضوع / التصنيف" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
+      <div class="space-y-2">
+        <label for="mTopicSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">الموضوع / التصنيف (${escapeHtml(SECTION_META[targetSec]?.label || '')})</label>
+        <select id="mTopicSelect" onchange="onItemTopicSelectChange(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
+          ${secTopics.map(t => `<option value="${escapeAttr(t)}" ${t.toLowerCase() === currentTopicKey ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+          <option value="__NEW_TOPIC__">+ تصنيف جديد</option>
+        </select>
+        <div id="mNewTopicWrap" class="hidden">
+          <input id="mNewTopicInput" type="text" maxlength="60" placeholder="اكتب اسم التصنيف الجديد..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/40 text-xs font-bold focus:outline-none focus:border-teal-400" />
+        </div>
+      </div>
       <textarea id="mNote" rows="2" placeholder="ملاحظة أو مثال..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">${escapeHtml(existing?.note || '')}</textarea>
     </div>
-    <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(id || '')}" onclick="saveItemModalFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">حفظ</button>
+    <button type="button" data-sec="${escapeAttr(targetSec)}" data-id="${escapeAttr(id || '')}" onclick="saveItemModalFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">حفظ</button>
   `;
-  document.getElementById('modalOverlay').classList.remove('hidden');
+  overlay.classList.remove('hidden');
   if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
 }
 
 function saveItemModal(sec, id) {
-  const en = document.getElementById('mEn').value.trim();
-  const msa = document.getElementById('mMsa').value.trim();
+  const targetSec = SECTION_META[sec] ? sec : 'sentences';
+  const enEl = document.getElementById('mEn');
+  const msaEl = document.getElementById('mMsa');
+  const en = (enEl?.value || '').trim();
+  const msa = (msaEl?.value || '').trim();
   if (!en || !msa) { showToast('أدخل النص الإنجليزي والمعنى العربي.'); return; }
+
+  const topicSelectEl = document.getElementById('mTopicSelect');
+  const newTopicEl = document.getElementById('mNewTopicInput');
+  const legacyTopicEl = document.getElementById('mTopic');
+  let resolvedTopic = 'عام';
+  if (topicSelectEl) {
+    if (topicSelectEl.value === '__NEW_TOPIC__') {
+      const customName = (newTopicEl?.value || '').trim();
+      if (!customName) {
+        showToast('اكتب اسم التصنيف الجديد أو اختر تصنيفاً موجوداً.');
+        if (newTopicEl) newTopicEl.focus();
+        return;
+      }
+      resolvedTopic = addCustomTopicToSection(targetSec, customName) || 'عام';
+    } else {
+      resolvedTopic = topicSelectEl.value.trim() || 'عام';
+    }
+  } else if (legacyTopicEl) {
+    resolvedTopic = legacyTopicEl.value.trim() || 'عام';
+  }
+
   const pronVal = (document.getElementById('mPronAr')?.value || '').trim();
+  const iraqiVal = (document.getElementById('mIraqi')?.value || '').trim();
+  const noteVal = (document.getElementById('mNote')?.value || '').trim();
   const nowTs = Date.now();
   const obj = {
-    id: id || `${sec[0]}_${nowTs}`,
+    id: id || `${targetSec[0]}_${nowTs}`,
     en, msa,
-    iraqi: document.getElementById('mIraqi').value.trim(),
-    topic: document.getElementById('mTopic').value.trim() || 'عام',
-    note: document.getElementById('mNote').value.trim(),
+    iraqi: iraqiVal,
+    topic: resolvedTopic,
+    note: noteVal,
     favorite: false,
     status: 'new',
     inReview: false,
@@ -456,19 +808,20 @@ function saveItemModal(sec, id) {
   };
   if (pronVal) obj.pronAr = pronVal;
   else if (id) obj.pronAr = '';
+  if (!Array.isArray(items[targetSec])) items[targetSec] = [];
   if (id) {
-    const idx = (items[sec] || []).findIndex(x => x.id === id);
+    const idx = items[targetSec].findIndex(x => x.id === id);
     if (idx >= 0) {
-      const prev = items[sec][idx];
+      const prev = items[targetSec][idx];
       const oldEn = prev.en;
       obj.favorite = prev.favorite;
       obj.status = isCardNew(prev) ? 'new' : 'review';
       obj.inReview = !isCardNew(prev);
-      items[sec][idx] = Object.assign(prev, obj);
+      items[targetSec][idx] = Object.assign(prev, obj);
       if (oldEn !== en) idbInvalidateCardTts(id);
     }
   } else {
-    items[sec].unshift(obj);
+    items[targetSec].unshift(obj);
   }
   persistItems();
   closeModal();
@@ -1707,6 +2060,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
     total: added + updated + skipped,
     fileName
   };
+  lastImportReport = { sec: 'pack', added, updated, skipped, fileName };
   render();
   const verTag = verLabel ? ` (v${verLabel})` : '';
   const updTag = updated > 0 ? ` • حُدِّث/دُمج ${updated}` : '';
@@ -1832,49 +2186,55 @@ function restoreFullBackup(parsed, fileName) {
   showToast(`استعادة شاملة: أُضيف ${added} • تخطّي ${skipped} مكرر • تقدّم مُستعاد ${progressRestored} ✓`, 5000);
 }
 
+function importBackupJsonText(rawText, fileName = 'imported.json') {
+  try {
+    const parsed = JSON.parse(String(rawText || '').trim());
+    if (isContentPackPayload(parsed)) { return mergeContentPackPayload(parsed, fileName); }
+    if (isFullBackupPayload(parsed)) { restoreFullBackup(parsed, fileName); return { ok: true, mode: 'backup' }; }
+    const rows = normalizeAutoImportPayload(parsed);
+    if (!rows) {
+      showToast('صيغة ملف JSON غير مدعومة.');
+      return { ok: false };
+    }
+    const existingMap = buildArchiveEnMap();
+    const now = Date.now();
+    let added = 0, updated = 0, skipped = 0;
+    const addedBySec = {};
+    rows.forEach(({ sec, row: r, forceTopic }, i) => {
+      if (!r || !r.en || !r.msa) return;
+      const cleanEn = String(r.en).trim();
+      const norm = normalizeEnKey(cleanEn);
+      if (!norm) return;
+      if (existingMap.has(norm)) {
+        if (mergeDuplicateMeta(existingMap.get(norm), r, forceTopic)) updated++;
+        else skipped++;
+        return;
+      }
+      const obj = buildImportedObject(r, cleanEn, `${sec[0]}_${now}_bk_${i}`, pickImportTopic(r, forceTopic), r.favorite);
+      existingMap.set(norm, obj);
+      (addedBySec[sec] = addedBySec[sec] || []).push(obj);
+      added++;
+    });
+    Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
+    lastImportReport = { sec: 'backup', added, updated, skipped, fileName };
+    persistItems();
+    render();
+    const updTag = updated > 0 ? ` • حُدِّث/دُمج ${updated}` : '';
+    showToast(`استيراد JSON: أُضيف ${added}${updTag} • تخطّي ${skipped} مكرر ✓`, 4500);
+    return { ok: true, added, updated, skipped };
+  } catch {
+    showToast('تعذّر قراءة ملف JSON — تحقق من سلامة الملف.');
+    return { ok: false };
+  }
+}
+
 function handleImportBackupJson(event) {
   const f = event.target.files?.[0];
   try { event.target.value = ''; } catch {}
   if (!f) return;
   const reader = new FileReader();
   reader.onload = () => {
-    try {
-      const parsed = JSON.parse(String(reader.result || '').trim());
-      if (isContentPackPayload(parsed)) { mergeContentPackPayload(parsed, f.name); return; }
-      if (isFullBackupPayload(parsed)) { restoreFullBackup(parsed, f.name); return; }
-      const rows = normalizeAutoImportPayload(parsed);
-      if (!rows) {
-        showToast('صيغة ملف JSON غير مدعومة.');
-        return;
-      }
-      const existingMap = buildArchiveEnMap();
-      const now = Date.now();
-      let added = 0, updated = 0, skipped = 0;
-      const addedBySec = {};
-      rows.forEach(({ sec, row: r, forceTopic }, i) => {
-        if (!r || !r.en || !r.msa) return;
-        const cleanEn = String(r.en).trim();
-        const norm = normalizeEnKey(cleanEn);
-        if (!norm) return;
-        if (existingMap.has(norm)) {
-          if (mergeDuplicateMeta(existingMap.get(norm), r, forceTopic)) updated++;
-          else skipped++;
-          return;
-        }
-        const obj = buildImportedObject(r, cleanEn, `${sec[0]}_${now}_bk_${i}`, pickImportTopic(r, forceTopic), r.favorite);
-        existingMap.set(norm, obj);
-        (addedBySec[sec] = addedBySec[sec] || []).push(obj);
-        added++;
-      });
-      Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
-      lastImportReport = { sec: 'backup', added, updated, skipped, fileName: f.name };
-      persistItems();
-      render();
-      const updTag = updated > 0 ? ` • حُدِّث/دُمج ${updated}` : '';
-      showToast(`استيراد JSON: أُضيف ${added}${updTag} • تخطّي ${skipped} مكرر ✓`, 4500);
-    } catch {
-      showToast('تعذّر قراءة ملف JSON — تحقق من سلامة الملف.');
-    }
+    importBackupJsonText(String(reader.result || ''), f.name);
   };
   reader.readAsText(f);
 }

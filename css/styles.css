@@ -199,3 +199,49 @@ html:not(.dark) .pwa-install-dismiss {
   background-color: #f1f5f9;
   color: #64748b;
 }
+
+/* Accessible toggle switch (unified JSON export card) */
+.qabas-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.qabas-toggle-track {
+  direction: ltr;
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 9999px;
+  background-color: #1c2840;
+  border: 1px solid #24324a;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+html:not(.dark) .qabas-toggle-track {
+  background-color: #cbd5e1;
+  border-color: #cbd5e1;
+}
+.qabas-toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background-color: #f8fafc;
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.25);
+  transition: transform 0.16s ease;
+}
+.qabas-toggle input:checked + .qabas-toggle-track {
+  background-color: #14b8a6;
+  border-color: #14b8a6;
+}
+.qabas-toggle input:checked + .qabas-toggle-track::after {
+  transform: translateX(20px);
+}
+.qabas-toggle input:focus-visible + .qabas-toggle-track {
+  outline: 2px solid #14b8a6;
+  outline-offset: 2px;
+}
