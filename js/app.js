@@ -1746,18 +1746,14 @@ async function fetchNewCardsFromDrawer() {
               itemCount: Math.max(0, parseInt(p.itemCount, 10) || 0),
               url: String(p.url).trim()
             }))
-        : []
+        : [],
+      audioPack: (typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null
     };
     updatesState.catalog = catalog;
     try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}
     updatesState.lastCheckedAt = new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
 
     const pending = catalog.packs.filter(p => getPackInstallState(p).code !== 'up_to_date');
-    if (!pending.length) {
-      showToast('لديك أحدث البطاقات بالفعل ✓');
-      return;
-    }
-
     let totalAdded = 0;
     let totalUpdated = 0;
     let installedAny = false;
@@ -1787,16 +1783,39 @@ async function fetchNewCardsFromDrawer() {
     }
 
     if (installedAny) persistInstalledPacks();
-    if (totalAdded > 0) {
+    clearTimeout(timer);
+
+    // Sync only missing MP3 files for the current cards under audioPack.accent
+    let audioAdded = 0;
+    let audioFailed = 0;
+    if (catalog.audioPack && typeof syncMissingAudioFromPack === 'function') {
+      const audioRes = await syncMissingAudioFromPack(catalog.audioPack);
+      if (audioRes) {
+        audioAdded = Number(audioRes.added) || 0;
+        audioFailed = Number(audioRes.failed) || 0;
+      }
+    }
+
+    if (totalAdded > 0 && audioAdded > 0) {
+      showToast(`أُضيفت ${totalAdded} بطاقة و${audioAdded} صوت ✓`, 3800);
+      render();
+    } else if (totalAdded > 0) {
       showToast(`أُضيفت ${totalAdded} بطاقة جديدة ✓`, 3400);
+      render();
+    } else if (totalUpdated > 0 && audioAdded > 0) {
+      showToast(`تم تحديث ${totalUpdated} بطاقة وأُضيف ${audioAdded} صوت ✓`, 3600);
       render();
     } else if (totalUpdated > 0) {
       showToast(`تم تحديث ${totalUpdated} بطاقة ✓`, 3200);
       render();
-    } else if (failedAny && !installedAny) {
+    } else if (audioAdded > 0) {
+      showToast(`أُضيف ${audioAdded} صوت جديد ✓`, 3400);
+    } else if (failedAny && !installedAny && !audioAdded) {
       showToast('لا يوجد اتصال للفحص');
+    } else if (audioFailed > 0) {
+      showToast(`تعذّر تنزيل ${audioFailed} ملف صوتي — سيعمل صوت الجهاز مؤقتاً`, 3800);
     } else {
-      showToast('لديك أحدث البطاقات بالفعل ✓');
+      showToast('لديك أحدث البطاقات والصوتيات بالفعل ✓');
     }
   } catch {
     showToast('لا يوجد اتصال للفحص');
@@ -1935,7 +1954,8 @@ async function checkUpdatesAndPacks(silentAuto = false) {
               itemCount: Math.max(0, parseInt(p.itemCount, 10) || 0),
               url: String(p.url).trim()
             }))
-        : []
+        : [],
+      audioPack: (typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null
     };
     updatesState.catalog = catalog;
     try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}

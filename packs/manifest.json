@@ -17,5 +17,12 @@
       "itemCount": 20,
       "url": "packs/starter-pack.json"
     }
-  ]
+  ],
+  "audioPack": {
+    "version": "1.0.0",
+    "accent": "en-US",
+    "count": 470,
+    "mapUrl": "packs/audio-map.json",
+    "basePath": "packs/audio/"
+  }
 }

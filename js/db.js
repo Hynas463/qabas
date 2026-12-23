@@ -332,6 +332,173 @@ async function fetchPregenAudioBlob(safeAudioUrl, timeoutMs = 6000) {
   }
 }
 
+function sanitizeAudioPackMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const mapUrl = String(raw.mapUrl || '').trim();
+  if (!mapUrl || mapUrl.includes('..') || mapUrl.includes('\\')) return null;
+  try {
+    const resolved = new URL(mapUrl, window.location.href);
+    if (resolved.origin !== window.location.origin) return null;
+    if (!resolved.pathname.toLowerCase().endsWith('.json')) return null;
+  } catch {
+    return null;
+  }
+  const rawAccent = String(raw.accent || 'en-US').trim();
+  const accent = (rawAccent === 'en-GB' || rawAccent === 'en-US') ? rawAccent : 'en-US';
+  const basePath = String(raw.basePath || 'packs/audio/').trim();
+  return {
+    version: String(raw.version || '1.0.0').trim(),
+    accent,
+    count: Math.max(0, parseInt(raw.count, 10) || 0),
+    mapUrl,
+    basePath: (basePath && !basePath.includes('..') && !basePath.includes('\\')) ? basePath : 'packs/audio/'
+  };
+}
+
+function idbEnsureTtsKeysLoaded() {
+  return new Promise((resolve) => {
+    if (!db) return resolve(false);
+    try {
+      const tx = db.transaction(IDB_TTS_STORE, 'readonly');
+      const req = tx.objectStore(IDB_TTS_STORE).getAllKeys();
+      req.onsuccess = () => {
+        (req.result || []).forEach(k => ttsCachedKeys.add(k));
+        resolve(true);
+      };
+      req.onerror = () => resolve(false);
+    } catch { resolve(false); }
+  });
+}
+
+async function syncMissingAudioFromPack(audioPack, opts = {}) {
+  const cleanPack = sanitizeAudioPackMeta(audioPack);
+  if (!cleanPack) return { ok: false, added: 0, skipped: 0, failed: 0, accent: 'en-US', version: '' };
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+    return { ok: false, added: 0, skipped: 0, failed: 0, accent: cleanPack.accent, version: cleanPack.version };
+  }
+  if (!db || !navigator.onLine) {
+    return { ok: false, added: 0, skipped: 0, failed: 0, accent: cleanPack.accent, version: cleanPack.version };
+  }
+
+  const packAccent = cleanPack.accent;
+  const ctrl = new AbortController();
+  const mapTimer = setTimeout(() => ctrl.abort(), 8000);
+  let remoteMap = null;
+  try {
+    const resolved = new URL(cleanPack.mapUrl, window.location.href);
+    const bustUrl = `${resolved.href}${resolved.href.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    const res = await fetch(bustUrl, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    remoteMap = (data && typeof data === 'object' && data.items && typeof data.items === 'object')
+      ? data.items
+      : ((data && typeof data === 'object' && !Array.isArray(data)) ? data : null);
+    if (!remoteMap) throw new Error('invalid_audio_map');
+  } catch {
+    return { ok: false, added: 0, skipped: 0, failed: 1, accent: packAccent, version: cleanPack.version };
+  } finally {
+    clearTimeout(mapTimer);
+  }
+
+  pregenAudioMap = Object.assign({}, pregenAudioMap, remoteMap);
+  try { localStorage.setItem(LS_KEYS.audioMapCache, JSON.stringify(pregenAudioMap)); } catch {}
+
+  await idbEnsureTtsKeysLoaded();
+
+  const targets = (typeof getAllTtsTargets === 'function') ? getAllTtsTargets() : [];
+  const queue = [];
+  const seenKeys = new Set();
+  let skipped = 0;
+
+  for (const t of targets) {
+    if (!t || !t.cardId || !t.text) continue;
+    const cleanText = String(t.text).trim();
+    if (!cleanText) continue;
+    const cacheKey = buildTtsCacheKey(t.cardId, packAccent, cleanText);
+    if (seenKeys.has(cacheKey)) continue;
+    seenKeys.add(cacheKey);
+    if (ttsCachedKeys.has(cacheKey)) {
+      skipped += 1;
+      continue;
+    }
+
+    let rawUrl = remoteMap[t.cardId] || pregenAudioMap[t.cardId] || '';
+    if (!rawUrl && /_L(\d+)$/.test(t.cardId)) {
+      const altId = t.cardId.replace(/_L(\d+)$/, '_$1');
+      rawUrl = remoteMap[altId] || pregenAudioMap[altId] || '';
+    }
+    const safeUrl = sanitizeAudioAssetUrl(rawUrl) || resolveCardAudioUrl(t.cardId);
+    if (!safeUrl) continue;
+
+    queue.push({ cacheKey, cardId: t.cardId, text: cleanText, safeUrl });
+  }
+
+  if (!queue.length) {
+    return { ok: true, added: 0, skipped, failed: 0, accent: packAccent, version: cleanPack.version };
+  }
+
+  const concurrency = Math.max(1, Math.min(6, Number(opts.concurrency) || 4));
+  const pendingRecords = [];
+  let cursor = 0;
+  let failed = 0;
+  let added = 0;
+
+  async function flushRecords(forceAll = false) {
+    if (!pendingRecords.length || (!forceAll && pendingRecords.length < 20)) return;
+    const batch = pendingRecords.splice(0, pendingRecords.length);
+    let saved = 0;
+    if (typeof idbPutTtsBatch === 'function') {
+      saved = await idbPutTtsBatch(batch);
+      if (saved > 0) batch.forEach(r => ttsMemDrop(r.key));
+    } else {
+      for (const rec of batch) {
+        if (await idbPutTtsCache(rec)) saved += 1;
+      }
+    }
+    added += saved;
+    failed += (batch.length - saved);
+  }
+
+  async function worker() {
+    while (cursor < queue.length) {
+      const idx = cursor++;
+      const job = queue[idx];
+      const blob = await fetchPregenAudioBlob(job.safeUrl, 8000);
+      if (!blob) {
+        failed += 1;
+        continue;
+      }
+      pendingRecords.push({
+        key: job.cacheKey,
+        cardId: job.cardId,
+        accent: packAccent,
+        text: job.text,
+        blob,
+        size: blob.size,
+        createdAt: new Date().toISOString(),
+        source: 'pack-mp3'
+      });
+      if (pendingRecords.length >= 20) {
+        await flushRecords(false);
+      }
+    }
+  }
+
+  const workers = [];
+  for (let i = 0; i < Math.min(concurrency, queue.length); i++) {
+    workers.push(worker());
+  }
+  await Promise.all(workers);
+  await flushRecords(true);
+
+  if (added > 0) {
+    refreshTtsCacheIndex();
+    checkStorageStatus(false);
+  }
+
+  return { ok: true, added, skipped, failed, accent: packAccent, version: cleanPack.version };
+}
+
 async function prefetchTts(text, cardId, accent = settings.dialect) {
   const key = buildTtsCacheKey(cardId, accent, text);
   if (ttsMemUrls.has(key)) return;

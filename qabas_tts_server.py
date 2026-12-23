@@ -31,6 +31,8 @@ JS_DIR = os.path.join(BASE_DIR, "js")
 ICONS_DIR = os.path.join(BASE_DIR, "icons")
 PACKS_DIR = os.path.join(BASE_DIR, "packs")
 PACKS_AUDIO_DIR = os.path.join(PACKS_DIR, "audio")
+PACKS_MANIFEST_PATH = os.path.join(PACKS_DIR, "manifest.json")
+PACKS_AUDIO_MAP_PATH = os.path.join(PACKS_DIR, "audio-map.json")
 IMPORTS_DIR = os.path.join(BASE_DIR, "imports")
 DONE_DIR = os.path.join(IMPORTS_DIR, "done")
 LOG_PATH = os.path.join(BASE_DIR, "qabas_server.log")
@@ -38,9 +40,12 @@ SYNC_STATE_PATH = os.path.join(BASE_DIR, "sync_state.json")
 SYNC_PIN_PATH = os.path.join(BASE_DIR, ".sync_pin")
 
 SYNC_LOCK = threading.Lock()
+MANIFEST_LOCK = threading.Lock()
 AUDIO_GEN_LOCK = threading.Lock()
 _AUDIO_RESCAN_LOCK = threading.Lock()
 _audio_rescan_pending = False
+
+DIALOGUE_STEM_FALLBACK_RE = re.compile(r"^((?:sp_)?d_[A-Za-z0-9]+)_(\d+)$")
 
 ACTIVE_SYNC_PIN = ""
 CONTENT_SECTIONS = ("sentences", "words", "tenses", "dialogues")
@@ -792,6 +797,178 @@ async def _synthesize_bg_jobs_async(jobs: list) -> tuple:
     return completed_links, failed_count, last_error
 
 
+def _bump_patch_version(ver: str) -> str:
+    cleaned = str(ver or "").strip().lstrip("vV")
+    parts = cleaned.split(".")
+    if len(parts) == 3 and all(p.isdigit() for p in parts):
+        return f"{parts[0]}.{parts[1]}.{int(parts[2]) + 1}"
+    return "1.0.0"
+
+
+def _collect_dialogue_ids_for_index() -> set:
+    dids = set()
+    try:
+        with SYNC_LOCK:
+            state = _load_sync_state_unlocked()
+        for dlg in (state.get("items") or {}).get("dialogues") or []:
+            if isinstance(dlg, dict):
+                raw_id = str(dlg.get("id") or "").strip()
+                if raw_id:
+                    dids.add(_sanitize_audio_id(raw_id, "d"))
+    except Exception:  # noqa: BLE001
+        pass
+    return dids
+
+
+def _atomic_write_json(path: str, data: dict):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp_path, path)
+
+
+def _list_valid_audio_mp3s():
+    """Return sorted list of (filename, size_bytes) for valid MP3s in packs/audio/, ignoring *.bg.tmp."""
+    if not os.path.isdir(PACKS_AUDIO_DIR):
+        return []
+    entries = []
+    try:
+        names = sorted(os.listdir(PACKS_AUDIO_DIR))
+    except OSError:
+        return []
+    for name in names:
+        low = name.lower()
+        if low.endswith(".bg.tmp") or not low.endswith(".mp3"):
+            continue
+        full = os.path.join(PACKS_AUDIO_DIR, name)
+        if not os.path.isfile(full):
+            continue
+        try:
+            size = os.path.getsize(full)
+        except OSError:
+            continue
+        if size <= 0:
+            continue
+        entries.append((name, size))
+    return entries
+
+
+def _build_audio_map_items(mp3_entries: list) -> dict:
+    """Build cardId -> packs/audio/<file>.mp3 map (adding _L<idx> aliases for dialogue lines)."""
+    dialogue_ids = _collect_dialogue_ids_for_index()
+    items_map = {}
+    for name, _size in mp3_entries:
+        stem = name[:-4]  # strip .mp3
+        rel_url = f"packs/audio/{name}"
+        matched_dlg = None
+        matched_idx = None
+        for did in dialogue_ids:
+            prefix = did + "_"
+            if stem.startswith(prefix):
+                tail = stem[len(prefix):]
+                if tail.isdigit():
+                    matched_dlg = did
+                    matched_idx = tail
+                    break
+        if matched_dlg is None:
+            m = DIALOGUE_STEM_FALLBACK_RE.match(stem)
+            if m:
+                matched_dlg, matched_idx = m.group(1), m.group(2)
+        if matched_dlg is not None and matched_idx is not None:
+            items_map[f"{matched_dlg}_L{matched_idx}"] = rel_url
+        items_map[stem] = rel_url
+    return items_map
+
+
+def reindex_audio_pack(accent: str = "en-US", force_write: bool = False) -> dict:
+    """Rebuild packs/audio-map.json and update optional audioPack metadata in packs/manifest.json.
+
+    Ignores temporary *.bg.tmp files and zero-byte files inside packs/audio/.
+    """
+    clean_accent = accent if accent in ("en-US", "en-GB") else "en-US"
+    mp3_entries = _list_valid_audio_mp3s()
+    items_map = _build_audio_map_items(mp3_entries)
+    total_clips = len(mp3_entries)
+    total_bytes = sum(sz for _, sz in mp3_entries)
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    with MANIFEST_LOCK:
+        existing_map_items = None
+        if os.path.isfile(PACKS_AUDIO_MAP_PATH):
+            try:
+                with open(PACKS_AUDIO_MAP_PATH, "r", encoding="utf-8") as fh:
+                    old_map = json.load(fh)
+                if isinstance(old_map, dict) and isinstance(old_map.get("items"), dict):
+                    existing_map_items = old_map["items"]
+            except Exception:  # noqa: BLE001
+                existing_map_items = None
+
+        manifest = {}
+        if os.path.isfile(PACKS_MANIFEST_PATH):
+            try:
+                with open(PACKS_MANIFEST_PATH, "r", encoding="utf-8") as fh:
+                    loaded = json.load(fh)
+                if isinstance(loaded, dict):
+                    manifest = loaded
+            except Exception:  # noqa: BLE001
+                manifest = {}
+
+        old_pack = manifest.get("audioPack") if isinstance(manifest.get("audioPack"), dict) else None
+        map_changed = existing_map_items != items_map
+        pack_missing_or_diff = (
+            old_pack is None
+            or old_pack.get("count") != total_clips
+            or old_pack.get("accent") != clean_accent
+            or old_pack.get("mapUrl") != "packs/audio-map.json"
+            or old_pack.get("basePath") != "packs/audio/"
+        )
+
+        if not force_write and not map_changed and not pack_missing_or_diff:
+            return {
+                "updated": False,
+                "count": total_clips,
+                "keys": len(items_map),
+                "bytes": total_bytes,
+                "version": str(old_pack.get("version") or "1.0.0"),
+                "accent": clean_accent,
+            }
+
+        if old_pack and old_pack.get("version"):
+            new_version = _bump_patch_version(old_pack["version"]) if map_changed else str(old_pack["version"])
+        else:
+            new_version = "1.0.0"
+
+        audio_map_payload = {
+            "app": "قبس",
+            "version": new_version,
+            "accent": clean_accent,
+            "generatedAt": now_iso,
+            "totalClips": total_clips,
+            "items": items_map,
+        }
+        _atomic_write_json(PACKS_AUDIO_MAP_PATH, audio_map_payload)
+
+        manifest["audioPack"] = {
+            "version": new_version,
+            "accent": clean_accent,
+            "count": total_clips,
+            "mapUrl": "packs/audio-map.json",
+            "basePath": "packs/audio/",
+        }
+        _atomic_write_json(PACKS_MANIFEST_PATH, manifest)
+
+        return {
+            "updated": True,
+            "count": total_clips,
+            "keys": len(items_map),
+            "bytes": total_bytes,
+            "version": new_version,
+            "accent": clean_accent,
+        }
+
+
 def _generate_missing_audio_for_sync_state():
     """Inspect sync_state.json and quietly synthesize any missing MP3 files via edge-tts."""
     with SYNC_LOCK:
@@ -824,6 +1001,15 @@ def _generate_missing_audio_for_sync_state():
             _apply_ready_audio_links(completed_links)
         except Exception as exc:  # noqa: BLE001
             log(f"background audio post-save link error: {exc}")
+        try:
+            idx_res = reindex_audio_pack(accent="en-US")
+            if idx_res.get("updated"):
+                log(
+                    f"audio pack reindexed: version={idx_res['version']}, "
+                    f"clips={idx_res['count']}, keys={idx_res['keys']}"
+                )
+        except Exception as exc:  # noqa: BLE001
+            log(f"audio pack reindex error: {exc}")
 
     if completed_links or failed_count:
         msg = f"background audio pass: generated={len(completed_links)}, failed={failed_count}, total_missing={len(jobs)}"
@@ -1017,7 +1203,13 @@ def main(argv=None):
     parser.add_argument("--lan", action="store_true", help="Listen on 0.0.0.0 so phones on the same Wi-Fi can sync")
     parser.add_argument("--pin", type=str, default="", help="Custom 6-digit PIN for POST /sync (optional)")
     parser.add_argument("--port", type=int, default=PORT, help=f"TCP port to bind (default: {PORT})")
+    parser.add_argument("--reindex-audio", action="store_true", help="Rebuild packs/audio-map.json and update packs/manifest.json audioPack metadata, then exit")
     args = parser.parse_args(argv)
+
+    if args.reindex_audio:
+        res = reindex_audio_pack(accent="en-US")
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
 
     _setup_silent_streams()
     ensure_import_dirs()
