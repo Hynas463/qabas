@@ -4,3 +4,5 @@ save/
 qabas_v*.html
 __pycache__/
 *.log
+
+packs/audio/
