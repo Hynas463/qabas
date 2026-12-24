@@ -15,9 +15,99 @@ function showToast(msg, ms = 2600) {
 const USER_PROFILE_STORAGE_KEY = 'qabas_user_profile_v1';
 const DEV_OPTS_STORAGE_KEY = 'qabas_dev_options_unlocked';
 const DEV_PIN_STORAGE_KEY = 'qabas_dev_pin_v1';
+const PUBLIC_ARCHIVE_FILTER_KEY = 'qabas_public_archive_topics_v1';
 let devVersionTapCount = 0;
 let devVersionTapTimer = null;
 let pendingProfileAvatarData = null;
+let publicPublishBusy = false;
+let publicPublishMsg = '';
+
+const AVATAR_GRADIENTS = [
+  ['#14b8a6', '#0f766e', '#ccfbf1'],
+  ['#0ea5e9', '#1d4ed8', '#e0f2fe'],
+  ['#6366f1', '#4338ca', '#e0e7ff'],
+  ['#8b5cf6', '#6d28d9', '#ede9fe'],
+  ['#ec4899', '#be185d', '#fce7f3'],
+  ['#f43f5e', '#be123c', '#ffe4e6'],
+  ['#f97316', '#c2410c', '#ffedd5'],
+  ['#f59e0b', '#b45309', '#fef3c7'],
+  ['#10b981', '#047857', '#d1fae5'],
+  ['#06b6d4', '#0e7490', '#cffafe'],
+  ['#334155', '#0f172a', '#5eead4'],
+  ['#a855f7', '#0ea5e9', '#f5f3ff']
+];
+
+const AVATAR_MOTIF_COUNT = 10; // 12 gradients x 10 motifs = 120 offline SVG avatars
+
+function buildOfflineSvgAvatarDataUrl(paletteIdx, motifIdx, initialChar) {
+  const pal = AVATAR_GRADIENTS[paletteIdx % AVATAR_GRADIENTS.length];
+  const [c1, c2, fg] = pal;
+  const gid = `g${paletteIdx}_${motifIdx}`;
+  const ch = escapeHtml(Array.from(String(initialChar || 'ق').trim())[0] || 'ق');
+  let shape = '';
+  switch (motifIdx % AVATAR_MOTIF_COUNT) {
+    case 0:
+      shape = `<circle cx="48" cy="48" r="30" fill="${fg}" fill-opacity="0.16"/><text x="48" y="60" text-anchor="middle" font-family="system-ui,sans-serif" font-size="38" font-weight="800" fill="${fg}">${ch}</text>`;
+      break;
+    case 1:
+      shape = `<path d="M56 22a26 26 0 1 0 18 44 21 21 0 1 1-18-44z" fill="${fg}" fill-opacity="0.92"/><circle cx="64" cy="30" r="3.5" fill="${fg}"/>`;
+      break;
+    case 2:
+      shape = `<polygon points="48,18 56,37 77,39 61,52 66,73 48,62 30,73 35,52 19,39 40,37" fill="${fg}" fill-opacity="0.9"/>`;
+      break;
+    case 3:
+      shape = `<polygon points="48,16 76,48 48,80 20,48" fill="${fg}" fill-opacity="0.22" stroke="${fg}" stroke-width="3"/><polygon points="48,30 64,48 48,66 32,48" fill="${fg}" fill-opacity="0.9"/>`;
+      break;
+    case 4:
+      shape = `<path d="M22 30c9-4 18-3 26 3 8-6 17-7 26-3v38c-9-4-18-3-26 3-8-6-17-7-26-3V30z" fill="${fg}" fill-opacity="0.88"/><line x1="48" y1="33" x2="48" y2="71" stroke="${c2}" stroke-width="2.5"/>`;
+      break;
+    case 5:
+      shape = `<circle cx="48" cy="48" r="31" fill="none" stroke="${fg}" stroke-width="3" stroke-opacity="0.45"/><circle cx="48" cy="48" r="20" fill="none" stroke="${fg}" stroke-width="3.5" stroke-opacity="0.75"/><circle cx="48" cy="48" r="9" fill="${fg}"/>`;
+      break;
+    case 6:
+      shape = `<polygon points="48,16 74,31 74,65 48,80 22,65 22,31" fill="${fg}" fill-opacity="0.2" stroke="${fg}" stroke-width="3"/><text x="48" y="59" text-anchor="middle" font-family="system-ui,sans-serif" font-size="30" font-weight="800" fill="${fg}">${ch}</text>`;
+      break;
+    case 7:
+      shape = `<path d="M16 66L38 36l14 18 10-12 18 24H16z" fill="${fg}" fill-opacity="0.9"/><circle cx="66" cy="28" r="8" fill="${fg}" fill-opacity="0.8"/>`;
+      break;
+    case 8:
+      shape = `<path d="M48 16c9 14 18 23 18 35a18 18 0 1 1-36 0c0-12 9-21 18-35z" fill="${fg}" fill-opacity="0.88"/><circle cx="48" cy="53" r="6" fill="${c2}" fill-opacity="0.55"/>`;
+      break;
+    default:
+      shape = `<path d="M14 42c11-9 23-9 34 0s23 9 34 0" fill="none" stroke="${fg}" stroke-width="5" stroke-linecap="round"/><path d="M14 58c11-9 23-9 34 0s23 9 34 0" fill="none" stroke="${fg}" stroke-width="5" stroke-linecap="round" stroke-opacity="0.65"/><circle cx="48" cy="26" r="6" fill="${fg}"/>`;
+      break;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="96" height="96" rx="48" fill="url(#${gid})"/>${shape}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function renderProfileAvatarGalleryHtml(initialChar) {
+  const buttons = [];
+  for (let p = 0; p < AVATAR_GRADIENTS.length; p++) {
+    for (let m = 0; m < AVATAR_MOTIF_COUNT; m++) {
+      const url = buildOfflineSvgAvatarDataUrl(p, m, initialChar);
+      const isSelected = pendingProfileAvatarData === url;
+      buttons.push(`<button type="button" data-avatar-tile="${p}_${m}" onclick="selectOfflineSvgAvatar(${p},${m})" class="w-10 h-10 rounded-full overflow-hidden border-2 transition active:scale-95 ${isSelected ? 'border-teal-400 ring-2 ring-teal-400/50' : 'border-transparent hover:border-teal-400/60'}" title="شكل ${p * AVATAR_MOTIF_COUNT + m + 1}"><img src="${escapeAttr(url)}" alt="" class="w-full h-full object-cover" loading="lazy" /></button>`);
+    }
+  }
+  return buttons.join('');
+}
+
+function selectOfflineSvgAvatar(paletteIdx, motifIdx) {
+  const inp = document.getElementById('profileNameInput');
+  const name = (inp?.value || 'متعلّم قبس').trim() || 'متعلّم قبس';
+  const initial = Array.from(name)[0] || 'ق';
+  pendingProfileAvatarData = buildOfflineSvgAvatarDataUrl(paletteIdx, motifIdx, initial);
+  const prev = document.getElementById('profileModalAvatarPreview');
+  if (prev) prev.innerHTML = `<img src="${escapeAttr(pendingProfileAvatarData)}" alt="" class="w-full h-full object-cover" />`;
+  document.querySelectorAll('[data-avatar-tile]').forEach(btn => {
+    const active = btn.getAttribute('data-avatar-tile') === `${paletteIdx}_${motifIdx}`;
+    btn.classList.toggle('border-teal-400', active);
+    btn.classList.toggle('ring-2', active);
+    btn.classList.toggle('ring-teal-400/50', active);
+    btn.classList.toggle('border-transparent', !active);
+  });
+}
 
 function loadUserProfile() {
   try {
@@ -91,6 +181,15 @@ function openUserProfileModal() {
           </label>
           ${prof.avatar ? `<button type="button" onclick="clearProfileAvatar()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-extrabold">إزالة</button>` : ''}
         </div>
+        <details id="profileAvatarGalleryDetails" class="w-full rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] px-3 py-2">
+          <summary class="cursor-pointer text-xs font-extrabold text-teal-600 dark:text-teal-400 flex items-center justify-between">
+            <span>✨ أو اختر شكلاً جاهزاً</span>
+            <span class="text-[10px] text-slate-400 font-bold">${AVATAR_GRADIENTS.length * AVATAR_MOTIF_COUNT} شكلاً</span>
+          </summary>
+          <div id="profileAvatarGalleryGrid" class="mt-2.5 max-h-44 overflow-y-auto grid grid-cols-6 gap-2 justify-items-center py-1 pr-1">
+            ${renderProfileAvatarGalleryHtml(initial)}
+          </div>
+        </details>
       </div>
       <div class="space-y-1.5 text-xs font-bold">
         <label for="profileNameInput" class="block text-slate-600 dark:text-slate-300">الاسم</label>
@@ -154,6 +253,70 @@ function isDevOptionsUnlocked() {
   try { return localStorage.getItem(DEV_OPTS_STORAGE_KEY) === '1'; } catch { return false; }
 }
 
+function isSha256Hex(val) {
+  return /^[a-f0-9]{64}$/i.test(String(val || '').trim());
+}
+
+function sha256HexFallback(str) {
+  const bytes = new TextEncoder().encode(str);
+  const k = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  const h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const l = bytes.length;
+  const bitLen = l * 8;
+  const padLen = ((l + 9 + 63) >> 6) << 6;
+  const buf = new Uint8Array(padLen);
+  buf.set(bytes);
+  buf[l] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(padLen - 4, bitLen >>> 0, false);
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let i = 0; i < padLen; i += 64) {
+    for (let j = 0; j < 16; j++) w[j] = view.getUint32(i + j * 4, false);
+    for (let j = 16; j < 64; j++) {
+      const s0 = rotr(w[j - 15], 7) ^ rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3);
+      const s1 = rotr(w[j - 2], 17) ^ rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let j = 0; j < 64; j++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (hh + S1 + ch + k[j] + w[j]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0]=(h[0]+a)>>>0; h[1]=(h[1]+b)>>>0; h[2]=(h[2]+c)>>>0; h[3]=(h[3]+d)>>>0;
+    h[4]=(h[4]+e)>>>0; h[5]=(h[5]+f)>>>0; h[6]=(h[6]+g)>>>0; h[7]=(h[7]+hh)>>>0;
+  }
+  return h.map(x => x.toString(16).padStart(8, '0')).join('');
+}
+
+async function hashDevPinSha256(pin) {
+  const normalized = String(pin || '').trim();
+  if (!normalized) return '';
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {}
+  return sha256HexFallback(normalized);
+}
+
 function getExpectedDevPin() {
   try {
     const saved = String(localStorage.getItem(DEV_PIN_STORAGE_KEY) || '').trim();
@@ -211,22 +374,39 @@ function openDevPinModal() {
   }, 40);
 }
 
-function submitDevPinModal() {
+async function submitDevPinModal() {
   const inp = document.getElementById('devPinUnlockInput');
   const entered = String(inp?.value || '').trim();
   if (entered.length < 4) {
     showToast('أدخل رمز PIN من 4 أرقام على الأقل');
     return;
   }
+  const enteredHash = await hashDevPinSha256(entered);
   const expected = getExpectedDevPin();
-  if (expected && entered !== expected) {
-    showToast('رمز PIN غير صحيح');
-    return;
+  if (expected) {
+    let matched = false;
+    if (isSha256Hex(expected)) {
+      matched = enteredHash === expected.toLowerCase();
+    } else {
+      const expectedHash = await hashDevPinSha256(expected);
+      matched = enteredHash === expectedHash;
+      if (matched) {
+        try {
+          const savedRaw = String(localStorage.getItem(DEV_PIN_STORAGE_KEY) || '').trim();
+          if (savedRaw && !isSha256Hex(savedRaw)) {
+            localStorage.setItem(DEV_PIN_STORAGE_KEY, enteredHash);
+          }
+        } catch {}
+      }
+    }
+    if (!matched) {
+      showToast('رمز PIN غير صحيح');
+      return;
+    }
+  } else {
+    try { localStorage.setItem(DEV_PIN_STORAGE_KEY, enteredHash); } catch {}
   }
-  try {
-    if (!expected) localStorage.setItem(DEV_PIN_STORAGE_KEY, entered);
-    localStorage.setItem(DEV_OPTS_STORAGE_KEY, '1');
-  } catch {}
+  try { localStorage.setItem(DEV_OPTS_STORAGE_KEY, '1'); } catch {}
   closeModal();
   showToast('تم فتح خيارات المطور ✓');
   if (currentView === 'settings') render();
@@ -237,6 +417,234 @@ function lockDevOptions() {
   if (settingsSubPage === 'wifiSync') settingsSubPage = 'about';
   showToast('تم إخفاء خيارات المطور ✓');
   render();
+}
+
+const PUBLIC_ARCHIVE_SECTIONS = ['sentences', 'words', 'dialogues', 'tenses'];
+
+function loadPublicArchiveFilter() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PUBLIC_ARCHIVE_FILTER_KEY) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return {
+        sections: (raw.sections && typeof raw.sections === 'object') ? raw.sections : {},
+        topics: (raw.topics && typeof raw.topics === 'object') ? raw.topics : {}
+      };
+    }
+  } catch {}
+  return { sections: {}, topics: {} };
+}
+
+function savePublicArchiveFilter(filter) {
+  try { localStorage.setItem(PUBLIC_ARCHIVE_FILTER_KEY, JSON.stringify(filter)); } catch {}
+}
+
+function isPublicArchiveSectionEnabled(sec, filter) {
+  const f = filter || loadPublicArchiveFilter();
+  return f.sections?.[sec] !== false;
+}
+
+function isPublicArchiveTopicSelected(sec, topic, filter) {
+  const f = filter || loadPublicArchiveFilter();
+  if (f.sections?.[sec] === false) return false;
+  const key = String(topic || 'عام').trim().toLowerCase() || 'عام';
+  return f.topics?.[sec]?.[key] !== false;
+}
+
+function togglePublicArchiveSection(sec, checked) {
+  if (!PUBLIC_ARCHIVE_SECTIONS.includes(sec)) return;
+  const f = loadPublicArchiveFilter();
+  f.sections[sec] = !!checked;
+  if (!f.topics[sec] || typeof f.topics[sec] !== 'object') f.topics[sec] = {};
+  const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
+  secTopics.forEach(t => {
+    const key = String(t || 'عام').trim().toLowerCase() || 'عام';
+    f.topics[sec][key] = !!checked;
+  });
+  savePublicArchiveFilter(f);
+  refreshPublicArchivePublisherBox();
+}
+
+function togglePublicArchiveTopic(sec, topic, checked) {
+  if (!PUBLIC_ARCHIVE_SECTIONS.includes(sec)) return;
+  const f = loadPublicArchiveFilter();
+  if (!f.topics[sec] || typeof f.topics[sec] !== 'object') f.topics[sec] = {};
+  const key = String(topic || 'عام').trim().toLowerCase() || 'عام';
+  f.topics[sec][key] = !!checked;
+  const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
+  const anyChecked = secTopics.some(t => {
+    const k = String(t || 'عام').trim().toLowerCase() || 'عام';
+    return f.topics[sec][k] !== false;
+  });
+  f.sections[sec] = anyChecked;
+  savePublicArchiveFilter(f);
+  refreshPublicArchivePublisherBox();
+}
+
+function setAllPublicArchiveTopics(checked) {
+  const f = loadPublicArchiveFilter();
+  PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
+    f.sections[sec] = !!checked;
+    f.topics[sec] = {};
+    const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
+    secTopics.forEach(t => {
+      const key = String(t || 'عام').trim().toLowerCase() || 'عام';
+      f.topics[sec][key] = !!checked;
+    });
+  });
+  savePublicArchiveFilter(f);
+  refreshPublicArchivePublisherBox();
+}
+
+function buildSelectivePublicPackPayload() {
+  const filter = loadPublicArchiveFilter();
+  const cleanItems = { sentences: [], words: [], dialogues: [], tenses: [] };
+  PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
+    const list = Array.isArray(items?.[sec]) ? items[sec] : [];
+    list.forEach(it => {
+      const topic = String(it?.topic || 'عام').trim() || 'عام';
+      if (!isPublicArchiveTopicSelected(sec, topic, filter)) return;
+      const clean = sec === 'dialogues'
+        ? (typeof sanitizePackDialogue === 'function' ? sanitizePackDialogue(it) : null)
+        : (typeof sanitizePackCard === 'function' ? sanitizePackCard(it, sec) : null);
+      if (clean) cleanItems[sec].push(clean);
+    });
+  });
+  const topics = {};
+  const counts = {};
+  let total = 0;
+  PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
+    topics[sec] = [...new Set(cleanItems[sec].map(x => x.topic).filter(Boolean))];
+    counts[sec] = cleanItems[sec].length;
+    total += counts[sec];
+  });
+  counts.total = total;
+  return {
+    type: 'qabas-content-pack',
+    app: APP_NAME,
+    packId: 'public-pack',
+    exportedAt: new Date().toISOString(),
+    topics,
+    counts,
+    items: cleanItems
+  };
+}
+
+function renderPublicArchivePublisherInner() {
+  const filter = loadPublicArchiveFilter();
+  const preview = buildSelectivePublicPackPayload();
+  const totalAll = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+
+  const sectionsHtml = PUBLIC_ARCHIVE_SECTIONS.map(sec => {
+    const meta = SECTION_META?.[sec] || { label: sec, icon: '📁' };
+    const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
+    const topicCounts = (typeof getSectionTopicCounts === 'function') ? getSectionTopicCounts(sec) : new Map();
+    const secChecked = isPublicArchiveSectionEnabled(sec, filter) && secTopics.some(t => isPublicArchiveTopicSelected(sec, t, filter));
+    const secSelectedCount = preview.counts[sec] || 0;
+    const secTotalCount = (items?.[sec] || []).length;
+
+    const topicsHtml = secTopics.map(t => {
+      const checked = isPublicArchiveTopicSelected(sec, t, filter);
+      const cnt = topicCounts.get(String(t || 'عام').trim().toLowerCase() || 'عام') || 0;
+      return `
+        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer select-none transition ${checked ? 'bg-teal-500/15 border-teal-500/40 text-teal-700 dark:text-teal-300' : 'bg-slate-100 dark:bg-[#0b1220] border-slate-200 dark:border-[#24324a] text-slate-500 dark:text-slate-400'}">
+          <input type="checkbox" class="accent-teal-500" data-sec="${escapeAttr(sec)}" data-topic="${escapeAttr(t)}" ${checked ? 'checked' : ''} onchange="togglePublicArchiveTopic(this.dataset.sec, this.dataset.topic, this.checked)" />
+          <span>${escapeHtml(t)}</span>
+          <span class="text-[10px] opacity-75">(${cnt})</span>
+        </label>
+      `;
+    }).join('');
+
+    return `
+      <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2">
+        <label class="flex items-center justify-between gap-2 cursor-pointer text-xs font-extrabold">
+          <span class="inline-flex items-center gap-1.5">
+            <input type="checkbox" class="accent-teal-500" data-sec="${escapeAttr(sec)}" ${secChecked ? 'checked' : ''} onchange="togglePublicArchiveSection(this.dataset.sec, this.checked)" />
+            <span>${escapeHtml(meta.icon)} ${escapeHtml(meta.label)}</span>
+          </span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${secSelectedCount} / ${secTotalCount}</span>
+        </label>
+        <div class="flex flex-wrap gap-1.5">${topicsHtml}</div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <div class="font-extrabold text-xs sm:text-sm">📦 النشر الانتقائي للأرشيف العام</div>
+      <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${preview.counts.total} / ${totalAll} بطاقة</span>
+    </div>
+    <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">حدد الأقسام والتصنيفات العامة للنشر داخل <span class="en-text font-bold">packs/</span> (بدون بيانات تقدّم SM-2). ما يُلغى تحديده يبقى خاصاً بك.</div>
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="setAllPublicArchiveTopics(true)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-bold">تحديد الكل</button>
+      <button type="button" onclick="setAllPublicArchiveTopics(false)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-bold">إلغاء الكل</button>
+    </div>
+    <div class="space-y-2 max-h-64 overflow-y-auto pr-0.5">${sectionsHtml}</div>
+    <button type="button" id="btnPublishPublicPack" onclick="publishPublicArchivePack()" ${publicPublishBusy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold disabled:opacity-60">
+      ${publicPublishBusy ? '⏳ جاري تجهيز ونشر الحزمة...' : `📦 تجهيز حزمة الأرشيف العام (${preview.counts.total})`}
+    </button>
+    <div id="publicPublishStatus" class="${publicPublishMsg ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed">${escapeHtml(publicPublishMsg)}</div>
+  `;
+}
+
+function refreshPublicArchivePublisherBox() {
+  const el = document.getElementById('publicArchivePublisherBox');
+  if (el) el.innerHTML = renderPublicArchivePublisherInner();
+}
+
+async function publishPublicArchivePack() {
+  if (publicPublishBusy) return;
+  const payload = buildSelectivePublicPackPayload();
+  if (!payload.counts.total) {
+    showToast('اختر قسماً أو تصنيفاً واحداً على الأقل يحتوي على بطاقات');
+    return;
+  }
+  const serverUrl = (
+    (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined' && normalizeWifiServerUrl(wifiSyncConfig.serverUrl))
+    || String(settings?.localTtsUrl || settings?.ttsServerUrl || '').trim().replace(/\/+$/, '')
+    || ((location.protocol === 'http:' || location.protocol === 'https:') ? location.origin : '')
+  );
+  if (!serverUrl) {
+    showToast('حدّد عنوان الخادم المحلي أولاً في إعدادات المزامنة');
+    return;
+  }
+  const pin = (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig?.pin) ? String(wifiSyncConfig.pin).trim() : '';
+  if (!pin) {
+    showToast('أدخل رمز PIN للخادم المحلي في إعدادات المزامنة أولاً');
+    return;
+  }
+
+  publicPublishBusy = true;
+  publicPublishMsg = 'جاري إرسال البطاقات المحددة وتحديث packs/...';
+  refreshPublicArchivePublisherBox();
+
+  try {
+    const res = await fetch(`${serverUrl}/publish-pack`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Qabas-Pin': pin
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      const errMsg = data.message || data.error || `HTTP ${res.status}`;
+      publicPublishMsg = `تعذّر النشر: ${errMsg}`;
+      showToast(errMsg, 3800);
+    } else {
+      if (typeof setStoredContentVersion === 'function' && Number.isFinite(Number(data.contentVersion))) {
+        setStoredContentVersion(Number(data.contentVersion));
+      }
+      publicPublishMsg = `تم نشر حزمة الأرشيف العام ✓ (contentVersion: ${data.contentVersion} • ${data.counts?.total || payload.counts.total} بطاقة • ${data.audioIndexed || 0} ملف صوتي عام)`;
+      showToast('تم تجهيز حزمة الأرشيف العام ✓', 3600);
+    }
+  } catch (err) {
+    publicPublishMsg = `تعذّر الاتصال بالخادم المحلي (${serverUrl})`;
+    showToast('تعذّر الاتصال بالخادم المحلي');
+  } finally {
+    publicPublishBusy = false;
+    refreshPublicArchivePublisherBox();
+  }
 }
 
 function setSpeechRate(val) {
@@ -2837,6 +3245,10 @@ function renderSettings() {
               <span id="ownerLocalAudioBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isLocalConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}">${isLocalConnected ? '● متصل' : 'محلي فقط'}</span>
             </summary>
             <div class="pt-3 space-y-3">
+              <div id="publicArchivePublisherBox" class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
+                ${renderPublicArchivePublisherInner()}
+              </div>
+
               <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/30 space-y-3">
                 <div class="flex items-center justify-between gap-2">
                   <div class="font-extrabold text-xs sm:text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>

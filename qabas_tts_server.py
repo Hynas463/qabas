@@ -7,6 +7,7 @@
 - GET  /imports/pending  -> contents of every *.json waiting in imports/
 - POST /imports/ack      -> moves acknowledged files from imports/ to imports/done/
 - POST /sync             -> PIN-protected bidirectional Wi-Fi sync (items + SM-2 progressMap)
+- POST /publish-pack     -> PIN-protected selective public archive pack publisher (no SM-2 data)
 
 Safe to run under pythonw.exe (no console): stdout/stderr are redirected to a log file.
 """
@@ -33,6 +34,7 @@ PACKS_DIR = os.path.join(BASE_DIR, "packs")
 PACKS_AUDIO_DIR = os.path.join(PACKS_DIR, "audio")
 PACKS_MANIFEST_PATH = os.path.join(PACKS_DIR, "manifest.json")
 PACKS_AUDIO_MAP_PATH = os.path.join(PACKS_DIR, "audio-map.json")
+PUBLIC_PACK_PATH = os.path.join(PACKS_DIR, "public-pack.json")
 IMPORTS_DIR = os.path.join(BASE_DIR, "imports")
 DONE_DIR = os.path.join(IMPORTS_DIR, "done")
 LOG_PATH = os.path.join(BASE_DIR, "qabas_server.log")
@@ -44,6 +46,11 @@ MANIFEST_LOCK = threading.Lock()
 AUDIO_GEN_LOCK = threading.Lock()
 _AUDIO_RESCAN_LOCK = threading.Lock()
 _audio_rescan_pending = False
+
+PIN_RATE_LIMIT_MAX_ATTEMPTS = 5
+PIN_RATE_LIMIT_LOCKOUT_SECONDS = 600
+_PIN_RATE_LOCK = threading.Lock()
+_PIN_ATTEMPTS = {}
 
 DIALOGUE_STEM_FALLBACK_RE = re.compile(r"^((?:sp_)?d_[A-Za-z0-9]+)_(\d+)$")
 
@@ -287,6 +294,46 @@ def verify_sync_pin(candidate) -> bool:
     if not cand_str:
         return False
     return hmac.compare_digest(cand_str.encode("utf-8"), expected.encode("utf-8"))
+
+
+def check_pin_rate_limit(client_ip: str) -> int:
+    """Return remaining lockout seconds for client_ip (0 if not blocked)."""
+    now = time.monotonic()
+    with _PIN_RATE_LOCK:
+        rec = _PIN_ATTEMPTS.get(client_ip)
+        if not rec:
+            return 0
+        blocked_until = float(rec.get("blocked_until") or 0.0)
+        if blocked_until > now:
+            return max(1, int(blocked_until - now + 0.999))
+        if blocked_until > 0:
+            _PIN_ATTEMPTS.pop(client_ip, None)
+        return 0
+
+
+def record_pin_failure(client_ip: str):
+    """Record a failed PIN attempt. Returns (remaining_attempts, lockout_seconds)."""
+    now = time.monotonic()
+    with _PIN_RATE_LOCK:
+        rec = _PIN_ATTEMPTS.get(client_ip) or {"fails": 0, "blocked_until": 0.0}
+        if float(rec.get("blocked_until") or 0.0) > now:
+            rem = max(1, int(rec["blocked_until"] - now + 0.999))
+            return 0, rem
+        fails = int(rec.get("fails") or 0) + 1
+        if fails >= PIN_RATE_LIMIT_MAX_ATTEMPTS:
+            _PIN_ATTEMPTS[client_ip] = {
+                "fails": 0,
+                "blocked_until": now + PIN_RATE_LIMIT_LOCKOUT_SECONDS,
+            }
+            return 0, PIN_RATE_LIMIT_LOCKOUT_SECONDS
+        _PIN_ATTEMPTS[client_ip] = {"fails": fails, "blocked_until": 0.0}
+        return PIN_RATE_LIMIT_MAX_ATTEMPTS - fails, 0
+
+
+def clear_pin_failures(client_ip: str):
+    """Clear failed PIN counter after a successful authentication."""
+    with _PIN_RATE_LOCK:
+        _PIN_ATTEMPTS.pop(client_ip, None)
 
 
 def _norm_key(val) -> str:
@@ -892,15 +939,18 @@ def _build_audio_map_items(mp3_entries: list, accent: str = None) -> dict:
     return items_map
 
 
-def reindex_audio_pack(accent: str = None, force_write: bool = False) -> dict:
+def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_stems=None) -> dict:
     """Rebuild packs/audio-map.json and update per-accent audioPacks metadata in packs/manifest.json.
 
     Indexes packs/audio/en-GB/ and packs/audio/en-US/ separately, ignoring *.bg.tmp and zero-byte files.
+    When allowed_stems is provided (a set of sanitized audio stems), only matching public clips are indexed.
     """
     per_accent_entries = {}
     per_accent_items = {}
     for acc in SUPPORTED_AUDIO_ACCENTS:
         entries = _list_valid_audio_mp3s(acc)
+        if allowed_stems is not None:
+            entries = [(name, sz) for (name, sz) in entries if name[:-4] in allowed_stems]
         per_accent_entries[acc] = entries
         per_accent_items[acc] = _build_audio_map_items(entries, acc)
 
@@ -1009,6 +1059,193 @@ def reindex_audio_pack(accent: str = None, force_write: bool = False) -> dict:
             "bytes": total_bytes,
             "accents": summary_accents,
         }
+
+
+_SM2_PRIVATE_KEYS = frozenset({
+    "status", "inReview", "favorite", "ease", "easeFactor", "interval",
+    "reps", "repetitions", "lapses", "nextReview", "lastReview", "due",
+    "progress", "sm2", "reviewHistory", "updatedAt"
+})
+
+
+def _sanitize_public_item(sec: str, raw_item) -> dict:
+    """Strip any SM-2 / personal progress fields from an item before writing to public-pack.json."""
+    if not isinstance(raw_item, dict):
+        return None
+    clean = {k: v for k, v in raw_item.items() if k not in _SM2_PRIVATE_KEYS}
+    if sec == "dialogues":
+        if not str(clean.get("title") or "").strip():
+            return None
+        lines = clean.get("lines")
+        if not isinstance(lines, list) or not lines:
+            return None
+        clean_lines = []
+        for line in lines:
+            if not isinstance(line, dict) or not str(line.get("en") or "").strip():
+                continue
+            clean_lines.append({k: v for k, v in line.items() if k not in _SM2_PRIVATE_KEYS})
+        if not clean_lines:
+            return None
+        clean["lines"] = clean_lines
+    else:
+        if not str(clean.get("en") or "").strip():
+            return None
+    return clean
+
+
+def _collect_public_audio_stems(clean_items: dict) -> set:
+    """Collect sanitized MP3 filename stems for public items only."""
+    stems = set()
+    for sec in CARD_SECTIONS:
+        for it in clean_items.get(sec) or []:
+            raw_id = str(it.get("id") or "").strip()
+            if raw_id:
+                stems.add(_sanitize_audio_id(raw_id, sec[:1]))
+            audio_url = str(it.get("audioUrl") or "").strip()
+            if audio_url.lower().endswith(".mp3"):
+                fname = os.path.basename(audio_url)
+                if fname.lower().endswith(".mp3"):
+                    stems.add(fname[:-4])
+    for dlg in clean_items.get("dialogues") or []:
+        raw_id = str(dlg.get("id") or "").strip()
+        dlg_stem = _sanitize_audio_id(raw_id, "d") if raw_id else ""
+        if dlg_stem:
+            stems.add(dlg_stem)
+        for idx, line in enumerate(dlg.get("lines") or []):
+            if dlg_stem:
+                stems.add(f"{dlg_stem}_{idx}")
+                stems.add(f"{dlg_stem}_L{idx}")
+            line_audio = str(line.get("audioUrl") or "").strip()
+            if line_audio.lower().endswith(".mp3"):
+                fname = os.path.basename(line_audio)
+                if fname.lower().endswith(".mp3"):
+                    stems.add(fname[:-4])
+    return stems
+
+
+def publish_public_pack(payload: dict) -> dict:
+    """Write selective public archive pack into packs/public-pack.json, bump contentVersion,
+    update packs/manifest.json, and reindex public audio clips only."""
+    if not isinstance(payload, dict):
+        raise ValueError("بيانات الحزمة غير صالحة")
+    raw_items = payload.get("items")
+    if not isinstance(raw_items, dict):
+        raise ValueError("الحقل items مطلوب")
+
+    clean_items = {}
+    topics = {}
+    counts = {}
+    for sec in CONTENT_SECTIONS:
+        sec_list = []
+        seen_topics = []
+        for raw in (raw_items.get(sec) or []):
+            cleaned = _sanitize_public_item(sec, raw)
+            if cleaned is not None:
+                sec_list.append(cleaned)
+                t = str(cleaned.get("topic") or "عام").strip() or "عام"
+                if t not in seen_topics:
+                    seen_topics.append(t)
+        clean_items[sec] = sec_list
+        topics[sec] = seen_topics
+        counts[sec] = len(sec_list)
+
+    total_items = sum(counts.values())
+    counts["total"] = total_items
+    if total_items <= 0:
+        raise ValueError("لا توجد بطاقات محددة للنشر")
+
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    pack_id = "public-pack"
+
+    with MANIFEST_LOCK:
+        manifest = {}
+        if os.path.isfile(PACKS_MANIFEST_PATH):
+            try:
+                with open(PACKS_MANIFEST_PATH, "r", encoding="utf-8") as fh:
+                    loaded = json.load(fh)
+                if isinstance(loaded, dict):
+                    manifest = loaded
+            except Exception:  # noqa: BLE001
+                manifest = {}
+
+        prev_cv = 0
+        try:
+            prev_cv = max(prev_cv, int(manifest.get("contentVersion") or 0))
+        except (TypeError, ValueError):
+            pass
+        prev_pack_ver = "1.0.0"
+        if os.path.isfile(PUBLIC_PACK_PATH):
+            try:
+                with open(PUBLIC_PACK_PATH, "r", encoding="utf-8") as fh:
+                    old_pack = json.load(fh)
+                if isinstance(old_pack, dict):
+                    try:
+                        prev_cv = max(prev_cv, int(old_pack.get("contentVersion") or 0))
+                    except (TypeError, ValueError):
+                        pass
+                    if old_pack.get("version"):
+                        prev_pack_ver = str(old_pack["version"])
+            except Exception:  # noqa: BLE001
+                pass
+
+        next_cv = prev_cv + 1
+        next_pack_ver = _bump_patch_version(prev_pack_ver) if os.path.isfile(PUBLIC_PACK_PATH) else "1.0.0"
+
+        pack_doc = {
+            "type": "qabas-content-pack",
+            "app": "قبس",
+            "packId": pack_id,
+            "version": next_pack_ver,
+            "contentVersion": next_cv,
+            "exportedAt": now_iso,
+            "topics": topics,
+            "counts": counts,
+            "items": clean_items,
+        }
+        _atomic_write_json(PUBLIC_PACK_PATH, pack_doc)
+
+        packs_list = manifest.get("packs") if isinstance(manifest.get("packs"), list) else []
+        entry = {
+            "id": pack_id,
+            "title": "حزمة الأرشيف العام المختارة",
+            "description": "البطاقات والتصنيفات العامة المنشورة من قِبل المالك بدون بيانات التقدّم الشخصي.",
+            "version": next_pack_ver,
+            "contentVersion": next_cv,
+            "itemCount": total_items,
+            "url": "packs/public-pack.json",
+        }
+        updated_list = []
+        replaced = False
+        for p in packs_list:
+            if isinstance(p, dict) and p.get("id") == pack_id:
+                updated_list.append(entry)
+                replaced = True
+            else:
+                updated_list.append(p)
+        if not replaced:
+            updated_list.append(entry)
+
+        manifest["contentVersion"] = next_cv
+        manifest["updatedAt"] = now_iso
+        manifest["packs"] = updated_list
+        _atomic_write_json(PACKS_MANIFEST_PATH, manifest)
+
+    public_stems = _collect_public_audio_stems(clean_items)
+    audio_index = reindex_audio_pack(force_write=True, allowed_stems=public_stems)
+    log(
+        f"published public pack: contentVersion={next_cv}, items={total_items}, "
+        f"public_audio_clips={audio_index.get('count', 0)}"
+    )
+    return {
+        "ok": True,
+        "packId": pack_id,
+        "packUrl": "packs/public-pack.json",
+        "version": next_pack_ver,
+        "contentVersion": next_cv,
+        "counts": counts,
+        "audioIndexed": audio_index.get("count", 0),
+        "accents": audio_index.get("accents", {}),
+    }
 
 
 def _generate_missing_audio_for_sync_state():
@@ -1178,6 +1415,8 @@ class QabasHandler(BaseHTTPRequestHandler):
             self._handle_tts()
         elif path == "/sync":
             self._handle_sync()
+        elif path == "/publish-pack":
+            self._handle_publish_pack()
         elif path == "/imports/ack":
             try:
                 data = self._read_json_body()
@@ -1188,16 +1427,67 @@ class QabasHandler(BaseHTTPRequestHandler):
         else:
             self._send(404)
 
+    def _get_client_ip(self) -> str:
+        try:
+            if isinstance(self.client_address, (tuple, list)) and self.client_address:
+                return str(self.client_address[0] or "unknown")
+        except Exception:  # noqa: BLE001
+            pass
+        return "unknown"
+
+    def _verify_request_pin(self, data: dict) -> bool:
+        client_ip = self._get_client_ip()
+        retry_after = check_pin_rate_limit(client_ip)
+        if retry_after > 0:
+            mins = max(1, (retry_after + 59) // 60)
+            self._json(
+                429,
+                {
+                    "ok": False,
+                    "error": "rate_limited",
+                    "retryAfterSeconds": retry_after,
+                    "message": f"تم حظر المحاولات مؤقتاً لمدة 10 دقائق بعد 5 محاولات خاطئة. حاول بعد {mins} دقيقة.",
+                },
+            )
+            return False
+
+        header_pin = self.headers.get("X-Qabas-Pin")
+        candidate_pin = header_pin if header_pin is not None else data.get("pin")
+        if not verify_sync_pin(candidate_pin):
+            remaining, lockout_sec = record_pin_failure(client_ip)
+            if lockout_sec > 0:
+                log(f"PIN rate limit triggered for {client_ip} ({lockout_sec}s)")
+                self._json(
+                    429,
+                    {
+                        "ok": False,
+                        "error": "rate_limited",
+                        "retryAfterSeconds": lockout_sec,
+                        "message": "تم حظر المحاولات مؤقتاً لمدة 10 دقائق بعد 5 محاولات خاطئة متتالية.",
+                    },
+                )
+            else:
+                self._json(
+                    401,
+                    {
+                        "ok": False,
+                        "error": "invalid_pin",
+                        "remainingAttempts": remaining,
+                        "message": f"رمز PIN غير صحيح (المحاولات المتبقية: {remaining})",
+                    },
+                )
+            return False
+
+        clear_pin_failures(client_ip)
+        return True
+
     def _handle_sync(self):
         try:
             data = self._read_json_body()
             if not isinstance(data, dict):
                 self._json(400, {"ok": False, "error": "invalid_json", "message": "بيانات المزامنة غير صالحة"})
                 return
-            header_pin = self.headers.get("X-Qabas-Pin")
-            candidate_pin = header_pin if header_pin is not None else data.get("pin")
-            if not verify_sync_pin(candidate_pin):
-                self._json(401, {"ok": False, "error": "invalid_pin", "message": "رمز PIN غير صحيح"})
+            if not self._verify_request_pin(data):
                 return
             merged = merge_with_local_sync_state(data)
             self._json(200, merged)
@@ -1205,6 +1495,20 @@ class QabasHandler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             log(f"sync error: {exc}")
             self._json(400, {"ok": False, "error": "sync_failed", "message": str(exc)[:200]})
+
+    def _handle_publish_pack(self):
+        try:
+            data = self._read_json_body()
+            if not isinstance(data, dict):
+                self._json(400, {"ok": False, "error": "invalid_json", "message": "بيانات الحزمة غير صالحة"})
+                return
+            if not self._verify_request_pin(data):
+                return
+            result = publish_public_pack(data)
+            self._json(200, result)
+        except Exception as exc:  # noqa: BLE001
+            log(f"publish-pack error: {exc}")
+            self._json(400, {"ok": False, "error": "publish_failed", "message": str(exc)[:200]})
 
     def _handle_tts(self):
         try:
