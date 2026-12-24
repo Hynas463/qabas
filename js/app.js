@@ -1042,6 +1042,7 @@ function navigate(view, param = null, fromHistory = false) {
     wordGroupSearch = '';
     wordLevelFilter = 'ALL';
     wordPosFilter = 'ALL';
+    if (typeof grammarUiState !== 'undefined') grammarUiState.category = 'ALL';
     studySession = { active: false, sec: currentSection, group: '', topic: '', order: studyOrder, queueIds: [], idx: 0 };
     activeDialogueId = null;
   } else if (view === 'archive') {
@@ -2655,6 +2656,10 @@ function renderStudyTopicsView() {
         <div id="wordGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
       </div>
     `;
+  }
+
+  if (currentSection === 'tenses' && typeof renderGrammarSection === 'function') {
+    return renderGrammarSection(allList);
   }
 
   const topicsSummary = getSectionTopicsSummary(currentSection);
