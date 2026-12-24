@@ -1396,6 +1396,44 @@ function render() {
   else if (currentView === 'account') main.innerHTML = renderAccountView();
   else if (currentView === 'privacy') main.innerHTML = renderPrivacy();
   updateCacheDotsOnly();
+  initHorizontalScrollStrips();
+}
+
+function initHorizontalScrollStrips() {
+  document.querySelectorAll('[data-hscroll-wrap]').forEach(wrap => {
+    const track = wrap.querySelector('.qabas-hscroll-track');
+    const prevBtn = wrap.querySelector('[data-hscroll-dir="prev"]');
+    const nextBtn = wrap.querySelector('[data-hscroll-dir="next"]');
+    if (!track) return;
+    const isRtl = getComputedStyle(track).direction === 'rtl';
+    const updateBtns = () => {
+      const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+      const overflows = maxScroll > 2;
+      const pos = Math.abs(track.scrollLeft);
+      if (prevBtn) {
+        prevBtn.classList.toggle('is-hidden', !overflows);
+        prevBtn.disabled = !overflows || pos <= 2;
+      }
+      if (nextBtn) {
+        nextBtn.classList.toggle('is-hidden', !overflows);
+        nextBtn.disabled = !overflows || pos >= maxScroll - 2;
+      }
+    };
+    if (!track.dataset.hscrollBound) {
+      track.dataset.hscrollBound = '1';
+      track.addEventListener('wheel', (e) => {
+        if (e.deltaY === 0) return;
+        if (track.scrollWidth <= track.clientWidth + 1) return;
+        e.preventDefault();
+        track.scrollLeft += (isRtl ? -e.deltaY : e.deltaY);
+      }, { passive: false });
+      track.addEventListener('scroll', updateBtns, { passive: true });
+      if (prevBtn) prevBtn.addEventListener('click', () => { track.scrollLeft += (isRtl ? 200 : -200); });
+      if (nextBtn) nextBtn.addEventListener('click', () => { track.scrollLeft += (isRtl ? -200 : 200); });
+    }
+    updateBtns();
+    requestAnimationFrame(updateBtns);
+  });
 }
 
 function exitReviewSession() {
@@ -1844,7 +1882,7 @@ function renderSection() {
     return `<div class="space-y-3.5 animate-fade">${renderSectionSubTabs()}${favBody}</div>`;
   }
   if (currentSection === 'dialogues') {
-    return `<div class="space-y-3.5 animate-fade">${renderSectionSubTabs()}<div class="space-y-3">${(items.dialogues || []).map(renderDialogueSummaryCard).join('')}</div></div>`;
+    return `<div class="space-y-3.5 animate-fade">${renderSectionSubTabs()}${renderDialoguesSection()}</div>`;
   }
   if (studySession.active && studySession.sec === currentSection) {
     return renderStudySessionView();
@@ -1865,19 +1903,23 @@ function renderSection() {
     <div class="space-y-3.5 animate-fade">
       ${renderSectionSubTabs()}
       <div id="inlineAudioNoticeSlot"></div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
         <button onclick="studyModeView='topics'; render()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">📂 المواضيع</button>
         <button onclick="searchOpen=!searchOpen; render()" class="px-3 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold">🔍 بحث</button>
         <button onclick="toggleStudyShuffle()" class="px-3 py-2 rounded-xl text-xs font-bold border ${isShuffled ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">🔀 خلط عشوائي</button>
-        <button onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold">${speechRate}x</button>
+        ${currentSection === 'words' ? renderWordFilterToggleBtnHtml() : ''}
         <span id="studyCountBadge" class="mr-auto text-[11px] text-slate-400 font-bold">${filtered.length} عنصر</span>
       </div>
       ${searchOpen ? `<input id="sectionSearchInput" type="text" value="${escapeAttr(searchQuery)}" oninput="onStudySearchInput(this.value)" placeholder="ابحث بالإنجليزية أو العربية أو الموضوع..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />` : ''}
-      <div id="studyTopicPills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-        <button data-topic-pill="ALL_RANDOM" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === 'ALL_RANDOM' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (عشوائي)</button>
-        ${topics.map(t => `<button data-topic-pill="${escapeAttr(t)}" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>`).join('')}
+      ${currentSection === 'words' && wordFiltersOpen ? renderWordFilterChipsHtml() : ''}
+      <div data-hscroll-wrap="1" class="qabas-hscroll-wrap">
+        <button type="button" data-hscroll-dir="prev" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليمين">›</button>
+        <div id="studyTopicPills" class="qabas-hscroll-track flex items-center gap-2 no-scrollbar pb-1">
+          <button data-topic-pill="ALL_RANDOM" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === 'ALL_RANDOM' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (عشوائي)</button>
+          ${topics.map(t => `<button data-topic-pill="${escapeAttr(t)}" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>`).join('')}
+        </div>
+        <button type="button" data-hscroll-dir="next" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليسار">‹</button>
       </div>
-      ${currentSection === 'words' ? renderWordFilterChipsHtml() : ''}
       <div id="studyCardsContainer" class="space-y-3">
         ${visible.map(it => renderStudyCard(currentSection, it)).join('')}
         ${remaining > 0 ? `<button onclick="studyRenderLimit+=${PAGE_SIZE}; updateStudyCardsOnly()" class="w-full py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
@@ -2028,9 +2070,27 @@ function setWordPosFilter(val) {
   render();
 }
 
+function getWordActiveFilterCount() {
+  return (wordLevelFilter && wordLevelFilter !== 'ALL' ? 1 : 0) + (wordPosFilter && wordPosFilter !== 'ALL' ? 1 : 0);
+}
+
+function renderWordFilterToggleBtnHtml() {
+  const cnt = getWordActiveFilterCount();
+  const isActive = wordFiltersOpen || cnt > 0;
+  return `<button type="button" onclick="wordFiltersOpen=!wordFiltersOpen; render()" class="px-3 py-2.5 rounded-xl text-xs font-extrabold border shrink-0 flex items-center gap-1.5 transition ${isActive ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/35' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200'}"><span>تصفية</span>${cnt > 0 ? `<span class="en-text inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-teal-500 text-slate-950 text-[10px] font-black">${cnt}</span>` : ''}<span class="text-[10px]">${wordFiltersOpen ? '▴' : '▾'}</span></button>`;
+}
+
+function setWordViewMode(mode) {
+  wordViewMode = mode === 'level' ? 'level' : 'group';
+  activeWordGroup = null;
+  activeWordLevel = null;
+  render();
+}
+
 function renderWordFilterChipsHtml() {
+  const cnt = getWordActiveFilterCount();
   return `
-    <div class="space-y-1.5">
+    <div class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2 animate-fade">
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
         <button type="button" onclick="setWordLevelFilter('ALL')" class="qabas-filter-chip ${wordLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
@@ -2041,8 +2101,63 @@ function renderWordFilterChipsHtml() {
         <button type="button" onclick="setWordPosFilter('ALL')" class="qabas-filter-chip ${wordPosFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
         ${WORD_POS_OPTIONS.map(opt => `<button type="button" onclick="setWordPosFilter('${opt.id}')" class="qabas-filter-chip ${wordPosFilter === opt.id ? 'is-active' : ''}">${escapeHtml(opt.label)}</button>`).join('')}
       </div>
+      ${cnt > 0 ? `<div class="flex justify-end"><button type="button" onclick="wordLevelFilter='ALL'; wordPosFilter='ALL'; cachedShuffleKey=''; render()" class="text-[11px] font-extrabold text-rose-500">مسح التصفية</button></div>` : ''}
     </div>
   `;
+}
+
+const WORD_LEVEL_META = {
+  A1: { label: 'A1 — مبتدئ', icon: '🌱' },
+  A2: { label: 'A2 — أساسي', icon: '🌿' },
+  B1: { label: 'B1 — متوسط', icon: '📘' },
+  B2: { label: 'B2 — فوق المتوسط', icon: '🚀' },
+  C1: { label: 'C1 — متقدم', icon: '🏆' },
+  UNLABELED: { label: 'غير مصنّف', icon: '📂' }
+};
+
+function getWordLevelsSummary() {
+  const list = (items.words || []).filter(it => matchesWordFilters(it));
+  const map = new Map();
+  WORD_LEVELS.forEach(lv => {
+    map.set(lv, { id: lv, label: WORD_LEVEL_META[lv].label, icon: WORD_LEVEL_META[lv].icon, total: 0, studiedCount: 0, newCount: 0 });
+  });
+  map.set('UNLABELED', { id: 'UNLABELED', label: WORD_LEVEL_META.UNLABELED.label, icon: WORD_LEVEL_META.UNLABELED.icon, total: 0, studiedCount: 0, newCount: 0 });
+  list.forEach(it => {
+    const lv = normalizeWordLevel(it.level);
+    const key = lv && WORD_LEVELS.includes(lv) ? lv : 'UNLABELED';
+    const entry = map.get(key);
+    entry.total += 1;
+    if (isCardNew(it)) entry.newCount += 1;
+    else entry.studiedCount += 1;
+  });
+  return Array.from(map.values());
+}
+
+function getWordLevelTopicsSummary(levelKey) {
+  const list = (items.words || []).filter(it => matchesWordFilters(it));
+  const map = new Map();
+  list.forEach(it => {
+    const lv = normalizeWordLevel(it.level);
+    const key = lv && WORD_LEVELS.includes(lv) ? lv : 'UNLABELED';
+    if (key !== levelKey) return;
+    const t = String(it.topic || 'عام').trim() || 'عام';
+    if (!map.has(t)) map.set(t, { topic: t, total: 0, studiedCount: 0, newCount: 0 });
+    const entry = map.get(t);
+    entry.total += 1;
+    if (isCardNew(it)) entry.newCount += 1;
+    else entry.studiedCount += 1;
+  });
+  return Array.from(map.values());
+}
+
+function openWordLevelFromBtn(el) {
+  if (!el) return;
+  const lv = el.getAttribute('data-word-level') || '';
+  if (!lv) return;
+  activeWordLevel = lv;
+  pushNavHistoryStep();
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function getWordGroupsSummary(ignoreFilters = false) {
@@ -2136,10 +2251,11 @@ function startStudySessionFromBtn(el, sec) {
   if (!el) return;
   const topic = el.getAttribute('data-study-topic') || '__ALL__';
   const group = el.getAttribute('data-study-group') || '';
-  startStudySession(sec, topic, group);
+  const level = el.getAttribute('data-study-level') || '';
+  startStudySession(sec, topic, group, level);
 }
 
-function startStudySession(sec, topic, group = '') {
+function startStudySession(sec, topic, group = '', level = '') {
   TTSEngine.stop();
   const base = (items[sec] || []).filter(it => {
     if (sec === 'sentences' && group) {
@@ -2153,6 +2269,11 @@ function startStudySession(sec, topic, group = '') {
     }
     if (sec === 'words') {
       if (!matchesWordFilters(it)) return false;
+      if (level) {
+        const lv = normalizeWordLevel(it.level);
+        const key = lv && WORD_LEVELS.includes(lv) ? lv : 'UNLABELED';
+        if (key !== level) return false;
+      }
       if (group) {
         const resolved = resolveWordGroup(it);
         const key = WORD_GROUP_SET.has(resolved) ? resolved : WORD_FALLBACK_GROUP;
@@ -2174,11 +2295,12 @@ function startStudySession(sec, topic, group = '') {
       [ids[i], ids[j]] = [ids[j], ids[i]];
     }
   }
+  const levelLabel = level ? (WORD_LEVEL_META[level]?.label || level) : '';
   studySession = {
     active: true,
     sec,
     group: group || '',
-    topic: topic === '__ALL__' ? (group || 'كل المواضيع') : topic,
+    topic: topic === '__ALL__' ? (group || levelLabel || 'كل المواضيع') : topic,
     order: studyOrder,
     queueIds: ids,
     idx: 0
@@ -2352,77 +2474,168 @@ function renderStudyTopicsView() {
 
   if (currentSection === 'words') {
     const hasSearch = !!wordGroupSearch.trim();
-    const groupsSummary = getWordGroupsSummary();
+    const renderWordGroupCard = (g) => {
+      const pct = g.total > 0 ? Math.round((g.studiedCount / g.total) * 100) : 0;
+      return `
+        <button type="button" data-word-group="${escapeAttr(g.id)}" onclick="openWordGroupFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition space-y-2.5 active:scale-[0.99] ${g.total === 0 ? 'opacity-70' : ''}">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} كلمة</div>
+              </div>
+            </div>
+            <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
+          </div>
+          <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+        </button>
+      `;
+    };
+    const renderWordLevelCard = (lv) => {
+      const pct = lv.total > 0 ? Math.round((lv.studiedCount / lv.total) * 100) : 0;
+      return `
+        <button type="button" data-word-level="${escapeAttr(lv.id)}" onclick="openWordLevelFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition space-y-2.5 active:scale-[0.99] ${lv.total === 0 ? 'opacity-70' : ''}">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${lv.icon}</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm truncate">${escapeHtml(lv.label)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${lv.total} كلمة</div>
+              </div>
+            </div>
+            <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${lv.studiedCount} / ${lv.total}</span>
+          </div>
+          <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+        </button>
+      `;
+    };
+
     let mainBodyHtml = '';
-    if (activeWordGroup) {
-      const grpMeta = groupsSummary.find(g => g.id === activeWordGroup) || { id: activeWordGroup, label: activeWordGroup, icon: '📂', total: 0, studiedCount: 0, newCount: 0 };
-      const grpTopics = getWordGroupTopicsSummary(activeWordGroup);
-      const grpPct = grpMeta.total > 0 ? Math.round((grpMeta.studiedCount / grpMeta.total) * 100) : 0;
-      mainBodyHtml = `
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <button type="button" onclick="activeWordGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
-            <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'words')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${grpMeta.total})</button>
+    if (wordViewMode === 'level') {
+      const levelsSummary = getWordLevelsSummary();
+      if (activeWordLevel) {
+        const lvMeta = levelsSummary.find(l => l.id === activeWordLevel) || { id: activeWordLevel, label: activeWordLevel, icon: '📘', total: 0, studiedCount: 0, newCount: 0 };
+        const lvTopics = getWordLevelTopicsSummary(activeWordLevel);
+        const lvPct = lvMeta.total > 0 ? Math.round((lvMeta.studiedCount / lvMeta.total) * 100) : 0;
+        mainBodyHtml = `
+          <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" onclick="activeWordLevel=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ المستويات</button>
+              <button type="button" data-study-level="${escapeAttr(activeWordLevel)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'words')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${lvMeta.total})</button>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-extrabold text-sm sm:text-base truncate">${lvMeta.icon} ${escapeHtml(lvMeta.label)}</div>
+              <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${lvMeta.studiedCount} / ${lvMeta.total}</span>
+            </div>
+            <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${lvPct}%"></div></div>
           </div>
-          <div class="flex items-center justify-between gap-2">
-            <div class="font-extrabold text-sm sm:text-base truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
-            <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.studiedCount} / ${grpMeta.total}</span>
-          </div>
-          <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${grpPct}%"></div></div>
-        </div>
-        ${!grpTopics.length ? `
-          <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد كلمات مطابقة في هذا التصنيف.</div>
-        ` : `
-          <div class="space-y-2.5">
-            ${grpTopics.map(t => {
-              const pct = t.total > 0 ? Math.round((t.studiedCount / t.total) * 100) : 0;
-              return `
-                <div class="cv-row p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
-                  <div class="flex items-center justify-between gap-3">
-                    <div class="space-y-1 min-w-0">
-                      <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
-                      <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
-                        <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
-                        ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+          ${!lvTopics.length ? `
+            <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد كلمات مطابقة في هذا المستوى.</div>
+          ` : `
+            <div class="space-y-2.5">
+              ${lvTopics.map(t => {
+                const pct = t.total > 0 ? Math.round((t.studiedCount / t.total) * 100) : 0;
+                return `
+                  <div class="cv-row p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+                    <div class="flex items-center justify-between gap-3">
+                      <div class="space-y-1 min-w-0">
+                        <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
+                        <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                          <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
+                          ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+                        </div>
                       </div>
+                      <button type="button" data-study-level="${escapeAttr(activeWordLevel)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'words')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
                     </div>
-                    <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'words')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
+                    <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
                   </div>
-                  <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `}
-      `;
+                `;
+              }).join('')}
+            </div>
+          `}
+        `;
+      } else {
+        const popLevels = levelsSummary.filter(l => l.total > 0);
+        const emptyLevels = levelsSummary.filter(l => l.total === 0);
+        mainBodyHtml = `
+          ${popLevels.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${popLevels.map(renderWordLevelCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد كلمات مطابقة للتصفية الحالية.</div>`}
+          ${emptyLevels.length ? `
+            <button type="button" onclick="wordEmptyGroupsOpen=!wordEmptyGroupsOpen; render()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+              <span>فئات فارغة (${emptyLevels.length})</span>
+              <span>${wordEmptyGroupsOpen ? '▴' : '▾'}</span>
+            </button>
+            ${wordEmptyGroupsOpen ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${emptyLevels.map(renderWordLevelCard).join('')}</div>` : ''}
+          ` : ''}
+        `;
+      }
     } else {
-      mainBodyHtml = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          ${groupsSummary.map(g => {
-            const pct = g.total > 0 ? Math.round((g.studiedCount / g.total) * 100) : 0;
-            return `
-              <button type="button" data-word-group="${escapeAttr(g.id)}" onclick="openWordGroupFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition space-y-2.5 active:scale-[0.99]">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
-                    <div class="min-w-0">
-                      <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
-                      <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} كلمة</div>
+      const groupsSummary = getWordGroupsSummary();
+      if (activeWordGroup) {
+        const grpMeta = groupsSummary.find(g => g.id === activeWordGroup) || { id: activeWordGroup, label: activeWordGroup, icon: '📂', total: 0, studiedCount: 0, newCount: 0 };
+        const grpTopics = getWordGroupTopicsSummary(activeWordGroup);
+        const grpPct = grpMeta.total > 0 ? Math.round((grpMeta.studiedCount / grpMeta.total) * 100) : 0;
+        mainBodyHtml = `
+          <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" onclick="activeWordGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+              <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'words')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${grpMeta.total})</button>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-extrabold text-sm sm:text-base truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
+              <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.studiedCount} / ${grpMeta.total}</span>
+            </div>
+            <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${grpPct}%"></div></div>
+          </div>
+          ${!grpTopics.length ? `
+            <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد كلمات مطابقة في هذا التصنيف.</div>
+          ` : `
+            <div class="space-y-2.5">
+              ${grpTopics.map(t => {
+                const pct = t.total > 0 ? Math.round((t.studiedCount / t.total) * 100) : 0;
+                return `
+                  <div class="cv-row p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+                    <div class="flex items-center justify-between gap-3">
+                      <div class="space-y-1 min-w-0">
+                        <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
+                        <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                          <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
+                          ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+                        </div>
+                      </div>
+                      <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'words')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
                     </div>
+                    <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
                   </div>
-                  <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
-                </div>
-                <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      `;
+                `;
+              }).join('')}
+            </div>
+          `}
+        `;
+      } else {
+        const popGroups = groupsSummary.filter(g => g.total > 0);
+        const emptyGroups = groupsSummary.filter(g => g.total === 0);
+        mainBodyHtml = `
+          ${popGroups.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${popGroups.map(renderWordGroupCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد كلمات مطابقة للتصفية الحالية.</div>`}
+          ${emptyGroups.length ? `
+            <button type="button" onclick="wordEmptyGroupsOpen=!wordEmptyGroupsOpen; render()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+              <span>فئات فارغة (${emptyGroups.length})</span>
+              <span>${wordEmptyGroupsOpen ? '▴' : '▾'}</span>
+            </button>
+            ${wordEmptyGroupsOpen ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${emptyGroups.map(renderWordGroupCard).join('')}</div>` : ''}
+          ` : ''}
+        `;
+      }
     }
 
     return `
-      <div class="space-y-3.5 animate-fade">
-        <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-wrap items-center justify-between gap-2">
+      <div class="space-y-3 animate-fade">
+        <div class="qabas-seg-toggle">
+          <button type="button" onclick="setWordViewMode('group')" class="qabas-seg-btn ${wordViewMode === 'group' ? 'is-active' : ''}">حسب الموضوع</button>
+          <button type="button" onclick="setWordViewMode('level')" class="qabas-seg-btn ${wordViewMode === 'level' ? 'is-active' : ''}">حسب المستوى (A1–C1)</button>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 text-xs font-extrabold">
             <span class="text-slate-400">الترتيب:</span>
             <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
@@ -2431,9 +2644,12 @@ function renderStudyTopicsView() {
           <button onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
         </div>
 
-        <input id="wordGroupSearchInput" type="text" value="${escapeAttr(wordGroupSearch)}" oninput="onWordGroupSearchInput(this.value)" placeholder="🔍 ابحث في الكلمات (عربي / إنجليزي / موضوع / مثال)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+        <div class="flex items-center gap-2">
+          <input id="wordGroupSearchInput" type="text" value="${escapeAttr(wordGroupSearch)}" oninput="onWordGroupSearchInput(this.value)" placeholder="🔍 ابحث في الكلمات (عربي / إنجليزي / موضوع / مثال)..." class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          ${renderWordFilterToggleBtnHtml()}
+        </div>
 
-        ${renderWordFilterChipsHtml()}
+        ${wordFiltersOpen ? renderWordFilterChipsHtml() : ''}
 
         <div id="wordGroupSearchResults">${hasSearch ? renderWordSearchResultsHtml(wordGroupSearch) : ''}</div>
         <div id="wordGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
@@ -2516,7 +2732,6 @@ function renderStudySessionView() {
           <span id="studySessionOrderBadge" class="px-2 py-1 rounded-full bg-slate-200/70 dark:bg-[#1c2840] text-[10px]">${studySession.order === 'random' ? '🔀 عشوائي' : '🔢 بالترتيب'}</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="studySessionSpeedBtn" onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">${speechRate}x</button>
           <span id="studySessionCounter" class="en-text px-2.5 py-1 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">${studySession.idx + 1} / ${validIds.length}</span>
         </div>
       </div>
@@ -2743,19 +2958,126 @@ function toggleFavorite(sec, id) {
 /*************************************************************************
  * 11. CHAT-APP STYLE DIALOGUES (2, 3, OR ANY NUMBER OF SPEAKERS)
  *************************************************************************/
+function getFilteredDialogues() {
+  const q = dialogueGroupSearch.trim().toLowerCase();
+  return (items.dialogues || []).filter(d => {
+    if (!d) return false;
+    if (dialogueLevelFilter && dialogueLevelFilter !== 'ALL') {
+      const lv = String(d.level || '').trim().toUpperCase();
+      if (lv !== dialogueLevelFilter) return false;
+    }
+    if (!q) return true;
+    return (
+      String(d.title || '').toLowerCase().includes(q) ||
+      String(d.arabicTitle || '').toLowerCase().includes(q) ||
+      String(d.topic || '').toLowerCase().includes(q) ||
+      String(resolveDialogueGroup(d) || '').toLowerCase().includes(q) ||
+      (Array.isArray(d.lines) && d.lines.some(l => String(l.en || '').toLowerCase().includes(q) || String(l.msa || l.ar || '').toLowerCase().includes(q)))
+    );
+  });
+}
+
+function getDialogueGroupsSummary(filteredList) {
+  const list = filteredList || getFilteredDialogues();
+  const map = new Map();
+  SENTENCE_GROUPS.forEach(g => {
+    map.set(g.id, { id: g.id, label: g.label, icon: g.icon, total: 0, items: [] });
+  });
+  list.forEach(d => {
+    const key = resolveDialogueGroup(d);
+    if (!map.has(key)) map.set(key, { id: key, label: key, icon: '🗣️', total: 0, items: [] });
+    const entry = map.get(key);
+    entry.total += 1;
+    entry.items.push(d);
+  });
+  return Array.from(map.values());
+}
+
+function openDialogueGroupFromBtn(el) {
+  if (!el) return;
+  const grp = el.getAttribute('data-dlg-group') || '';
+  if (!grp) return;
+  activeDialogueGroup = grp;
+  pushNavHistoryStep();
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function renderDialoguesSection() {
+  const filtered = getFilteredDialogues();
+  const hasFilter = !!dialogueGroupSearch.trim() || (dialogueLevelFilter && dialogueLevelFilter !== 'ALL');
+  const groupsSummary = getDialogueGroupsSummary(filtered);
+  const renderGroupCard = (g) => `
+    <button type="button" data-dlg-group="${escapeAttr(g.id)}" onclick="openDialogueGroupFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition flex items-center justify-between gap-2 active:scale-[0.99] ${g.total === 0 ? 'opacity-70' : ''}">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
+        <div class="min-w-0">
+          <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
+          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} محادثة</div>
+        </div>
+      </div>
+      <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.total}</span>
+    </button>
+  `;
+
+  let bodyHtml = '';
+  if (hasFilter) {
+    bodyHtml = filtered.length
+      ? `<div class="space-y-3">${filtered.map(renderDialogueSummaryCard).join('')}</div>`
+      : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات مطابقة.</div>`;
+  } else if (activeDialogueGroup) {
+    const grpMeta = groupsSummary.find(g => g.id === activeDialogueGroup) || { id: activeDialogueGroup, label: activeDialogueGroup, icon: '🗣️', total: 0, items: [] };
+    bodyHtml = `
+      <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 flex items-center justify-between gap-2">
+        <button type="button" onclick="activeDialogueGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+        <div class="font-extrabold text-sm truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
+        <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.total}</span>
+      </div>
+      ${grpMeta.items.length ? `<div class="space-y-3">${grpMeta.items.map(renderDialogueSummaryCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات في هذا التصنيف بعد.</div>`}
+    `;
+  } else {
+    const popGroups = groupsSummary.filter(g => g.total > 0);
+    const emptyGroups = groupsSummary.filter(g => g.total === 0);
+    bodyHtml = `
+      ${popGroups.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${popGroups.map(renderGroupCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات بعد.</div>`}
+      ${emptyGroups.length ? `
+        <button type="button" onclick="dialogueEmptyGroupsOpen=!dialogueEmptyGroupsOpen; render()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+          <span>فئات فارغة (${emptyGroups.length})</span>
+          <span>${dialogueEmptyGroupsOpen ? '▴' : '▾'}</span>
+        </button>
+        ${dialogueEmptyGroupsOpen ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${emptyGroups.map(renderGroupCard).join('')}</div>` : ''}
+      ` : ''}
+    `;
+  }
+
+  return `
+    <div class="space-y-3">
+      <input type="text" value="${escapeAttr(dialogueGroupSearch)}" oninput="dialogueGroupSearch=this.value; render()" placeholder="🔍 ابحث في المحادثات (عنوان / موضوع / نص)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
+        <button type="button" onclick="dialogueLevelFilter='ALL'; render()" class="qabas-filter-chip ${dialogueLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+        ${WORD_LEVELS.map(lv => `<button type="button" onclick="dialogueLevelFilter='${lv}'; render()" class="qabas-filter-chip en-text ${dialogueLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+      </div>
+      ${bodyHtml}
+    </div>
+  `;
+}
+
 function renderDialogueSummaryCard(d) {
-  const speakersCount = new Set((d.lines || []).map(l => l.speaker)).size;
+  const speakersCount = new Set((d.lines || []).map(l => getLineSpeakerKey(l))).size;
+  const grp = resolveDialogueGroup(d);
   return `
     <div data-dlg-id="${escapeAttr(d.id)}" onclick="openDialogueFromEl(this)" class="cv-card cursor-pointer p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 transition space-y-2">
       <div class="flex items-start justify-between gap-2">
-        <div>
-          <div class="en-text font-extrabold text-base">${escapeHtml(d.title)}</div>
-          <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">${escapeHtml(d.arabicTitle || '')}</div>
+        <div class="min-w-0">
+          <div class="en-text font-extrabold text-base truncate">${escapeHtml(d.title)}</div>
+          ${d.arabicTitle ? `<div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">${escapeHtml(d.arabicTitle)}</div>` : ''}
         </div>
-        <button type="button" data-sec="dialogues" data-id="${escapeAttr(d.id)}" onclick="event.stopPropagation(); toggleFavFromBtn(this)" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-sm">${d.favorite?'⭐':'☆'}</button>
+        <button type="button" data-sec="dialogues" data-id="${escapeAttr(d.id)}" onclick="event.stopPropagation(); toggleFavFromBtn(this)" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-sm shrink-0">${d.favorite?'⭐':'☆'}</button>
       </div>
-      <div class="flex items-center gap-2 text-[11px] font-bold flex-wrap">
-        <span class="px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(d.topic || 'محادثة')}</span>
+      <div class="flex items-center gap-1.5 text-[11px] font-bold flex-wrap">
+        ${d.level ? `<span class="en-text px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25 font-extrabold">${escapeHtml(d.level)}</span>` : ''}
+        <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300">${escapeHtml(d.topic || grp || 'محادثة')}</span>
         <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${speakersCount} متحدثين</span>
         <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${(d.lines||[]).length} رسائل</span>
       </div>
@@ -2770,26 +3092,62 @@ function toggleRevealShadowLine(lineIdx) {
 }
 
 function stopDialogueSequence(shouldRender = false) {
-  const wasPlaying = dialogueSeqState.playing;
+  const wasActive = dialogueSeqState.playing || dialogueSeqState.paused || dialogueSeqState.waitingForRoleplay;
   dialogueSeqState.runId += 1;
   dialogueSeqState.playing = false;
+  dialogueSeqState.paused = false;
+  dialogueSeqState.waitingForRoleplay = false;
   dialogueSeqState.dlgId = '';
   dialogueSeqState.lineIdx = -1;
-  if (wasPlaying) TTSEngine.stop();
-  if (shouldRender && wasPlaying) render();
+  if (wasActive) TTSEngine.stop();
+  if (shouldRender && wasActive) render();
+}
+
+function pauseDialogueSequence() {
+  if (!dialogueSeqState.playing) return;
+  dialogueSeqState.runId += 1;
+  dialogueSeqState.playing = false;
+  dialogueSeqState.paused = true;
+  dialogueSeqState.waitingForRoleplay = false;
+  TTSEngine.stop();
+  render();
+}
+
+async function resumeDialogueSequence() {
+  const dlgId = dialogueSeqState.dlgId || activeDialogueId;
+  if (!dlgId) return;
+  const d = (items.dialogues || []).find(x => x.id === dlgId);
+  const lines = d?.lines || [];
+  if (!d || !lines.length) return;
+  const nextIdx = dialogueSeqState.waitingForRoleplay
+    ? dialogueSeqState.lineIdx + 1
+    : Math.max(0, dialogueSeqState.lineIdx);
+  if (nextIdx >= lines.length) {
+    stopDialogueSequence(true);
+    return;
+  }
+  const myRunId = ++dialogueSeqState.runId;
+  dialogueSeqState.playing = true;
+  dialogueSeqState.paused = false;
+  dialogueSeqState.waitingForRoleplay = false;
+  dialogueSeqState.dlgId = dlgId;
+  dialogueSeqState.lineIdx = nextIdx;
+  render();
+  await runDialogueSequenceFrom(dlgId, nextIdx, myRunId);
 }
 
 function updateDialogueActiveBubbleDom(dlgId, activeIdx, total) {
   const btn = document.getElementById('btnToggleDialogueSeq');
   if (btn && dialogueSeqState.playing && dialogueSeqState.dlgId === dlgId) {
-    btn.textContent = `⏹ إيقاف المحادثة (${activeIdx + 1}/${total})`;
+    btn.textContent = `⏸ إيقاف مؤقت (${activeIdx + 1}/${total})`;
   }
   const bubbles = document.querySelectorAll('[data-dlg-bubble-idx]');
   bubbles.forEach(b => {
     const idx = parseInt(b.getAttribute('data-dlg-bubble-idx') || '-1', 10);
     const isCur = idx === activeIdx;
     b.classList.toggle('ring-2', isCur);
-    b.classList.toggle('ring-teal-400', isCur);
+    b.classList.toggle('ring-teal-400', isCur && !dialogueSeqState.waitingForRoleplay);
+    b.classList.toggle('ring-amber-400', isCur && dialogueSeqState.waitingForRoleplay);
     if (isCur) {
       try { b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {}
     }
@@ -2815,35 +3173,36 @@ async function playDialogueSingleLine(dlgId, lineIdx) {
   });
 }
 
-async function toggleDialogueSequence(dlgId) {
-  if (dialogueSeqState.playing && dialogueSeqState.dlgId === dlgId) {
-    stopDialogueSequence(true);
-    return;
-  }
+async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
   const d = (items.dialogues || []).find(x => x.id === dlgId);
   const lines = d?.lines || [];
   if (!d || !lines.length) return;
 
-  stopDialogueSequence(false);
-  if (activeDialogueTab !== 'lines') activeDialogueTab = 'lines';
-  const myRunId = ++dialogueSeqState.runId;
-  dialogueSeqState.playing = true;
-  dialogueSeqState.dlgId = dlgId;
-  dialogueSeqState.lineIdx = 0;
-  render();
-
   await ensureWebVoices();
   if (dialogueSeqState.runId !== myRunId) return;
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = startIdx; i < lines.length; i++) {
     if (dialogueSeqState.runId !== myRunId || !dialogueSeqState.playing) break;
     const line = lines[i];
     if (!line || !String(line.en || '').trim()) continue;
     dialogueSeqState.lineIdx = i;
-    updateDialogueActiveBubbleDom(dlgId, i, lines.length);
 
-    const planMap = buildDialogueVoicePlan(d, settings.dialect);
     const code = getLineSpeakerKey(line);
+    // Role-play auto-pause on user's chosen speaker turn
+    if (shadowingTarget && shadowingTarget !== 'none' && code === shadowingTarget) {
+      dialogueSeqState.playing = false;
+      dialogueSeqState.paused = true;
+      dialogueSeqState.waitingForRoleplay = true;
+      if (currentView === 'section' && activeDialogueId === dlgId) {
+        render();
+        const curBubble = document.querySelector(`[data-dlg-bubble-idx="${i}"]`);
+        if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
+      }
+      return;
+    }
+
+    updateDialogueActiveBubbleDom(dlgId, i, lines.length);
+    const planMap = buildDialogueVoicePlan(d, settings.dialect);
     const spPlan = planMap.get(code) || null;
     const lineCardId = `${d.id}_L${i}`;
 
@@ -2860,10 +3219,38 @@ async function toggleDialogueSequence(dlgId) {
 
   if (dialogueSeqState.runId === myRunId) {
     dialogueSeqState.playing = false;
+    dialogueSeqState.paused = false;
+    dialogueSeqState.waitingForRoleplay = false;
     dialogueSeqState.dlgId = '';
     dialogueSeqState.lineIdx = -1;
     if (currentView === 'section' && activeDialogueId === dlgId) render();
   }
+}
+
+async function toggleDialogueSequence(dlgId) {
+  if (dialogueSeqState.dlgId === dlgId && dialogueSeqState.playing) {
+    pauseDialogueSequence();
+    return;
+  }
+  if (dialogueSeqState.dlgId === dlgId && dialogueSeqState.paused) {
+    await resumeDialogueSequence();
+    return;
+  }
+  const d = (items.dialogues || []).find(x => x.id === dlgId);
+  const lines = d?.lines || [];
+  if (!d || !lines.length) return;
+
+  stopDialogueSequence(false);
+  if (activeDialogueTab !== 'lines') activeDialogueTab = 'lines';
+  const myRunId = ++dialogueSeqState.runId;
+  dialogueSeqState.playing = true;
+  dialogueSeqState.paused = false;
+  dialogueSeqState.waitingForRoleplay = false;
+  dialogueSeqState.dlgId = dlgId;
+  dialogueSeqState.lineIdx = 0;
+  render();
+
+  await runDialogueSequenceFrom(dlgId, 0, myRunId);
 }
 
 function renderDialogueDetail(id) {
@@ -2881,17 +3268,20 @@ function renderDialogueDetail(id) {
   if (activeDialogueTab === 'scene') {
     body = `
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <div class="text-sm font-bold leading-relaxed">${escapeHtml(d.setting || '')}</div>
+        ${d.setting ? `<div class="text-sm font-bold leading-relaxed">${escapeHtml(d.setting)}</div>` : ''}
+        ${d.note ? `<div class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">💡 ${escapeHtml(d.note)}</div>` : ''}
         ${d.audioId
           ? `<button type="button" data-audio-id="${escapeAttr(d.audioId)}" data-audio-title="${escapeAttr(d.title)}" onclick="playAudioFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">▶ تشغيل الصوت المرتبط (MP3)</button>`
           : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الاستيراد».</div>`
         }
-        ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ تشغيل المحادثة كاملة بتعدّد الأصوات</button>` : ''}
+        ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ تشغيل الكل بتعدّد الأصوات</button>` : ''}
       </div>
     `;
   } else if (activeDialogueTab === 'lines') {
     const lines = d.lines || [];
     const isSeqPlaying = dialogueSeqState.playing && dialogueSeqState.dlgId === d.id;
+    const isSeqPaused = dialogueSeqState.paused && dialogueSeqState.dlgId === d.id;
+    const isWaitingRoleplay = dialogueSeqState.waitingForRoleplay && dialogueSeqState.dlgId === d.id;
     // Dynamically extract unique speakers in order of appearance (supports optional speaker & gender)
     const speakers = [];
     const speakerMap = {};
@@ -2909,32 +3299,36 @@ function renderDialogueDetail(id) {
     body = `
       <div id="inlineAudioNoticeSlot"></div>
 
-      <!-- Compact Speaker Legend + Sequential Multi-Voice Play Button -->
+      <!-- Speaker Legend + Play All / Pause / Stop Controls -->
       <div class="p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-[11px] font-bold text-slate-400">المتحدثون:</span>
           ${speakers.map(sp => {
             const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
-            return `<span class="inline-flex items-center gap-1.5 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${p.dot}"></span><span class="${p.name}">${escapeHtml(sp.name)} (${escapeHtml(sp.code)})</span></span>`;
+            const gIcon = sp.gender === 'female' ? '♀' : (sp.gender === 'male' ? '♂' : '');
+            return `<span class="inline-flex items-center gap-1.5 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${p.dot}"></span><span class="${p.name}">${escapeHtml(sp.name)}${gIcon ? ` ${gIcon}` : ''}</span></span>`;
           }).join('')}
         </div>
         ${lines.length ? `
-          <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition shrink-0 ${isSeqPlaying ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'}">
-            ${isSeqPlaying ? `⏹ إيقاف المحادثة (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ تشغيل المحادثة كاملة'}
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isSeqPlaying ? 'bg-amber-500 text-slate-950' : 'bg-teal-500 text-slate-950'}">
+              ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ تشغيل الكل')}
+            </button>
+            ${(isSeqPlaying || isSeqPaused) ? `<button type="button" onclick="stopDialogueSequence(true)" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500 text-white">⏹ إيقاف</button>` : ''}
+          </div>
         ` : ''}
       </div>
 
-      <!-- Dynamic Shadowing Controls -->
+      <!-- Role-play (تمثيل الدور) Controls + Single Speed Toggle -->
       <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="text-[11px] font-bold text-slate-400">التظليل:</span>
-        <button onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل</button>
+        <span class="text-[11px] font-bold text-slate-400">🎭 تمثيل الدور:</span>
+        <button type="button" onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">إيقاف</button>
         ${speakers.map(sp => {
           const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
           const isActive = shadowingTarget === sp.code;
-          return `<button type="button" data-speaker="${escapeAttr(sp.code)}" onclick="setShadowTargetFromBtn(this)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${isActive ? p.btnActive : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">إخفاء ${escapeHtml(sp.code)}</button>`;
+          return `<button type="button" data-speaker="${escapeAttr(sp.code)}" onclick="setShadowTargetFromBtn(this)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${isActive ? p.btnActive : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">دور ${escapeHtml(sp.name)}</button>`;
         }).join('')}
-        <button onclick="cycleSpeechRate()" class="speed-cycle-btn en-text mr-auto px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-bold">${speechRate}x</button>
+        <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate === 0.75 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${speechRate === 0.75 ? '0.75x' : '1x'}</button>
       </div>
 
       <!-- Chat-App Message Bubbles (Alternating sides in RTL) -->
@@ -2944,31 +3338,41 @@ function renderDialogueDetail(id) {
           const sIdx = speakerMap[code] || 0;
           const p = SPEAKER_PALETTES[sIdx % SPEAKER_PALETTES.length];
           const isLeftSide = sIdx % 2 === 1;
-          const isBlurred = shadowingTarget === code && !revealedShadowLines.has(idx);
-          const isActiveLine = isSeqPlaying && dialogueSeqState.lineIdx === idx;
+          const isRoleLine = shadowingTarget === code;
+          const isBlurred = isRoleLine && !revealedShadowLines.has(idx);
+          const isActiveLine = (isSeqPlaying || isSeqPaused) && dialogueSeqState.lineIdx === idx;
+          const isRoleTurnNow = isWaitingRoleplay && dialogueSeqState.lineIdx === idx;
           const lineCardId = `${d.id}_L${idx}`;
           const cached = isCardCached(lineCardId, l.en, settings.dialect);
           const initial = escapeHtml(String(l.name || code).trim().charAt(0).toUpperCase() || code);
+          const mainAr = String(l.msa || l.ar || '').trim();
+          const iraqiTxt = String(l.iraqi || '').trim();
+          const pronArTxt = (settings.showPronAr !== false && l.pronAr) ? String(l.pronAr).trim() : '';
 
           return `
             <div class="flex items-end gap-2 ${isLeftSide ? 'flex-row-reverse' : 'flex-row'}">
               <div class="w-8 h-8 rounded-full ${p.avatar} text-xs font-extrabold flex items-center justify-center shrink-0 mb-0.5">${initial}</div>
-              <div data-dlg-bubble-idx="${idx}" ${isBlurred || (shadowingTarget === code) ? `onclick="toggleRevealShadowLine(${idx})"` : ''} class="max-w-[85%] p-3.5 rounded-2xl border ${p.bubble} ${isLeftSide ? 'rounded-tl-sm' : 'rounded-tr-sm'} space-y-1.5 transition ${shadowingTarget === code ? 'cursor-pointer' : ''} ${isActiveLine ? 'ring-2 ring-teal-400' : ''}">
+              <div data-dlg-bubble-idx="${idx}" ${isRoleLine ? `onclick="toggleRevealShadowLine(${idx})"` : ''} class="max-w-[85%] p-3.5 rounded-2xl border ${p.bubble} ${isLeftSide ? 'rounded-tl-sm' : 'rounded-tr-sm'} space-y-1.5 transition ${isRoleLine ? 'cursor-pointer' : ''} ${isRoleTurnNow ? 'ring-2 ring-amber-400' : (isActiveLine ? 'ring-2 ring-teal-400' : '')}">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <span class="en-text text-[11px] font-extrabold ${p.name} truncate">${escapeHtml(l.name || code)}</span>
+                    ${isRoleLine ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-extrabold">دورك</span>` : ''}
                     <span data-cache-dot-id="${escapeAttr(lineCardId)}" data-cache-dot-text="${escapeAttr(l.en)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>
                   </div>
                   <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع بصوت الشخصية">🔊</button>
                 </div>
                 <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(l.en)}</div>
-                <div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200 ${isBlurred ? 'hidden' : ''}">${escapeHtml(l.ar)}</div>
+                ${mainAr ? `<div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200 ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(mainAr)}</div>` : ''}
+                ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold ${isBlurred ? 'shadow-blur' : ''}">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
+                ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
                 ${isBlurred ? `<div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">انقر على الفقاعة لإظهار السطر</div>` : ''}
+                ${isRoleTurnNow ? `<div class="pt-1 flex items-center justify-between gap-2"><span class="text-[11px] font-extrabold text-amber-600 dark:text-amber-300">🎤 دورك الآن</span><button type="button" onclick="event.stopPropagation(); resumeDialogueSequence()" class="px-3 py-1 rounded-lg bg-teal-500 text-slate-950 text-[11px] font-extrabold">متابعة ←</button></div>` : ''}
               </div>
             </div>
           `;
         }).join('')}
       </div>
+      ${d.note ? `<div class="p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs text-slate-500 dark:text-[#94a3b8]">💡 ${escapeHtml(d.note)}</div>` : ''}
     `;
   } else if (activeDialogueTab === 'words') {
     const nw = d.newWords || [];

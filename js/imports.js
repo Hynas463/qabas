@@ -1604,14 +1604,22 @@ function fillMissingCardTextFields(prev, r, keepTimestamp = false) {
 }
 
 function fillMissingDialogueLineFields(existingDlg, cleanDlg, keepTimestamp = false) {
-  if (!existingDlg || !cleanDlg || !Array.isArray(existingDlg.lines) || !Array.isArray(cleanDlg.lines)) return false;
+  if (!existingDlg || !cleanDlg) return false;
   let updated = false;
-  existingDlg.lines.forEach((line, idx) => {
-    const inc = cleanDlg.lines[idx];
-    if (!line || !inc || normalizeEnKey(line.en) !== normalizeEnKey(inc.en)) return;
-    if (!line.audioUrl && inc.audioUrl) { line.audioUrl = inc.audioUrl; updated = true; }
-    if (!line.gender && inc.gender) { line.gender = inc.gender; updated = true; }
-  });
+  if (!existingDlg.group && cleanDlg.group) { existingDlg.group = cleanDlg.group; updated = true; }
+  if (!existingDlg.level && cleanDlg.level) { existingDlg.level = cleanDlg.level; updated = true; }
+  if (!existingDlg.note && cleanDlg.note) { existingDlg.note = cleanDlg.note; updated = true; }
+  if (Array.isArray(existingDlg.lines) && Array.isArray(cleanDlg.lines)) {
+    existingDlg.lines.forEach((line, idx) => {
+      const inc = cleanDlg.lines[idx];
+      if (!line || !inc || normalizeEnKey(line.en) !== normalizeEnKey(inc.en)) return;
+      if (!line.audioUrl && inc.audioUrl) { line.audioUrl = inc.audioUrl; updated = true; }
+      if (!line.gender && inc.gender) { line.gender = inc.gender; updated = true; }
+      if (!line.msa && inc.msa) { line.msa = inc.msa; updated = true; }
+      if (!line.iraqi && inc.iraqi) { line.iraqi = inc.iraqi; updated = true; }
+      if (!line.pronAr && inc.pronAr) { line.pronAr = inc.pronAr; updated = true; }
+    });
+  }
   if (updated && !keepTimestamp) existingDlg.updatedAt = Date.now();
   return updated;
 }
@@ -1902,28 +1910,46 @@ function sanitizePackCard(it, sec) {
 }
 
 function sanitizePackDialogue(d) {
-  if (!d || !d.title) return null;
-  const title = String(d.title).trim();
-  if (!title) return null;
-  return {
+  if (!d) return null;
+  // Backward compatibility: allow flat single-line object or structured dialogue
+  const rawTitle = String(d.title || d.arabicTitle || d.topic || '').trim();
+  const rawLines = Array.isArray(d.lines)
+    ? d.lines
+    : (d.en ? [{ speaker: d.speaker || 'A', name: d.name || d.speaker || 'A', gender: d.gender, en: d.en, msa: d.msa, iraqi: d.iraqi, pronAr: d.pronAr, ar: d.ar }] : []);
+  if (!rawTitle && !rawLines.length) return null;
+  const title = rawTitle || 'Dialogue';
+  const normGroup = typeof normalizeSentenceGroup === 'function' ? normalizeSentenceGroup(d.group) : String(d.group || '').trim();
+  const rawLv = String(d.level || '').trim().toUpperCase();
+  const level = /^(A1|A2|B1|B2|C1)$/.test(rawLv) ? rawLv : '';
+  const cleanDlg = {
     id: sanitizeId(d.id, 'd'),
     title,
     arabicTitle: String(d.arabicTitle || '').trim(),
+    group: (normGroup && typeof SENTENCE_GROUP_SET !== 'undefined' && SENTENCE_GROUP_SET.has(normGroup)) ? normGroup : '',
     topic: String(d.topic || 'عام').trim() || 'عام',
+    level,
     setting: String(d.setting || '').trim(),
-    lines: (Array.isArray(d.lines) ? d.lines : [])
+    note: String(d.note || '').trim(),
+    lines: rawLines
       .filter(l => l && l.en)
       .map(l => {
+        const msaTxt = String(l.msa || '').trim();
+        const arTxt = String(l.ar || msaTxt).trim();
         const cleanLine = {
           speaker: String(l.speaker || 'A').trim() || 'A',
           name: String(l.name || l.speaker || 'A').trim() || 'A',
           en: String(l.en).trim(),
-          ar: String(l.ar || '').trim()
+          ar: arTxt
         };
+        if (msaTxt) cleanLine.msa = msaTxt;
+        const iraqiTxt = String(l.iraqi || '').trim();
+        if (iraqiTxt) cleanLine.iraqi = iraqiTxt;
+        const pronArTxt = String(l.pronAr || '').trim();
+        if (pronArTxt) cleanLine.pronAr = pronArTxt;
         const rawG = String(l.gender ?? '').trim().toLowerCase();
-        if (rawG === 'male' || rawG === 'female' || rawG === 'unknown') {
-          cleanLine.gender = rawG;
-        }
+        if (rawG === 'male' || rawG === 'm') cleanLine.gender = 'M';
+        else if (rawG === 'female' || rawG === 'f') cleanLine.gender = 'F';
+        else if (rawG === 'unknown') cleanLine.gender = 'unknown';
         if (l.audioUrl !== undefined && String(l.audioUrl).trim()) {
           cleanLine.audioUrl = String(l.audioUrl).trim();
         }
@@ -1945,6 +1971,11 @@ function sanitizePackDialogue(d) {
       })),
     languageFocus: String(d.languageFocus || '').trim()
   };
+  if (!cleanDlg.group && typeof resolveDialogueGroup === 'function') {
+    const resolved = resolveDialogueGroup(cleanDlg);
+    if (resolved && resolved !== SENTENCE_FALLBACK_GROUP) cleanDlg.group = resolved;
+  }
+  return cleanDlg;
 }
 
 function buildContentOnlyPackPayload(contentVersion) {

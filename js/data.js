@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.7.0';
+const APP_VERSION = 'v1.8.0';
 const PAGE_SIZE = 25;
 
 // Optional Supabase Cloud Sync (Email OTP — 6 digits).
@@ -32,6 +32,7 @@ const LS_KEYS = {
 };
 
 const DEFAULT_RELEASE_NOTES = [
+  'v1.8.0 — تنظيف واجهة الكلمات (زر تصفية منسدل، طيّ الفئات الفارغة، وتبديل حسب الموضوع/المستوى A1–C1)، إزالة تكرار زر السرعة، تمرير أفقي سلس لوسوم المواضيع على سطح المكتب، وترقية قسم المحادثات بفئات موحّدة وتشغيل الكل وتمثيل الدور.',
   'v1.7.0 — ترقية قسم الكلمات: 10 فئات كبرى موحّدة مع شريط تقدّم، فلاتر المستوى (A1–C1) ونوع الكلمة، شارات المستوى والنوع والمثال السياقي على البطاقات، ومزامنة تخصيص الجلسة ونموذج إضافة/تعديل الكلمة.',
   'v1.6.0 — إعادة تسمية فئة «الآراء والنقاش والمواقف»، تحديث برومبت JSON الشامل، زر سرعة 0.75x/1x للتظليل، إعدادات ثبات FSRS (85%/90%/95%)، هدف يومي وتوقّع أسبوعي وإدارة البطاقات الصعبة.',
   'v1.5.1 — ربط المواضيع المتبقية بالفئات الكبرى، توحيد فئات الجمل في تخصيص الجلسة وإضافة/تعديل العناصر، تحسين أزرار شريط المراجعة، وتنعيم الحركات مع دعم تقليل الحركة.',
@@ -74,6 +75,27 @@ function normalizeSentenceGroup(name) {
   return LEGACY_SENTENCE_GROUP_MAP[s] || s;
 }
 const SENTENCE_FALLBACK_GROUP = 'متنوع';
+function resolveDialogueGroup(d) {
+  if (!d) return SENTENCE_FALLBACK_GROUP;
+  const direct = normalizeSentenceGroup(d.group);
+  if (direct && SENTENCE_GROUP_SET.has(direct)) return direct;
+  if (typeof resolveSentenceGroup === 'function') {
+    const inferred = resolveSentenceGroup(d);
+    if (inferred && SENTENCE_GROUP_SET.has(inferred)) return inferred;
+  }
+  const t = String(d.topic || '').trim();
+  if (/دراسة|عمل|تخصص|مكتب|امتحان|جامعة|مال/.test(t)) return 'العمل والدراسة والمال';
+  if (/مقهى|طعام|مطعم|تسو|قهوة/.test(t)) return 'الطعام والمطاعم والتسوّق';
+  if (/سفر|مطار|فندق|مواصلات/.test(t)) return 'السفر والمواصلات';
+  if (/صحة|طبيب|طوارئ|مستشفى/.test(t)) return 'الصحة والطوارئ والسلامة';
+  if (/تعارف|تحية|تواصل/.test(t)) return 'التعارف والتواصل الأساسي';
+  if (/منزل|حياة|يومية|روتين/.test(t)) return 'الحياة اليومية والمنزل';
+  if (/مشاعر|علاقات|أصدقاء|مجتمع/.test(t)) return 'المشاعر والعلاقات والمجتمع';
+  if (/تقنية|إنترنت|حاسوب|هاتف/.test(t)) return 'التقنية والإنترنت والإعلام';
+  if (/ترفيه|رياضة|هوايات/.test(t)) return 'الترفيه والرياضة والهوايات';
+  if (/رأي|نقاش|مواقف/.test(t)) return 'الآراء والنقاش والمواقف';
+  return SENTENCE_FALLBACK_GROUP;
+}
 
 const WORD_GROUPS = [
   { id: 'الأشخاص والعائلة والمجتمع', label: 'الأشخاص والعائلة والمجتمع', icon: '👥' },
@@ -409,7 +431,9 @@ const STARTER_ITEMS = {
       id: 'd_1',
       title: 'Coffee Shop Small Talk',
       arabicTitle: 'حديث ودي في المقهى',
+      group: 'الحياة اليومية والمنزل',
       topic: 'الحياة اليومية',
+      level: 'A2',
       setting: 'مقهى هادئ في الصباح، يلتقي عمر وطارق صدفةً قبل بدء الدوام.',
       favorite: true,
       audioId: null,
@@ -433,7 +457,9 @@ const STARTER_ITEMS = {
       id: 'd_2',
       title: 'Asking About Study Schedule',
       arabicTitle: 'السؤال عن جدول الدراسة',
+      group: 'العمل والدراسة والمال',
       topic: 'الدراسة',
+      level: 'A2',
       setting: 'زينب تسأل علياً عن خطة المراجعة قبل الامتحان.',
       favorite: false,
       audioId: null,
@@ -456,7 +482,9 @@ const STARTER_ITEMS = {
       id: 'd_3',
       title: 'Lab Team Check-in',
       arabicTitle: 'اجتماع سريع لفريق المختبر',
+      group: 'العمل والدراسة والمال',
       topic: 'العمل والتخصص',
+      level: 'B1',
       setting: 'ثلاثة أعضاء من الفريق (عمر، زينب، علي) يتفقدون العينات وقراءات الضغط قبل تسليم التقرير.',
       favorite: false,
       audioId: null,
@@ -755,10 +783,13 @@ let items = safeJsonGet(LS_KEYS.items, null) || JSON.parse(JSON.stringify(STARTE
       if (p) { it.pronAr = p; changed = true; }
     });
   });
-  // Non-destructively backfill optional speaker gender onto starter dialogues d_2 & d_3 in localStorage
+  // Non-destructively backfill optional speaker gender, group & level onto starter dialogues in localStorage
   (STARTER_ITEMS.dialogues || []).forEach(stDlg => {
     const curDlg = (items.dialogues || []).find(d => d && d.id === stDlg.id);
-    if (!curDlg || !Array.isArray(curDlg.lines) || !Array.isArray(stDlg.lines)) return;
+    if (!curDlg) return;
+    if (stDlg.group && !curDlg.group) { curDlg.group = stDlg.group; changed = true; }
+    if (stDlg.level && !curDlg.level) { curDlg.level = stDlg.level; changed = true; }
+    if (!Array.isArray(curDlg.lines) || !Array.isArray(stDlg.lines)) return;
     curDlg.lines.forEach((line, idx) => {
       const stLine = stDlg.lines[idx];
       if (line && stLine && stLine.gender && !line.gender && normalizeEnKey(line.en) === normalizeEnKey(stLine.en)) {
@@ -816,7 +847,11 @@ let activeDialogueId = null;
 let activeDialogueTab = 'scene'; // scene, lines, words, phrases, focus
 let shadowingTarget = 'none';
 let revealedShadowLines = new Set();
-let dialogueSeqState = { playing: false, dlgId: '', lineIdx: -1, runId: 0 };
+let dialogueSeqState = { playing: false, paused: false, waitingForRoleplay: false, dlgId: '', lineIdx: -1, runId: 0 };
+let activeDialogueGroup = null;
+let dialogueEmptyGroupsOpen = false;
+let dialogueGroupSearch = '';
+let dialogueLevelFilter = 'ALL';
 
 // Study & Pagination state (60/90/120Hz optimized)
 let searchOpen = false;
@@ -831,6 +866,10 @@ let studyModeView = 'topics'; // 'topics' | 'list'
 let activeSentenceGroup = null;
 let sentenceGroupSearch = '';
 let activeWordGroup = null;
+let activeWordLevel = null;
+let wordViewMode = 'group'; // 'group' | 'level'
+let wordFiltersOpen = false;
+let wordEmptyGroupsOpen = false;
 let wordGroupSearch = '';
 let wordLevelFilter = 'ALL';
 let wordPosFilter = 'ALL';

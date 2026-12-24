@@ -371,3 +371,84 @@ html.dark .qabas-word-example {
   background-color: #1c2840;
   border-color: #24324a;
 }
+
+/* Segmented toggle (Words: Topic vs Level) */
+.qabas-seg-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background-color: #e2e8f0;
+}
+html.dark .qabas-seg-toggle {
+  background-color: #0f172a;
+  border: 1px solid #24324a;
+}
+.qabas-seg-btn {
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+  transition: background-color var(--qabas-dur-micro) var(--qabas-ease-out), color var(--qabas-dur-micro) var(--qabas-ease-out);
+}
+html.dark .qabas-seg-btn {
+  color: #94a3b8;
+}
+.qabas-seg-btn.is-active {
+  background-color: #14b8a6;
+  color: #020617;
+}
+
+/* Desktop horizontal scroll strip arrows */
+.qabas-hscroll-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.qabas-hscroll-track {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+}
+.qabas-hscroll-btn {
+  display: none;
+}
+@media (hover: hover) {
+  .qabas-hscroll-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    color: #334155;
+    cursor: pointer;
+    transition: opacity var(--qabas-dur-micro) var(--qabas-ease-out), border-color var(--qabas-dur-micro) var(--qabas-ease-out);
+  }
+  html.dark .qabas-hscroll-btn {
+    border-color: #24324a;
+    background-color: #131c2e;
+    color: #cbd5e1;
+  }
+  .qabas-hscroll-btn:hover:not(:disabled) {
+    border-color: #14b8a6;
+    color: #14b8a6;
+  }
+  .qabas-hscroll-btn.is-hidden {
+    display: none;
+  }
+  .qabas-hscroll-btn:disabled {
+    opacity: 0.28;
+    cursor: default;
+  }
+}
