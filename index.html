@@ -75,27 +75,19 @@
   <div id="drawerBackdrop" onclick="closeDrawer()" class="gpu-anim fixed inset-0 z-40 bg-black/60 opacity-0 pointer-events-none transition-opacity duration-200"></div>
   <aside id="sideDrawer" class="gpu-anim fixed top-0 right-0 z-50 h-full w-72 max-w-[85vw] bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-[#24324a] translate-x-full transition-transform duration-200 flex flex-col">
     <div class="p-4 border-b border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <div class="w-10 h-10 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xl flex items-center justify-center shadow-sm">ق</div>
-        <div>
-          <div class="font-extrabold text-base leading-tight">قبس</div>
-          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">بيئة تعلّم إنجليزية شخصية</div>
+      <button type="button" id="drawerProfileBtn" onclick="openUserProfileModal()" class="flex items-center gap-3 min-w-0 flex-1 text-right rounded-xl p-1 -m-1 hover:bg-slate-100 dark:hover:bg-[#131c2e] transition" title="تعديل الاسم والصورة">
+        <div id="drawerUserAvatar" class="w-11 h-11 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-600 dark:text-teal-400 font-extrabold text-lg flex items-center justify-center overflow-hidden shrink-0">ق</div>
+        <div class="min-w-0 space-y-0.5">
+          <div id="drawerUserName" class="font-extrabold text-sm leading-tight truncate">متعلّم قبس</div>
+          <div class="flex items-center gap-1.5">
+            <span id="drawerSyncDot" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">● محفوظ محلياً</span>
+          </div>
         </div>
-      </div>
-      <button onclick="closeDrawer()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-sm font-bold">✕</button>
+      </button>
+      <button onclick="closeDrawer()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-sm font-bold shrink-0">✕</button>
     </div>
 
-    <div class="p-3">
-      <div class="p-3 rounded-xl bg-slate-100 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-1">
-        <div class="flex items-center justify-between">
-          <span class="font-bold">حالة البيانات المحلية</span>
-          <span id="drawerSyncDot" class="text-emerald-500 font-bold">● محفوظ</span>
-        </div>
-        <div id="drawerSyncMeta" class="text-[11px] text-slate-500 dark:text-[#94a3b8]">يعمل محلياً بالكامل بدون إنترنت</div>
-      </div>
-    </div>
-
-    <nav class="flex-1 overflow-y-auto px-3 space-y-1 text-sm font-bold">
+    <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-sm font-bold">
       <button onclick="openedSubPageFromDrawer=false; returnToSettings=false; navigate('stats'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
         <span>📊</span><span>التقدّم والإحصاءات</span>
       </button>
@@ -117,6 +109,9 @@
       </div>
       <button onclick="openedSubPageFromDrawer=false; returnToSettings=false; settingsSubPage=null; navigate('settings'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
         <span>⚙️</span><span>الإعدادات</span>
+      </button>
+      <button onclick="openedSubPageFromDrawer=false; returnToSettings=false; navigate('account'); closeDrawer()" class="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-[#131c2e] text-right">
+        <span>👤</span><span>الحساب (الإيميل)</span>
       </button>
     </nav>
 

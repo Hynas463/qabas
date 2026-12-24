@@ -12,12 +12,283 @@ function showToast(msg, ms = 2600) {
   toastTimer = setTimeout(() => { wrap.classList.add('opacity-0', 'pointer-events-none'); }, ms);
 }
 
+const USER_PROFILE_STORAGE_KEY = 'qabas_user_profile_v1';
+const DEV_OPTS_STORAGE_KEY = 'qabas_dev_options_unlocked';
+const DEV_PIN_STORAGE_KEY = 'qabas_dev_pin_v1';
+let devVersionTapCount = 0;
+let devVersionTapTimer = null;
+let pendingProfileAvatarData = null;
+
+function loadUserProfile() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(USER_PROFILE_STORAGE_KEY) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return {
+        name: String(raw.name || '').trim().slice(0, 40) || 'متعلّم قبس',
+        avatar: (typeof raw.avatar === 'string' && raw.avatar.startsWith('data:image/')) ? raw.avatar : ''
+      };
+    }
+  } catch {}
+  return { name: 'متعلّم قبس', avatar: '' };
+}
+
+function saveUserProfile(profile) {
+  const clean = {
+    name: String(profile?.name || '').trim().slice(0, 40) || 'متعلّم قبس',
+    avatar: (typeof profile?.avatar === 'string' && profile.avatar.startsWith('data:image/')) ? profile.avatar : ''
+  };
+  try { localStorage.setItem(USER_PROFILE_STORAGE_KEY, JSON.stringify(clean)); } catch {}
+  updateDrawerProfileUi();
+  return clean;
+}
+
+function updateDrawerProfileUi() {
+  const prof = loadUserProfile();
+  const nameEl = document.getElementById('drawerUserName');
+  const avatarEl = document.getElementById('drawerUserAvatar');
+  const syncDot = document.getElementById('drawerSyncDot');
+
+  if (nameEl) nameEl.textContent = prof.name;
+  if (avatarEl) {
+    if (prof.avatar) {
+      avatarEl.innerHTML = `<img src="${escapeAttr(prof.avatar)}" alt="" class="w-full h-full object-cover" />`;
+    } else {
+      const initial = Array.from(prof.name)[0] || 'ق';
+      avatarEl.textContent = initial;
+    }
+  }
+  if (syncDot) {
+    const isSynced = !!(typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig && wifiSyncConfig.lastSyncAt);
+    syncDot.textContent = isSynced ? '● متزامن' : '● محفوظ محلياً';
+    syncDot.className = isSynced
+      ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400'
+      : 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+  }
+}
+
+function openUserProfileModal() {
+  const box = document.getElementById('modalBox');
+  const overlay = document.getElementById('modalOverlay');
+  if (!box || !overlay) return;
+  const prof = loadUserProfile();
+  pendingProfileAvatarData = prof.avatar;
+  const initial = Array.from(prof.name)[0] || 'ق';
+
+  box.innerHTML = `
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-base">👤 الملف الشخصي</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button>
+      </div>
+      <div class="flex flex-col items-center gap-2.5">
+        <div id="profileModalAvatarPreview" class="w-20 h-20 rounded-full bg-teal-500/15 border-2 border-teal-500/40 text-teal-600 dark:text-teal-400 font-extrabold text-2xl flex items-center justify-center overflow-hidden">
+          ${prof.avatar ? `<img src="${escapeAttr(prof.avatar)}" alt="" class="w-full h-full object-cover" />` : escapeHtml(initial)}
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold cursor-pointer">
+            📷 اختيار صورة
+            <input type="file" accept="image/*" onchange="handleProfileAvatarChange(event)" class="hidden" />
+          </label>
+          ${prof.avatar ? `<button type="button" onclick="clearProfileAvatar()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-extrabold">إزالة</button>` : ''}
+        </div>
+      </div>
+      <div class="space-y-1.5 text-xs font-bold">
+        <label for="profileNameInput" class="block text-slate-600 dark:text-slate-300">الاسم</label>
+        <input id="profileNameInput" type="text" maxlength="40" value="${escapeAttr(prof.name)}" placeholder="متعلّم قبس" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-bold focus:outline-none focus:border-teal-400" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="closeModal()" class="py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">إلغاء</button>
+        <button type="button" onclick="saveUserProfileFromModal()" class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">حفظ</button>
+      </div>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+}
+
+function handleProfileAvatarChange(event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - minSide) / 2);
+        const sy = Math.floor((img.height - minSide) / 2);
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        pendingProfileAvatarData = canvas.toDataURL('image/jpeg', 0.82);
+        const prev = document.getElementById('profileModalAvatarPreview');
+        if (prev) prev.innerHTML = `<img src="${escapeAttr(pendingProfileAvatarData)}" alt="" class="w-full h-full object-cover" />`;
+      } catch {
+        showToast('تعذّر معالجة الصورة');
+      }
+    };
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearProfileAvatar() {
+  pendingProfileAvatarData = '';
+  const prev = document.getElementById('profileModalAvatarPreview');
+  const inp = document.getElementById('profileNameInput');
+  const name = (inp?.value || 'متعلّم قبس').trim() || 'متعلّم قبس';
+  if (prev) prev.textContent = Array.from(name)[0] || 'ق';
+}
+
+function saveUserProfileFromModal() {
+  const inp = document.getElementById('profileNameInput');
+  const name = (inp?.value || '').trim().slice(0, 40) || 'متعلّم قبس';
+  saveUserProfile({ name, avatar: pendingProfileAvatarData || '' });
+  closeModal();
+  showToast('تم حفظ الملف الشخصي ✓');
+}
+
+function isDevOptionsUnlocked() {
+  try { return localStorage.getItem(DEV_OPTS_STORAGE_KEY) === '1'; } catch { return false; }
+}
+
+function getExpectedDevPin() {
+  try {
+    const saved = String(localStorage.getItem(DEV_PIN_STORAGE_KEY) || '').trim();
+    if (saved) return saved;
+  } catch {}
+  const syncPin = (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig?.pin) ? String(wifiSyncConfig.pin).trim() : '';
+  return syncPin;
+}
+
+function handleDevVersionTap() {
+  if (isDevOptionsUnlocked()) {
+    showToast('خيارات المطور مفتوحة بالفعل');
+    return;
+  }
+  devVersionTapCount += 1;
+  clearTimeout(devVersionTapTimer);
+  devVersionTapTimer = setTimeout(() => { devVersionTapCount = 0; }, 2500);
+  if (devVersionTapCount >= 7) {
+    devVersionTapCount = 0;
+    clearTimeout(devVersionTapTimer);
+    openDevPinModal();
+  } else if (devVersionTapCount >= 4) {
+    showToast(`تبقّى ${7 - devVersionTapCount} نقرات لفتح خيارات المطور`, 1200);
+  }
+}
+
+function openDevPinModal() {
+  const box = document.getElementById('modalBox');
+  const overlay = document.getElementById('modalOverlay');
+  if (!box || !overlay) return;
+  const hasExistingPin = !!getExpectedDevPin();
+  box.innerHTML = `
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-base">🔐 فتح خيارات المطور</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button>
+      </div>
+      <div class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">
+        ${hasExistingPin ? 'أدخل رمز PIN لفتح خيارات المطور وأدوات الخادم المحلي.' : 'أدخل رمز PIN (4 إلى 16 رقماً) لتعيينه وفتح خيارات المطور.'}
+      </div>
+      <input id="devPinUnlockInput" type="password" dir="ltr" inputmode="numeric" maxlength="16" placeholder="••••••" class="en-text w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-extrabold tracking-widest focus:outline-none focus:border-teal-400" />
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="closeModal()" class="py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">إلغاء</button>
+        <button type="button" onclick="submitDevPinModal()" class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">فتح</button>
+      </div>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+  setTimeout(() => {
+    const inp = document.getElementById('devPinUnlockInput');
+    if (inp) {
+      inp.focus();
+      inp.onkeydown = (e) => { if (e.key === 'Enter') submitDevPinModal(); };
+    }
+  }, 40);
+}
+
+function submitDevPinModal() {
+  const inp = document.getElementById('devPinUnlockInput');
+  const entered = String(inp?.value || '').trim();
+  if (entered.length < 4) {
+    showToast('أدخل رمز PIN من 4 أرقام على الأقل');
+    return;
+  }
+  const expected = getExpectedDevPin();
+  if (expected && entered !== expected) {
+    showToast('رمز PIN غير صحيح');
+    return;
+  }
+  try {
+    if (!expected) localStorage.setItem(DEV_PIN_STORAGE_KEY, entered);
+    localStorage.setItem(DEV_OPTS_STORAGE_KEY, '1');
+  } catch {}
+  closeModal();
+  showToast('تم فتح خيارات المطور ✓');
+  if (currentView === 'settings') render();
+}
+
+function lockDevOptions() {
+  try { localStorage.removeItem(DEV_OPTS_STORAGE_KEY); } catch {}
+  if (settingsSubPage === 'wifiSync') settingsSubPage = 'about';
+  showToast('تم إخفاء خيارات المطور ✓');
+  render();
+}
+
+function setSpeechRate(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return;
+  speechRate = num;
+  document.querySelectorAll('.speed-cycle-btn').forEach(b => { b.textContent = `${speechRate}x`; });
+  const gAudio = document.getElementById('globalAudioEl');
+  if (gAudio) gAudio.playbackRate = speechRate;
+  const tAudio = document.getElementById('ttsAudioEl');
+  if (tAudio) tAudio.playbackRate = speechRate;
+  showToast(`سرعة النطق: ${speechRate}x`);
+  if (currentView === 'settings' && settingsSubPage === 'audio') render();
+}
+
+function renderAccountView() {
+  const prof = loadUserProfile();
+  return `
+    <div id="accountView" class="space-y-4 animate-fade">
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-extrabold text-sm">👤 الحساب والمزامنة السحابية</div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400">قيد الإعداد</span>
+        </div>
+        <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+          ☁️ المزامنة السحابية عبر البريد الإلكتروني (<span class="en-text">Supabase OTP</span>) قيد الإعداد حالياً. بياناتك ومراجعاتك محفوظة محلياً بأمان على جهازك، ويمكنك نقلها عبر <b>تصدير/استيراد JSON</b>.
+        </div>
+        <div class="space-y-2 text-xs font-bold opacity-70">
+          <label for="accountEmailInput" class="block text-slate-600 dark:text-slate-300">البريد الإلكتروني</label>
+          <input id="accountEmailInput" type="email" dir="ltr" disabled placeholder="name@example.com" class="en-text w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold cursor-not-allowed" />
+          <button type="button" disabled class="w-full py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-slate-500 dark:text-slate-400 text-xs font-extrabold cursor-not-allowed">إرسال رمز التحقق (OTP) — قريباً</button>
+        </div>
+      </section>
+
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold">الملف الشخصي المحلي</div>
+          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] truncate">${escapeHtml(prof.name)}</div>
+        </div>
+        <button type="button" onclick="openUserProfileModal()" class="px-3.5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold shrink-0">تعديل الاسم والصورة</button>
+      </section>
+    </div>
+  `;
+}
+
 function openDrawer() {
   pushNavHistoryStep();
   const dr = document.getElementById('sideDrawer');
   const bd = document.getElementById('drawerBackdrop');
   if (dr) dr.classList.remove('translate-x-full');
   if (bd) bd.classList.remove('opacity-0', 'pointer-events-none');
+  updateDrawerProfileUi();
   updateFavBadges();
   updateDrawerNewCardsBadge();
 }
@@ -313,6 +584,7 @@ function updateHeaderAndNav() {
     else if (currentView === 'settings') titleEl.textContent = getSettingsHeaderTitle();
     else if (currentView === 'offline') titleEl.textContent = 'التخزين بدون إنترنت';
     else if (currentView === 'stats') titleEl.textContent = 'التقدّم والإحصاءات';
+    else if (currentView === 'account') titleEl.textContent = 'الحساب';
     else if (currentView === 'favorites') titleEl.textContent = 'المفضّلة الشاملة';
     else if (currentView === 'privacy') titleEl.textContent = 'الخصوصية والأمان';
     else if (currentView === 'globalReview') titleEl.textContent = reviewSessionActive ? getReviewScopeTitle() : 'المراجعة';
@@ -615,6 +887,7 @@ function render() {
   else if (currentView === 'settings') { main.innerHTML = renderSettings(); renderApiTestStatusBox(); }
   else if (currentView === 'stats') main.innerHTML = renderStats();
   else if (currentView === 'favorites') main.innerHTML = renderGlobalFavorites();
+  else if (currentView === 'account') main.innerHTML = renderAccountView();
   else if (currentView === 'privacy') main.innerHTML = renderPrivacy();
   updateCacheDotsOnly();
 }
@@ -2183,7 +2456,7 @@ function renderAppVersionAndNotesCards() {
         <div class="space-y-0.5">
           <div class="font-extrabold text-sm">🚀 حالة إصدار التطبيق</div>
           <div class="text-xs text-slate-500 dark:text-[#94a3b8]">
-            الإصدار الحالي: <span class="en-text font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(APP_VERSION)}</span>
+            الإصدار الحالي: <span id="aboutAppVersionTap" onclick="handleDevVersionTap()" class="en-text font-extrabold text-teal-600 dark:text-teal-400 cursor-pointer select-none">${escapeHtml(APP_VERSION)}</span>
             ${remoteVer ? ` • أحدث إصدار متاح: <span class="en-text font-extrabold ${hasRemoteNewer ? 'text-amber-500' : 'text-emerald-500'}">${escapeHtml(remoteVer)}</span>` : ''}
           </div>
         </div>
@@ -2477,19 +2750,7 @@ function renderSettings() {
   }
 
   if (settingsSubPage === 'audio') {
-    const inheritedSyncUrl = (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined')
-      ? normalizeWifiServerUrl(wifiSyncConfig.serverUrl)
-      : String((typeof settings !== 'undefined' && settings.syncServerUrl) || (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig.serverUrl) || '').trim().replace(/\/+$/, '');
-    if (typeof settings !== 'undefined' && settings && inheritedSyncUrl) {
-      if (!String(settings.localTtsUrl || '').trim() && !String(settings.ttsServerUrl || '').trim()) {
-        settings.localTtsUrl = inheritedSyncUrl;
-      }
-    }
-    const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim()) || inheritedSyncUrl || '127.0.0.1:8765';
-    const audioStats = (typeof countMissingAudioForAccent === 'function')
-      ? countMissingAudioForAccent(settings.dialect)
-      : { total: 0, cached: 0, missing: 0 };
-    const isLocalConnected = localTts.ok === true;
+    const rateSteps = [0.5, 0.75, 1, 1.25];
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold">
@@ -2500,83 +2761,14 @@ function renderSettings() {
           </div>
         </div>
 
-        <details id="ownerLocalAudioTools" class="p-4 rounded-2xl border space-y-3 transition ${isLocalConnected ? 'bg-white dark:bg-[#131c2e] border-teal-500/45 shadow-sm' : 'bg-white/70 dark:bg-[#131c2e]/70 border-slate-200 dark:border-[#24324a] opacity-80'}">
-          <summary class="flex items-center justify-between gap-2 cursor-pointer font-extrabold text-xs sm:text-sm">
-            <span>🛠️ أدوات المالك / الخادم المحلي</span>
-            <span id="ownerLocalAudioBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isLocalConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}">${isLocalConnected ? '● متصل' : 'محلي فقط'}</span>
-          </summary>
-          <div class="pt-3 space-y-3">
-            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 space-y-3">
-              <div class="flex items-center justify-between gap-2">
-                <div class="font-extrabold text-xs sm:text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>
-                <span class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">${escapeHtml(settings.dialect)}</span>
-              </div>
-              <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                <div class="p-2.5 rounded-xl bg-white dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div class="font-extrabold">${audioStats.total}</div></div>
-                <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div class="font-extrabold text-emerald-500">${audioStats.cached}</div></div>
-                <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div class="font-extrabold text-amber-500">${audioStats.missing}</div></div>
-              </div>
-              <div class="grid grid-cols-3 gap-2">
-                <button type="button" onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${escapeHtml(settings.dialect)})</button>
-                <button type="button" onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
-              </div>
-              <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-white dark:bg-[#131c2e] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
-            </div>
-
-            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-indigo-500/30 space-y-2.5">
-              <div class="font-extrabold text-xs">🎙️ أدوات الحزمة اليدوية (edge-tts / استيراد MP3)</div>
-              <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">لتوليد الصوتيات خارج التطبيق واستيرادها دفعة واحدة إلى IndexedDB.</div>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" onclick="exportTtsManifest()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📋 تصدير قائمة الناقص</button>
-                <button type="button" onclick="downloadEdgeTtsScript()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">🐍 تنزيل سكربت Python</button>
-                <label class="col-span-2 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد ملفات MP3 (تحديد متعدد)<input type="file" accept="audio/mpeg,audio/*,.mp3" multiple onchange="handleImportTtsPack(event)" class="hidden" /></label>
-              </div>
-              <div id="ttsImportStatus" class="hidden p-2.5 rounded-xl bg-white dark:bg-[#131c2e] text-[11px] font-bold leading-relaxed"></div>
-            </div>
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 text-xs font-bold">
+          <span>سرعة النطق</span>
+          <div class="flex gap-1">
+            ${rateSteps.map(r => `
+              <button type="button" onclick="setSpeechRate(${r})" class="en-text px-2.5 py-1.5 rounded-lg ${speechRate===r?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">${r}x</button>
+            `).join('')}
           </div>
-        </details>
-
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
-          <div class="flex items-center justify-between">
-            <div class="font-extrabold text-sm">🔈 أصوات الجهاز</div>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-400">أوفلاين</span>
-          </div>
-          <div id="voicePanel" class="space-y-3">${renderVoicePanelInner()}</div>
         </div>
-
-        <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-          <summary class="flex items-center justify-between cursor-pointer font-extrabold text-sm">
-            <span>إعدادات متقدمة</span>
-            <span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400 max-w-[160px] truncate">${escapeHtml(effectiveTtsBadge)}</span>
-          </summary>
-          <div class="pt-3 space-y-4">
-            <div class="space-y-2.5 text-xs font-bold">
-              <div class="flex items-center justify-between gap-2">
-                <div class="font-extrabold">🖥️ خادم TTS المحلي</div>
-                ${inheritedSyncUrl && String(settings.localTtsUrl || '').trim() === inheritedSyncUrl ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">موروث من المزامنة</span>` : ''}
-              </div>
-              <div id="localTtsBox" class="space-y-2.5">${renderLocalTtsBoxInner()}</div>
-              <div class="text-[11px] font-normal text-slate-500 dark:text-[#94a3b8]">يحفظ الصوت محلياً تلقائياً.</div>
-            </div>
-
-            <div class="pt-3 border-t border-slate-100 dark:border-[#24324a]">
-              ${renderOffline()}
-            </div>
-
-            <div class="pt-3 border-t border-slate-100 dark:border-[#24324a] space-y-2.5">
-              <div class="flex items-center justify-between text-xs font-extrabold">
-                <span>🔑 مفتاح Gemini API</span>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
-              </div>
-              <div class="flex gap-2">
-                <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs" />
-                <button type="button" onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
-              </div>
-              <button type="button" onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح</button>
-              <div id="apiTestStatusBox" class="hidden"></div>
-            </div>
-          </div>
-        </details>
       </div>
     `;
   }
@@ -2614,22 +2806,111 @@ function renderSettings() {
   }
 
   if (settingsSubPage === 'about') {
+    const devUnlocked = isDevOptionsUnlocked();
+    let devSectionHtml = '';
+    if (devUnlocked) {
+      const inheritedSyncUrl = (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined')
+        ? normalizeWifiServerUrl(wifiSyncConfig.serverUrl)
+        : String((typeof settings !== 'undefined' && settings.syncServerUrl) || (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig.serverUrl) || '').trim().replace(/\/+$/, '');
+      if (typeof settings !== 'undefined' && settings && inheritedSyncUrl) {
+        if (!String(settings.localTtsUrl || '').trim() && !String(settings.ttsServerUrl || '').trim()) {
+          settings.localTtsUrl = inheritedSyncUrl;
+        }
+      }
+      const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim()) || inheritedSyncUrl || '127.0.0.1:8765';
+      const audioStats = (typeof countMissingAudioForAccent === 'function')
+        ? countMissingAudioForAccent(settings.dialect)
+        : { total: 0, cached: 0, missing: 0 };
+      const isLocalConnected = localTts.ok === true;
+      devSectionHtml = `
+        <section id="developerOptionsSection" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/45 space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="font-extrabold text-sm text-teal-600 dark:text-teal-400">🛠️ خيارات المطور</div>
+            <button type="button" id="btnLockDevOptions" onclick="lockDevOptions()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 text-[11px] font-extrabold">إخفاء خيارات المطور</button>
+          </div>
+
+          ${renderWifiSyncSettingsSubPage()}
+
+          <details id="ownerLocalAudioTools" class="p-4 rounded-2xl border space-y-3 transition ${isLocalConnected ? 'bg-slate-50 dark:bg-[#0b1220] border-teal-500/45' : 'bg-slate-50/70 dark:bg-[#0b1220]/70 border-slate-200 dark:border-[#24324a]'}">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer font-extrabold text-xs sm:text-sm">
+              <span>🛠️ أدوات المالك / الخادم المحلي</span>
+              <span id="ownerLocalAudioBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isLocalConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}">${isLocalConnected ? '● متصل' : 'محلي فقط'}</span>
+            </summary>
+            <div class="pt-3 space-y-3">
+              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/30 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-extrabold text-xs sm:text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>
+                  <span class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">${escapeHtml(settings.dialect)}</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div class="font-extrabold">${audioStats.total}</div></div>
+                  <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div class="font-extrabold text-emerald-500">${audioStats.cached}</div></div>
+                  <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div class="font-extrabold text-amber-500">${audioStats.missing}</div></div>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <button type="button" onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${escapeHtml(settings.dialect)})</button>
+                  <button type="button" onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
+                </div>
+                <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-indigo-500/30 space-y-2.5">
+                <div class="font-extrabold text-xs">🎙️ أدوات الحزمة اليدوية (edge-tts / استيراد MP3)</div>
+                <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">لتوليد الصوتيات خارج التطبيق واستيرادها دفعة واحدة إلى IndexedDB.</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="exportTtsManifest()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📋 تصدير قائمة الناقص</button>
+                  <button type="button" onclick="downloadEdgeTtsScript()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">🐍 تنزيل سكربت Python</button>
+                  <label class="col-span-2 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد ملفات MP3 (تحديد متعدد)<input type="file" accept="audio/mpeg,audio/*,.mp3" multiple onchange="handleImportTtsPack(event)" class="hidden" /></label>
+                </div>
+                <div id="ttsImportStatus" class="hidden p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed"></div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-extrabold">🖥️ خادم TTS المحلي</div>
+                  <span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400 max-w-[160px] truncate">${escapeHtml(effectiveTtsBadge)}</span>
+                </div>
+                <div id="localTtsBox" class="space-y-2.5">${renderLocalTtsBoxInner()}</div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
+                <div class="font-extrabold">🔈 أصوات الجهاز</div>
+                <div id="voicePanel" class="space-y-3">${renderVoicePanelInner()}</div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
+                ${renderOffline()}
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+                <div class="flex items-center justify-between text-xs font-extrabold">
+                  <span>🔑 مفتاح Gemini API</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
+                </div>
+                <div class="flex gap-2">
+                  <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs" />
+                  <button type="button" onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
+                </div>
+                <button type="button" onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح</button>
+                <div id="apiTestStatusBox" class="hidden"></div>
+              </div>
+            </div>
+          </details>
+        </section>
+      `;
+    }
     return `
       <div class="space-y-4 animate-fade">
         ${renderAppVersionAndNotesCards()}
+        ${devSectionHtml}
         ${renderPrivacy()}
       </div>
     `;
   }
 
-  // Simplified 5-Row Phone-Style Settings List
+  // Simplified 4-Row Phone-Style Settings List
   const hasSwWaiting = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
-  const wifiConfigured = !!(normalizeWifiServerUrl(wifiSyncConfig.serverUrl) && String(wifiSyncConfig.pin || '').trim());
-  const wifiBadge = wifiSyncConfig.lastSyncAt ? 'مزامنة ✓' : (wifiConfigured ? 'جاهز' : '');
-  const srvBadge = !settings.localTtsEnabled ? 'معطّل'
-    : localTts.ok === true ? 'متصل'
-    : localTts.ok === false ? 'غير متاح'
-    : '';
+  const audioBadge = settings.dialect === 'en-GB' ? 'UK' : 'US';
   const themeBadge = settings.theme === 'light' ? 'فاتح' : 'داكن';
   const aboutBadge = hasSwWaiting ? 'تحديث' : APP_VERSION;
 
@@ -2645,12 +2926,11 @@ function renderSettings() {
         </div>
       ` : ''}
 
-      <!-- Simplified 5-Item Phone-Style Settings List -->
+      <!-- Simplified 4-Item Phone-Style Settings List -->
       <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
-        ${renderSettingsRow('settingsRowWifiSync', '📡', 'المزامنة', wifiBadge, "openSettingsSubPage('wifiSync')", wifiConfigured ? 'accent' : 'neutral')}
-        ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف', String(totalItems), "openSettingsSubPage('backup')")}
-        ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت', srvBadge, "openSettingsSubPage('audio')", localTts.ok === true ? 'accent' : 'neutral')}
         ${renderSettingsRow('settingsRowAppearance', '🎨', 'المظهر', themeBadge, "openSettingsSubPage('appearance')")}
+        ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف', String(totalItems), "openSettingsSubPage('backup')")}
+        ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت', audioBadge, "openSettingsSubPage('audio')")}
         ${renderSettingsRow('settingsRowAbout', 'ℹ️', 'حول التطبيق', aboutBadge, "openSettingsSubPage('about')", hasSwWaiting ? 'warn' : 'neutral')}
       </div>
     </div>
@@ -3312,6 +3592,7 @@ window.addEventListener('DOMContentLoaded', () => {
   registerServiceWorker();
   initBackHistoryGuard();
   applyTheme();
+  updateDrawerProfileUi();
   TTSEngine.init();
   if ('speechSynthesis' in window) {
     ensureWebVoices();

@@ -1,0 +1,1830 @@
+{
+  "version": 1,
+  "updatedAt": 1797958960942,
+  "items": {
+    "sentences": [
+      {
+        "id": "s_1",
+        "en": "How's your day going so far?",
+        "msa": "كيف يمضي يومك حتى الآن؟",
+        "iraqi": "شلون ماشي يومك لحد هسه؟",
+        "pronAr": "هاوز يور داي غو-إنغ سو فار؟",
+        "topic": "التحيات",
+        "note": "عبارة ودودة شائعة للسؤال عن سير اليوم.",
+        "favorite": true,
+        "inReview": true
+      },
+      {
+        "id": "s_2",
+        "en": "It's great to finally meet you.",
+        "msa": "من الرائع أن ألتقي بك أخيراً.",
+        "iraqi": "فرحان شفتك وأخيراً التقينا.",
+        "pronAr": "إتس غريت تو فاي-نَ-لي ميت يو",
+        "topic": "التحيات",
+        "note": "تُستخدم عند اللقاء الأول بعد تواصل مسبق.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "s_3",
+        "en": "I'm running a little behind schedule.",
+        "msa": "أنا متأخر قليلاً عن موعدي.",
+        "iraqi": "متأخر شوية على موعدي.",
+        "pronAr": "آيم رَن-إنغ أ لِت-ل بي-هايند سكَج-وَل",
+        "topic": "الحياة اليومية",
+        "note": "صيغة مهذبة للاعتذار عن تأخر بسيط.",
+        "favorite": true,
+        "inReview": true
+      },
+      {
+        "id": "s_4",
+        "en": "Could you give me a quick hand with this?",
+        "msa": "هل يمكنك مساعدتي بسرعة في هذا؟",
+        "iraqi": "تكدر تساعدني شوية بهاي الشغلة؟",
+        "pronAr": "كُد يو غِف مي أ كوِك هاند وِذ ذِس؟",
+        "topic": "الحياة اليومية",
+        "note": "give a hand تعني المساعدة.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "s_5",
+        "en": "Let's wrap up this part before noon.",
+        "msa": "لنُنهِ هذا الجزء قبل الظهر.",
+        "iraqi": "خل نخلص هذا الجزء قبل الظهر.",
+        "pronAr": "لِتس راب أب ذِس بارت بي-فور نون",
+        "topic": "العمل",
+        "note": "wrap up فعل مركب يعني إتمام أو إنهاء.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "s_6",
+        "en": "I'll send you the updated file shortly.",
+        "msa": "سأرسل لك الملف المحدّث بعد قليل.",
+        "iraqi": "هسه شوية وأدزلك الملف المعدّل.",
+        "pronAr": "آيل سِند يو ذي أب-داي-تِد فايل شور-تلي",
+        "topic": "العمل",
+        "note": "shortly تعني خلال وقت قصير جداً.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "s_7",
+        "en": "Where can I catch the next bus?",
+        "msa": "من أين يمكنني ركوب الحافلة التالية؟",
+        "iraqi": "منين أكدر أركب الباص الجاي؟",
+        "pronAr": "وير كان آي كاتش ذَ نِكست بَص؟",
+        "topic": "السفر",
+        "note": "نستخدم catch مع المواصلات العامة.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "s_8",
+        "en": "Is there a quiet place nearby to study?",
+        "msa": "هل يوجد مكان هادئ قريب للدراسة؟",
+        "iraqi": "أكو مكان هادئ قريب للدراسة؟",
+        "pronAr": "إز ذير أ كواي-إت بليس نير-باي تو ستَ-دي؟",
+        "topic": "السفر",
+        "note": "nearby صفة وظرف بمعنى قريب من هنا.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "s_sci_1",
+        "en": "Porosity is the percentage of void space in a rock.",
+        "msa": "المسامية هي نسبة الفراغات في الصخرة.",
+        "iraqi": "المسامية هي نسبة الفراغات اللي بالصخرة.",
+        "pronAr": "بو-رو-سِ-تي إز ذَ بَر-سِن-تِج أوف فويد سبيس إن أ روك",
+        "topic": "جمل علمية وتعريفات",
+        "note": "تعريف علمي بصيغة المضارع البسيط.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_sci_2",
+        "en": "An exothermic reaction releases energy as heat.",
+        "msa": "التفاعل الطارد للحرارة يُطلق الطاقة على شكل حرارة.",
+        "iraqi": "التفاعل الطارد للحرارة يطلّع طاقة بشكل حرارة.",
+        "pronAr": "آن إك-سو-ثير-مِك ري-آك-شَن ري-لي-سِز إن-َر-جي آز هيت",
+        "topic": "جمل علمية وتعريفات",
+        "note": "جملة وصفية علمية.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "sp_s_1",
+        "en": "Could you clarify what you mean by that?",
+        "msa": "هل يمكنك توضيح ما تعنيه بذلك؟",
+        "iraqi": "تكدر توضّح شنو تقصد بهذا الشي؟",
+        "topic": "التواصل اليومي",
+        "note": "صيغة لبقة لطلب التوضيح في النقاشات والاجتماعات.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "كُد يو كلا-رِ-فاي وَت يو مين باي ذات؟",
+        "audioUrl": "packs/audio/sp_s_1.mp3"
+      },
+      {
+        "id": "sp_s_2",
+        "en": "I completely lost track of time while reading.",
+        "msa": "نسيتُ الوقت تماماً أثناء القراءة.",
+        "iraqi": "راح عن بالي الوقت كلش وأني أقرأ.",
+        "topic": "التواصل اليومي",
+        "note": "تعبير lose track of time يعني الانشغال حتى نسيان الوقت.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "آي كَم-بليت-لي لوست تراك أوف تايم وايل ري-دِنغ",
+        "audioUrl": "packs/audio/sp_s_2.mp3"
+      },
+      {
+        "id": "sp_s_3",
+        "en": "Let me double-check the figures before we proceed.",
+        "msa": "دعني أتحقق من الأرقام مرة أخرى قبل أن نتابع.",
+        "iraqi": "خل أتأكد من الأرقام مرة ثانية قبل ما نكمّل.",
+        "topic": "العمل",
+        "note": "figures هنا تعني الأرقام أو الإحصاءات.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "لِت مي دَب-ل تشِك ذَ فِغ-َرز بي-فور وي برو-سيد",
+        "audioUrl": "packs/audio/sp_s_3.mp3"
+      },
+      {
+        "id": "sp_s_4",
+        "en": "We ran into an unexpected issue during testing.",
+        "msa": "واجهنا مشكلة غير متوقعة أثناء الاختبار.",
+        "iraqi": "واجهتنا مشكلة ما متوقعيها وقت الفحص.",
+        "topic": "العمل",
+        "note": "run into تعني يواجه أو يصادف مشكلة.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "وي ران إن-تو آن أَن-إكس-بِك-تِد إش-يو ديو-رِنغ تِس-تِنغ",
+        "audioUrl": "packs/audio/sp_s_4.mp3"
+      },
+      {
+        "id": "sp_s_5",
+        "en": "How long does it take to get to the terminal?",
+        "msa": "كم يستغرق الوصول إلى صالة المطار؟",
+        "iraqi": "شكد يطوّل الطريق لحد صالة المطار؟",
+        "topic": "السفر",
+        "note": "قالب عملي للسؤال عن المدة الزمنية لأي رحلة.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "هاو لونغ دَز إت تيك تو غِت تو ذَ تير-مِ-نَل؟",
+        "audioUrl": "packs/audio/sp_s_5.mp3"
+      },
+      {
+        "id": "sp_s_6",
+        "en": "I'd like a window seat if one is available.",
+        "msa": "أودّ مقعداً بجانب النافذة إن كان متاحاً.",
+        "iraqi": "أريد مقعد يم الشباك إذا متوفّر.",
+        "topic": "السفر",
+        "note": "عكسها aisle seat أي مقعد بجانب الممر.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "آيد لايك أ وِن-دو سيت إف وَن إز أ-فاي-لَ-بَل",
+        "audioUrl": "packs/audio/sp_s_6.mp3"
+      },
+      {
+        "id": "sp_s_7",
+        "en": "Density is defined as mass per unit volume.",
+        "msa": "تُعرَّف الكثافة بأنها الكتلة لكل وحدة حجم.",
+        "iraqi": "الكثافة تتعرّف بأنها الكتلة على وحدة الحجم.",
+        "topic": "جمل علمية وتعريفات",
+        "note": "صيغة المبني للمجهول is defined as شائعة في التعريفات العلمية.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "دِن-سِ-تي إز دي-فايند آز ماس بير يو-نِت فول-يوم",
+        "audioUrl": "packs/audio/sp_s_7.mp3"
+      },
+      {
+        "id": "sp_s_8",
+        "en": "Temperature directly affects the viscosity of crude oil.",
+        "msa": "تؤثر درجة الحرارة بشكل مباشر في لزوجة النفط الخام.",
+        "iraqi": "درجة الحرارة تأثّر مباشرة على لزوجة النفط الخام.",
+        "topic": "جمل علمية وتعريفات",
+        "note": "لاحظ الفرق بين affect (فعل: يؤثر) و effect (اسم: أثر).",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "تِم-برَ-تْشَر داي-رِكت-لي أ-فِكتس ذَ فِس-كو-سِ-تي أوف كرود أويل",
+        "audioUrl": "packs/audio/sp_s_8.mp3"
+      },
+      {
+        "id": "s_1797908138728_1_0",
+        "en": "Hi!",
+        "msa": "هاي.",
+        "iraqi": "هلا.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "review",
+        "inReview": true
+      },
+      {
+        "id": "s_1797908138728_1_1",
+        "en": "Hello!",
+        "msa": "مرحبًا.",
+        "iraqi": "مرحبا.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_2",
+        "en": "Hello there!",
+        "msa": "أهلاً بك.",
+        "iraqi": "هلا بيك.",
+        "topic": "التحيات",
+        "note": "تصحيح من الكتاب: Hellow there ! ← Hello there!",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_3",
+        "en": "Howdy!",
+        "msa": "أهلاً.",
+        "iraqi": "هلا.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_4",
+        "en": "Hey!",
+        "msa": "هاي.",
+        "iraqi": "هلا.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_5",
+        "en": "Yo!",
+        "msa": "أهلاً.",
+        "iraqi": "هلا.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_6",
+        "en": "How are you?",
+        "msa": "كيف حالك ؟",
+        "iraqi": "شلونك؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_7",
+        "en": "How's it going?",
+        "msa": "كيف الحال ؟",
+        "iraqi": "شلون الأمور؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_8",
+        "en": "How's it been?",
+        "msa": "كيف كان الحال ؟",
+        "iraqi": "شلون جانت أمورك؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_9",
+        "en": "How is everything?",
+        "msa": "كيف تجري الأمور ؟",
+        "iraqi": "شلون ماشية الأمور؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_10",
+        "en": "How've you been?",
+        "msa": "كيف كان حالك ؟",
+        "iraqi": "شلونك هالفترة؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_11",
+        "en": "How you been?",
+        "msa": "كيف كان حالك ؟ (غير رسمي)",
+        "iraqi": "شلونك هالفترة؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_12",
+        "en": "How's tricks?",
+        "msa": "كيف الحال ؟ (غير رسمي)",
+        "iraqi": "شلون الأمور؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_13",
+        "en": "What have you been up to?",
+        "msa": "ما الذي تفعلة الآن ؟",
+        "iraqi": "شمسوي هالفترة؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_14",
+        "en": "What's new?",
+        "msa": "ما الجديد ؟(غير رسمي)",
+        "iraqi": "شكو ماكو؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_15",
+        "en": "What's up?",
+        "msa": "ما الجديد ؟(غير رسمي)",
+        "iraqi": "شكو ماكو؟",
+        "topic": "التحيات",
+        "note": "ليست بمعنى كيف حالك ولا يُرد عليها بـ I am fine؛ معناها ما الجديد، والرد يكون: Nothing much أو Not a lot.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_16",
+        "en": "What's happening?",
+        "msa": "ماذا يحدث ؟(عامية)",
+        "iraqi": "شكو؟ شصاير؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_17",
+        "en": "What's going on?",
+        "msa": "ماذا يجري ؟(عامية)",
+        "iraqi": "شكو ماكو؟ شصاير؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_18",
+        "en": "Nothing much",
+        "msa": "لا جديد يُذكر.",
+        "iraqi": "ماكو شي جديد.",
+        "topic": "التحيات",
+        "note": "رد مناسب على What's up?",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_19",
+        "en": "Not a lot",
+        "msa": "ليس بالكثير.",
+        "iraqi": "ماكو هواي جديد.",
+        "topic": "التحيات",
+        "note": "رد مناسب على What's up?",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_20",
+        "en": "Good morning.",
+        "msa": "صباح الخير. (تحية الصباح)",
+        "iraqi": "صباح الخير.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_21",
+        "en": "Morning.",
+        "msa": "صباح الخير. (تحية الصباح)",
+        "iraqi": "صباح الخير.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_22",
+        "en": "Good afternoon.",
+        "msa": "تحية وقت الظهيرة.",
+        "iraqi": "مساء الخير (وقت الظهر).",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_23",
+        "en": "Good evening.",
+        "msa": "تحية المساء.",
+        "iraqi": "مساء الخير.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_24",
+        "en": "Evening.",
+        "msa": "تحية المساء.",
+        "iraqi": "مساء الخير.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_25",
+        "en": "How are you this bright morning?",
+        "msa": "كيف حالك في هذا الصباح المشرق؟",
+        "iraqi": "شلونك بهاذا الصبح الحلو؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_26",
+        "en": "I haven't seen you in an age!",
+        "msa": "لم أرك / لم أراكم منذ دهر!",
+        "iraqi": "صارلي دهر ما شايفك!",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_27",
+        "en": "Long time no see.",
+        "msa": "لم أرك / لم أراكم منذ دهر!",
+        "iraqi": "هواي صار ما متشاوفين!",
+        "topic": "التحيات",
+        "note": "غير رسمي (informal)",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_28",
+        "en": "I haven't seen you in a month of Sundays!",
+        "msa": "لم أرك / لم أراكم منذ دهر!",
+        "iraqi": "صارلي هواي ما شايفك!",
+        "topic": "التحيات",
+        "note": "بحسب الكتاب: مش مهمة أوي. A month of Sundays = A long time | مدة طويلة.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_29",
+        "en": "What a surprise to meet you!",
+        "msa": "يالها من مفاجأة أن ألقاك هنا!",
+        "iraqi": "يا خوش مفاجأة أشوفك هنا!",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_30",
+        "en": "Imagine meeting you here!",
+        "msa": "تصور أن أقابلك هنا!",
+        "iraqi": "تخيل أشوفك هنا!",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_31",
+        "en": "Fancy meeting you here!",
+        "msa": "تعبير عام (cliché)",
+        "iraqi": "يا صدفة حلوة أشوفك هنا!",
+        "topic": "التحيات",
+        "note": "بحسب الكتاب: دي كمان مش مهمة أوي.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_32",
+        "en": "Never thought I'd see you here!",
+        "msa": "لم أكن أظن أبداً أن أقابلك هنا!",
+        "iraqi": "ما توقعت أبد أشوفك هنا!",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_33",
+        "en": "What are you doing in this part of town?",
+        "msa": "ماذا تفعل في هذا الجزء من المدينة ؟",
+        "iraqi": "شدتسوي بهالمنطقة؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_34",
+        "en": "What are you doing in this neck of the woods?",
+        "msa": "ماذا تفعل في هذا الجزء من المدينة ؟",
+        "iraqi": "شدتسوي بهالصوب؟",
+        "topic": "التحيات",
+        "note": "Neck of the woods = part of town (جزء من المدينة) | Location (موقع)",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_35",
+        "en": "What are you doing out of the office?",
+        "msa": "ماذا تفعل خارج مكتبك؟",
+        "iraqi": "شدتسوي بره المكتب؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_36",
+        "en": "Shouldn't you be at school, office, at work.......?",
+        "msa": "أليس من المفروض أن تكون بالمدرسة، المكتب، العمل ......... إلخ؟",
+        "iraqi": "مو المفروض تكون بالمدرسة، المكتب، الشغل...؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_37",
+        "en": "Have you been keeping busy?",
+        "msa": "أكنت مشغولاً؟",
+        "iraqi": "جنت مشغول هالفترة؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_38",
+        "en": "You been keeping busy?",
+        "msa": "أكنت مشغولاً؟",
+        "iraqi": "جنت مشغول؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_39",
+        "en": "Been keeping busy?",
+        "msa": "أكنت مشغولاً؟",
+        "iraqi": "مشغول هالفترة؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_40",
+        "en": "Haven't we met before?",
+        "msa": "هل تقابلنا من قبل ؟",
+        "iraqi": "مو شايفين بعض قبل؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_41",
+        "en": "I'm sorry, I've forgotten your name.",
+        "msa": "أسف نسيت اسمك ؟",
+        "iraqi": "آسف، نسيت اسمك.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_42",
+        "en": "We have to stop meeting like this.",
+        "msa": "يجب أن نتوقف عن التقابل بهذه الطريقة.",
+        "iraqi": "لازم نبطل نتلاقى هيج.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_43",
+        "en": "Didn't we meet at that party last week?",
+        "msa": "ألم نتقابل في تلك الحفلة الأسبوع الماضي؟",
+        "iraqi": "مو تلاقينا بذاك الحفل الأسبوع الفات؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_44",
+        "en": "I'm fine.",
+        "msa": "أنا بخير.",
+        "iraqi": "أني زين.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_45",
+        "en": "keeping cool.",
+        "msa": "بخير.",
+        "iraqi": "زين والحمد لله.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_46",
+        "en": "I'm cool.",
+        "msa": "بخير.",
+        "iraqi": "أني تمام.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_47",
+        "en": "Dandy.",
+        "msa": "بخير (غير رسمي).",
+        "iraqi": "كلش زين.",
+        "topic": "التحيات",
+        "note": "غير رسمي (informal)",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_48",
+        "en": "Fine and dandy.",
+        "msa": "بخير.",
+        "iraqi": "زين وعال العال.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_49",
+        "en": "Couldn't be better.",
+        "msa": "في أحسن حال.",
+        "iraqi": "ماكو أحسن من هيج.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_50",
+        "en": "Happy as a clam.",
+        "msa": "سعيد.",
+        "iraqi": "كلش فرحان.",
+        "topic": "التحيات",
+        "note": "تصحيح من الكتاب: Happy as a calm. ← Happy as a clam.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_51",
+        "en": "Okay.",
+        "msa": "بخير.",
+        "iraqi": "زين.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_52",
+        "en": "All right.",
+        "msa": "بخير.",
+        "iraqi": "تمام.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_53",
+        "en": "I can't complain.",
+        "msa": "لا شكوي عندي.",
+        "iraqi": "ما أگدر أشتكي.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_54",
+        "en": "I have nothing to complain about.",
+        "msa": "لا شكوي عندي.",
+        "iraqi": "ما عندي شي أشتكي منه.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_55",
+        "en": "I'm fine, thanks. How about you?",
+        "msa": "أنا بخير، أشكرك، ماذا عنك؟",
+        "iraqi": "أني زين، شكراً. إنت شلونك؟",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_56",
+        "en": "Pretty good.",
+        "msa": "جيد للغاية.",
+        "iraqi": "زين كلش.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_57",
+        "en": "Not bad.",
+        "msa": "لا بأس.",
+        "iraqi": "مو بطال.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_58",
+        "en": "Great!",
+        "msa": "رائع!",
+        "iraqi": "ممتاز!",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_59",
+        "en": "I've been busy.",
+        "msa": "لقد كنت مشغولاً.",
+        "iraqi": "جنت مشغول.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_60",
+        "en": "Not so great.",
+        "msa": "ليس عظيماً.",
+        "iraqi": "مو هالگد.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_61",
+        "en": "Could be better.",
+        "msa": "يمكن أن يكون أفضل.",
+        "iraqi": "ممكن يكون أحسن.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_62",
+        "en": "Keeping busy.",
+        "msa": "مشغول.",
+        "iraqi": "مشغول.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_63",
+        "en": "Keeping myself busy.",
+        "msa": "مشغول.",
+        "iraqi": "مشغول.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_64",
+        "en": "Keeping out of trouble.",
+        "msa": "أعالج مشاكلي.",
+        "iraqi": "مبتعد عن المشاكل.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_65",
+        "en": "Been keeping out of trouble.",
+        "msa": "أعالج مشاكلي.",
+        "iraqi": "مبتعد عن المشاكل.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_66",
+        "en": "Been up to no good.",
+        "msa": "لا جديد.",
+        "iraqi": "ماكو جديد.",
+        "topic": "التحيات",
+        "note": "غير رسمي (informal)",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_67",
+        "en": "Been keeping my nose clean.",
+        "msa": "لا جديد.",
+        "iraqi": "كافي خيري شري.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_68",
+        "en": "Getting by.",
+        "msa": "عادي.",
+        "iraqi": "ماشية الأمور.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_69",
+        "en": "Been getting by.",
+        "msa": "عادي.",
+        "iraqi": "ماشية الأمور.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_70",
+        "en": "So – So.",
+        "msa": "عادي.",
+        "iraqi": "نص ونص.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_71",
+        "en": "Same as usual.",
+        "msa": "عادي.",
+        "iraqi": "نفس العادة.",
+        "topic": "التحيات",
+        "note": "تصحيح من الكتاب: Same as us usual. ← Same as usual.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_72",
+        "en": "Same as always.",
+        "msa": "عادي.",
+        "iraqi": "نفس الشي كل مرة.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_73",
+        "en": "Fair to middling.",
+        "msa": "كالعادة مشوش.",
+        "iraqi": "عادي، نص ونص.",
+        "topic": "التحيات",
+        "note": "",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      },
+      {
+        "id": "s_1797908138728_1_74",
+        "en": "Just muddling along.",
+        "msa": "كالعادة مشوش.",
+        "iraqi": "ماشية بالحيل.",
+        "topic": "التحيات",
+        "note": "تصحيح من الكتاب: Just mudding alone. ← Just muddling along.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false
+      }
+    ],
+    "words": [
+      {
+        "id": "w_1",
+        "en": "Accurate",
+        "pos": "adj",
+        "msa": "دقيق",
+        "iraqi": "مضبوط / دقيق",
+        "pronAr": "آك-يُ-رَت",
+        "topic": "صفات",
+        "note": "Accurate measurements are essential in engineering.",
+        "favorite": true,
+        "inReview": true
+      },
+      {
+        "id": "w_2",
+        "en": "Approach",
+        "pos": "noun/verb",
+        "msa": "منهجية / يقترب",
+        "iraqi": "طريقة / يتقرب",
+        "pronAr": "أ-بروتْش",
+        "topic": "العمل",
+        "note": "We need a practical approach to this problem.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "w_3",
+        "en": "Schedule",
+        "pos": "noun/verb",
+        "msa": "جدول زمني / يجدول",
+        "iraqi": "جدول / يرتب موعد",
+        "pronAr": "سكَج-وَل",
+        "topic": "الحياة اليومية",
+        "note": "Check your schedule before confirming the meeting.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "w_4",
+        "en": "Consistent",
+        "pos": "adj",
+        "msa": "متّسق / ثابت",
+        "iraqi": "ثابت ومستمر",
+        "pronAr": "كَن-سِس-تَنت",
+        "topic": "صفات",
+        "note": "Consistent daily practice builds fluency.",
+        "favorite": true,
+        "inReview": true
+      },
+      {
+        "id": "w_5",
+        "en": "Efficient",
+        "pos": "adj",
+        "msa": "فعّال / كفؤ",
+        "iraqi": "كفوء وسريع",
+        "pronAr": "إ-فِش-َنت",
+        "topic": "العمل",
+        "note": "An efficient system saves time and energy.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "w_6",
+        "en": "Confirm",
+        "pos": "verb",
+        "msa": "يؤكّد",
+        "iraqi": "يأكد / يثبّت",
+        "pronAr": "كَن-فيرم",
+        "topic": "التواصل",
+        "note": "Please confirm your attendance by email.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "w_7",
+        "en": "Commute",
+        "pos": "verb/noun",
+        "msa": "يتنقل يومياً للعمل أو الدراسة",
+        "iraqi": "الروحة والرجعة اليومية",
+        "pronAr": "كَ-ميوت",
+        "topic": "الحياة اليومية",
+        "note": "My morning commute takes thirty minutes.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "w_8",
+        "en": "Reliable",
+        "pos": "adj",
+        "msa": "موثوق",
+        "iraqi": "ثقة / يُعتمد عليه",
+        "pronAr": "ري-لاي-أ-بَل",
+        "topic": "صفات",
+        "note": "We rely on reliable data sources.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_1",
+        "en": "Exothermic Reaction",
+        "pos": "noun phrase",
+        "msa": "تفاعل طارد للحرارة",
+        "iraqi": "تفاعل يبعث حرارة",
+        "pronAr": "إك-سو-ثير-مِك ري-آك-شَن",
+        "topic": "مصطلحات الدراسة",
+        "note": "Releases energy into the surroundings as heat.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_2",
+        "en": "Hydrocarbon Reservoir",
+        "pos": "noun phrase",
+        "msa": "مكمن هيدروكربوني",
+        "iraqi": "مكمن نفطي/غازي",
+        "pronAr": "هاي-درو-كار-بَن رِز-َر-فوار",
+        "topic": "مصطلحات الدراسة",
+        "note": "A subsurface rock formation containing oil or gas.",
+        "favorite": true,
+        "inReview": true
+      },
+      {
+        "id": "a_3",
+        "en": "Porosity",
+        "pos": "noun",
+        "msa": "المسامية",
+        "iraqi": "نسبة الفراغات بالصخرة",
+        "pronAr": "بو-رو-سِ-تي",
+        "topic": "مصطلحات الدراسة",
+        "note": "Percentage of void space in a rock capable of holding fluids.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_4",
+        "en": "Permeability",
+        "pos": "noun",
+        "msa": "النفاذية",
+        "iraqi": "قابلية مرور السوائل عبر الصخرة",
+        "pronAr": "بير-مي-أ-بِل-ِ-تي",
+        "topic": "مصطلحات الدراسة",
+        "note": "Measure of the ability of rock to transmit fluids.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_5",
+        "en": "Viscosity",
+        "pos": "noun",
+        "msa": "اللزوجة",
+        "iraqi": "ثخن/لزوجة السائل",
+        "pronAr": "فِس-كو-سِ-تي",
+        "topic": "مصطلحات الدراسة",
+        "note": "A fluid's resistance to flow.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_6",
+        "en": "Pressure Drop",
+        "pos": "noun phrase",
+        "msa": "انخفاض الضغط / هبوط الضغط",
+        "iraqi": "نزول الضغط",
+        "pronAr": "برِش-َر دروب",
+        "topic": "مصطلحات الدراسة",
+        "note": "The difference in total pressure between two points.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_7",
+        "en": "Evaluate",
+        "pos": "verb",
+        "msa": "يُقيّم",
+        "iraqi": "يقيّم بالأرقام والأدلة",
+        "pronAr": "إ-فال-يو-إيت",
+        "topic": "مصطلحات الدراسة",
+        "note": "Assess the value, quality, or accuracy of results.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_8",
+        "en": "Derive",
+        "pos": "verb",
+        "msa": "يشتق / يستنتج معادلة",
+        "iraqi": "يشتق قانون أو نتيجة",
+        "pronAr": "دي-رايف",
+        "topic": "مصطلحات الدراسة",
+        "note": "Obtain a formula or conclusion from a general principle.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "a_9",
+        "en": "Justify",
+        "pos": "verb",
+        "msa": "يُبرّر / يقدّم دليلاً منطقياً",
+        "iraqi": "يبرر بالمنطق والدليل",
+        "pronAr": "جَس-تِ-فاي",
+        "topic": "مصطلحات الدراسة",
+        "note": "Provide clear evidence or reasoning to support a claim.",
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "sp_w_1",
+        "en": "Deadline",
+        "msa": "الموعد النهائي للتسليم",
+        "iraqi": "آخر موعد للتسليم",
+        "topic": "العمل",
+        "note": "We must submit the project before Friday's deadline.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "دِد-لاين",
+        "audioUrl": "packs/audio/sp_w_1.mp3",
+        "pos": "noun"
+      },
+      {
+        "id": "sp_w_2",
+        "en": "Postpone",
+        "msa": "يؤجّل",
+        "iraqi": "يأجّل لوقت ثاني",
+        "topic": "العمل",
+        "note": "رادف رسمي لـ put off.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "بوست-بون",
+        "audioUrl": "packs/audio/sp_w_2.mp3",
+        "pos": "verb"
+      },
+      {
+        "id": "sp_w_3",
+        "en": "Clarify",
+        "msa": "يوضّح / يبيّن",
+        "iraqi": "يوضّح الفكرة",
+        "topic": "التواصل",
+        "note": "الاسم منها clarification (توضيح).",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "كلا-رِ-فاي",
+        "audioUrl": "packs/audio/sp_w_3.mp3",
+        "pos": "verb"
+      },
+      {
+        "id": "sp_w_4",
+        "en": "Essential",
+        "msa": "أساسي / ضروري للغاية",
+        "iraqi": "ضروري وأساسي كلش",
+        "topic": "التواصل",
+        "note": "Safety equipment is essential inside the laboratory.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "إ-سِن-شَل",
+        "audioUrl": "packs/audio/sp_w_4.mp3",
+        "pos": "adj"
+      },
+      {
+        "id": "sp_w_5",
+        "en": "Equilibrium",
+        "msa": "اتزان / توازن",
+        "iraqi": "توازن / حالة اتزان",
+        "topic": "مصطلحات الدراسة",
+        "note": "Thermal equilibrium occurs when heat flow stops.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "إي-كوِ-لِب-ري-يَم",
+        "audioUrl": "packs/audio/sp_w_5.mp3",
+        "pos": "noun"
+      },
+      {
+        "id": "sp_w_6",
+        "en": "Saturation",
+        "msa": "التشبّع",
+        "iraqi": "نسبة التشبّع بالسوائل",
+        "topic": "مصطلحات الدراسة",
+        "note": "Fluid saturation is expressed as a fraction of pore volume.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "سا-تْشُ-راي-شَن",
+        "audioUrl": "packs/audio/sp_w_6.mp3",
+        "pos": "noun"
+      },
+      {
+        "id": "sp_w_7",
+        "en": "Gradient",
+        "msa": "تدرّج / ميل",
+        "iraqi": "تدرّج (مثل تدرّج الضغط أو الحرارة)",
+        "topic": "مصطلحات الدراسة",
+        "note": "Pressure gradient drives fluid flow through porous media.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "غراي-دي-يَنت",
+        "audioUrl": "packs/audio/sp_w_7.mp3",
+        "pos": "noun"
+      },
+      {
+        "id": "sp_w_8",
+        "en": "Feasible",
+        "msa": "قابل للتنفيذ / مجدٍ عملياً",
+        "iraqi": "ممكن تطبيقه عملياً",
+        "topic": "العمل",
+        "note": "الاسم منها feasibility (جدوى).",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "في-زِ-بَل",
+        "audioUrl": "packs/audio/sp_w_8.mp3",
+        "pos": "adj"
+      },
+      {
+        "id": "sp_w_9",
+        "en": "Hypothesis",
+        "msa": "فرضية علمية",
+        "iraqi": "فرضية نختبرها بالتجربة",
+        "topic": "مصطلحات الدراسة",
+        "note": "الجمع منها hypotheses (تُنطق هاي-بو-ثِ-سيز).",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "هاي-بو-ثِ-سِس",
+        "audioUrl": "packs/audio/sp_w_9.mp3",
+        "pos": "noun"
+      },
+      {
+        "id": "w_1797908138728_0_8",
+        "en": "Summary",
+        "msa": "ملخص",
+        "iraqi": "ملخص",
+        "topic": "الدراسة",
+        "note": "من محادثة: Asking About Study Schedule",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pos": "noun"
+      },
+      {
+        "id": "w_1797908138728_0_9",
+        "en": "Chapter",
+        "msa": "فصل دراسي / باب في كتاب",
+        "iraqi": "فصل / جابتر",
+        "topic": "الدراسة",
+        "note": "من محادثة: Asking About Study Schedule",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pos": "noun"
+      },
+      {
+        "id": "w_1797908138728_0_10",
+        "en": "Head to",
+        "msa": "يتوجه إلى",
+        "iraqi": "يتجه لـ / يروح لـ",
+        "topic": "الحياة اليومية",
+        "note": "من محادثة: Coffee Shop Small Talk",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pos": "phrasal verb"
+      },
+      {
+        "id": "w_1797908138728_0_11",
+        "en": "Grab",
+        "msa": "يأخذ بسرعة",
+        "iraqi": "ياخذ على السريع",
+        "topic": "الحياة اليومية",
+        "note": "من محادثة: Coffee Shop Small Talk",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pos": "verb"
+      }
+    ],
+    "tenses": [
+      {
+        "id": "t_1",
+        "en": "Present Simple",
+        "formula": "Subject + V1 (s/es)",
+        "msa": "المضارع البسيط: للعادات والحقائق اليومية.",
+        "iraqi": "نستخدمه للروتين والشغلات الثابتة.",
+        "pronAr": "برِز-َنت سِم-بَل",
+        "topic": "الأزمنة الأساسية",
+        "note": "أضف s للفعل مع he / she / it.",
+        "examples": [
+          "I study English every morning.",
+          "Water boils at 100 degrees Celsius."
+        ],
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "t_2",
+        "en": "Present Continuous",
+        "formula": "Subject + am/is/are + V-ing",
+        "msa": "المضارع المستمر: لحدث يقع الآن أو مؤقتاً.",
+        "iraqi": "لشغلة جاي تصير هسه.",
+        "pronAr": "برِز-َنت كَن-تِن-يو-وَس",
+        "topic": "الأزمنة الأساسية",
+        "note": "لا يُستخدم عادةً مع أفعال الحالة مثل know و believe.",
+        "examples": [
+          "She is preparing the lab report right now.",
+          "They are working on a new approach this week."
+        ],
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "t_3",
+        "en": "Past Simple",
+        "formula": "Subject + V2 (ed / irregular)",
+        "msa": "الماضي البسيط: لحدث اكتمل في وقت محدد بالماضي.",
+        "iraqi": "لشغلة صارت وخلصت بالماضي.",
+        "pronAr": "باست سِم-بَل",
+        "topic": "الأزمنة الأساسية",
+        "note": "يأتي مع كلمات مثل yesterday, last week, ago.",
+        "examples": [
+          "We confirmed the schedule yesterday.",
+          "He sent the updated file two hours ago."
+        ],
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "t_4",
+        "en": "Present Perfect",
+        "formula": "Subject + have/has + V3",
+        "msa": "المضارع التام: لحدث ماضٍ له أثر في الحاضر أو لم يُحدَّد وقته.",
+        "iraqi": "شغلة صارت وبعد أثرها موجود هسه.",
+        "pronAr": "برِز-َنت بير-فِكت",
+        "topic": "الأزمنة الأساسية",
+        "note": "يُستخدم كثيراً مع already, yet, just, ever.",
+        "examples": [
+          "I have already checked the pressure readings.",
+          "She has just finished her summary notes."
+        ],
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "t_5",
+        "en": "Future (will / going to)",
+        "formula": "will + V1  |  am/is/are going to + V1",
+        "msa": "المستقبل: will للقرارات السريعة والوعود، going to للخطط المسبقة.",
+        "iraqi": "will للقرار السريع والوعد، وgoing to للشغلات المخطط لها.",
+        "pronAr": "فيو-تْشَر (وِل / غو-إنغ تو)",
+        "topic": "الأزمنة الأساسية",
+        "note": "مهم التمييز بين الوعد اللحظي والخطة المعدّ لها مسبقاً.",
+        "examples": [
+          "I'll send you the file shortly.",
+          "We are going to review chapter four tomorrow."
+        ],
+        "favorite": false,
+        "inReview": true
+      },
+      {
+        "id": "sp_t_1",
+        "en": "First Conditional",
+        "msa": "الشرط الأول: لاحتمال واقعي ممكن الحدوث في المستقبل.",
+        "iraqi": "نستخدمه لشرط محتمل يصير بالمستقبل.",
+        "topic": "تراكيب عملية",
+        "note": "لا نضع will في جملة if الشرطية بل في جواب الشرط.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "فيرست كَن-دِش-َ-نَل",
+        "audioUrl": "packs/audio/sp_t_1.mp3",
+        "formula": "If + Present Simple, will + V1",
+        "examples": [
+          "If the pressure drops, the alarm will sound automatically.",
+          "If we finish early, we will review the next topic."
+        ],
+        "exampleAudioUrls": [
+          "packs/audio/sp_t_1_ex0.mp3",
+          "packs/audio/sp_t_1_ex1.mp3"
+        ]
+      },
+      {
+        "id": "sp_t_2",
+        "en": "Passive Voice (Present)",
+        "msa": "المبني للمجهول في المضارع: للتركيز على الحدث أو النتيجة بدلاً من الفاعل.",
+        "iraqi": "لما يهمنا الشي اللي صار أكثر من الشخص اللي سواه (مهم جداً بالتقارير العلمية).",
+        "topic": "تراكيب عملية",
+        "note": "شائع جداً في الكتابة الأكاديمية وتقارير المختبرات.",
+        "favorite": false,
+        "status": "new",
+        "inReview": false,
+        "pronAr": "با-سِف فويس (برِز-َنت)",
+        "audioUrl": "packs/audio/sp_t_2.mp3",
+        "formula": "Object + am/is/are + V3 (Past Participle)",
+        "examples": [
+          "Samples are tested at room temperature.",
+          "Porosity is measured as a percentage."
+        ],
+        "exampleAudioUrls": [
+          "packs/audio/sp_t_2_ex0.mp3",
+          "packs/audio/sp_t_2_ex1.mp3"
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "d_1",
+        "title": "Coffee Shop Small Talk",
+        "arabicTitle": "حديث ودي في المقهى",
+        "topic": "الحياة اليومية",
+        "setting": "مقهى هادئ في الصباح، يلتقي عمر وطارق صدفةً قبل بدء الدوام.",
+        "favorite": true,
+        "audioId": null,
+        "lines": [
+          {
+            "speaker": "A",
+            "name": "Omar",
+            "en": "Hey Tariq! How's your day going so far?",
+            "ar": "أهلاً طارق! كيف يمضي يومك حتى الآن؟"
+          },
+          {
+            "speaker": "B",
+            "name": "Tariq",
+            "en": "Pretty good, thanks! I'm grabbing a quick coffee before heading to the lab.",
+            "ar": "جيد جداً، شكراً! آخذ قهوة سريعة قبل الذهاب إلى المختبر."
+          },
+          {
+            "speaker": "A",
+            "name": "Omar",
+            "en": "Same here. Are we still meeting at noon to review the data?",
+            "ar": "وأنا كذلك. هل ما زلنا سنلتقي عند الظهر لمراجعة البيانات؟"
+          },
+          {
+            "speaker": "B",
+            "name": "Tariq",
+            "en": "Yes, let's confirm at eleven thirty just to be safe.",
+            "ar": "نعم، لنؤكد الموعد عند الحادية عشرة والنصف احتياطاً."
+          }
+        ],
+        "newWords": [
+          {
+            "en": "Grab",
+            "pos": "verb",
+            "msa": "يأخذ بسرعة",
+            "iraqi": "ياخذ على السريع"
+          },
+          {
+            "en": "Head to",
+            "pos": "phrasal verb",
+            "msa": "يتوجه إلى",
+            "iraqi": "يتجه لـ / يروح لـ"
+          }
+        ],
+        "phrases": [
+          {
+            "en": "Same here.",
+            "msa": "وأنا كذلك / نفس الشيء عندي."
+          },
+          {
+            "en": "Just to be safe.",
+            "msa": "من باب الاحتياط."
+          }
+        ],
+        "languageFocus": "استخدام \"grab a quick coffee\" للتعبير الطبيعي عن طلب شيء بسرعة في الحياة اليومية."
+      },
+      {
+        "id": "d_2",
+        "title": "Asking About Study Schedule",
+        "arabicTitle": "السؤال عن جدول الدراسة",
+        "topic": "الدراسة",
+        "setting": "زينب تسأل علياً عن خطة المراجعة قبل الامتحان.",
+        "favorite": false,
+        "audioId": null,
+        "lines": [
+          {
+            "speaker": "A",
+            "name": "Zainab",
+            "gender": "female",
+            "en": "Do you have a consistent study schedule this week?",
+            "ar": "هل لديك جدول دراسة ثابت هذا الأسبوع؟"
+          },
+          {
+            "speaker": "B",
+            "name": "Ali",
+            "gender": "male",
+            "en": "I try to review two chapters every evening right after my commute.",
+            "ar": "أحاول مراجعة فصلين كل مساء مباشرةً بعد عودتي من الطريق."
+          },
+          {
+            "speaker": "A",
+            "name": "Zainab",
+            "gender": "female",
+            "en": "That sounds very efficient. Could you share your summary notes?",
+            "ar": "يبدو ذلك فعالاً جداً. هل يمكنك مشاركة ملاحظاتك الملخّصة؟"
+          },
+          {
+            "speaker": "B",
+            "name": "Ali",
+            "gender": "male",
+            "en": "Of course! I'll send you the updated file shortly.",
+            "ar": "بالتأكيد! سأرسل لك الملف المحدّث بعد قليل."
+          }
+        ],
+        "newWords": [
+          {
+            "en": "Chapter",
+            "pos": "noun",
+            "msa": "فصل دراسي / باب في كتاب",
+            "iraqi": "فصل / جابتر"
+          },
+          {
+            "en": "Summary",
+            "pos": "noun",
+            "msa": "ملخص",
+            "iraqi": "ملخص"
+          }
+        ],
+        "phrases": [
+          {
+            "en": "That sounds very efficient.",
+            "msa": "يبدو هذا فعالاً جداً."
+          }
+        ],
+        "languageFocus": "المزج بين المضارع البسيط للعادات (I try to review) والمستقبل البسيط للوعود السريعة (I'll send)."
+      },
+      {
+        "id": "d_3",
+        "title": "Lab Team Check-in",
+        "arabicTitle": "اجتماع سريع لفريق المختبر",
+        "topic": "العمل والتخصص",
+        "setting": "ثلاثة أعضاء من الفريق (عمر، زينب، علي) يتفقدون العينات وقراءات الضغط قبل تسليم التقرير.",
+        "favorite": false,
+        "audioId": null,
+        "lines": [
+          {
+            "speaker": "A",
+            "name": "Omar",
+            "gender": "male",
+            "en": "Good morning, everyone. Are the lab samples ready for testing?",
+            "ar": "صباح الخير جميعاً. هل عينات المختبر جاهزة للاختبار؟"
+          },
+          {
+            "speaker": "B",
+            "name": "Zainab",
+            "gender": "female",
+            "en": "Yes, I labeled all six samples and double-checked the calibration.",
+            "ar": "نعم، وضعتُ الملصقات على العينات الست وتحققتُ من المعايرة مرتين."
+          },
+          {
+            "speaker": "C",
+            "name": "Ali",
+            "gender": "male",
+            "en": "Great work. I noticed a slight pressure drop on valve two earlier.",
+            "ar": "عمل رائع. لاحظتُ انخفاضاً طفيفاً في الضغط على الصمام الثاني قبل قليل."
+          },
+          {
+            "speaker": "A",
+            "name": "Omar",
+            "gender": "male",
+            "en": "Let's record that reading carefully so our report stays accurate.",
+            "ar": "لنسجّل هذه القراءة بعناية حتى يبقى تقريرنا دقيقاً."
+          },
+          {
+            "speaker": "B",
+            "name": "Zainab",
+            "gender": "female",
+            "en": "I'll update the spreadsheet while you both finish the final run.",
+            "ar": "سأحدّث جدول البيانات بينما يُنهي كلاكما التشغيل النهائي."
+          },
+          {
+            "speaker": "C",
+            "name": "Ali",
+            "gender": "male",
+            "en": "Perfect! We can submit the final report before noon.",
+            "ar": "ممتاز! يمكننا تسليم التقرير النهائي قبل الظهر."
+          }
+        ],
+        "newWords": [
+          {
+            "en": "Calibration",
+            "pos": "noun",
+            "msa": "معايرة",
+            "iraqi": "معايرة / ضبط الجهاز"
+          },
+          {
+            "en": "Valve",
+            "pos": "noun",
+            "msa": "صمام",
+            "iraqi": "صمام / فالف"
+          }
+        ],
+        "phrases": [
+          {
+            "en": "Double-check",
+            "msa": "يتحقق مرتين / يتأكد بدقة."
+          },
+          {
+            "en": "Final run",
+            "msa": "التشغيل النهائي للاختبار."
+          }
+        ],
+        "languageFocus": "مثال حي لمحادثة ثلاثية (A، B، C) تُظهر استخدام \"Let's\" للاقتراح الجماعي و\"while\" لربط عملَين متزامنَين."
+      },
+      {
+        "id": "sp_d_1",
+        "title": "At the Airport Check-in Desk",
+        "arabicTitle": "عند مكتب تسجيل الرحلة في المطار",
+        "topic": "السفر",
+        "setting": "مسافر يسجّل حقيبته ويختار مقعده عند موظف الخطوط الجوية قبل الرحلة.",
+        "lines": [
+          {
+            "speaker": "A",
+            "name": "Agent",
+            "en": "Good morning! May I see your passport and booking reference?",
+            "ar": "صباح الخير! هل يمكنني رؤية جواز سفرك ورقم الحجز؟",
+            "gender": "female",
+            "audioUrl": "packs/audio/sp_d_1_0.mp3"
+          },
+          {
+            "speaker": "B",
+            "name": "Traveler",
+            "en": "Sure, here you go. I'd like a window seat if one is available.",
+            "ar": "بالتأكيد، تفضل. أودّ مقعداً بجانب النافذة إن كان متاحاً.",
+            "gender": "male",
+            "audioUrl": "packs/audio/sp_d_1_1.mp3"
+          },
+          {
+            "speaker": "A",
+            "name": "Agent",
+            "en": "Seat 14A is free. Are you checking in any luggage today?",
+            "ar": "المقعد 14A شاغر. هل ستسجّل أي أمتعة اليوم؟",
+            "gender": "female",
+            "audioUrl": "packs/audio/sp_d_1_2.mp3"
+          },
+          {
+            "speaker": "B",
+            "name": "Traveler",
+            "en": "Just this suitcase, and I'll take my backpack as carry-on.",
+            "ar": "هذه الحقيبة فقط، وسآخذ حقيبة الظهر معي إلى المقصورة.",
+            "gender": "male",
+            "audioUrl": "packs/audio/sp_d_1_3.mp3"
+          }
+        ],
+        "newWords": [
+          {
+            "en": "Carry-on",
+            "pos": "noun",
+            "msa": "حقيبة يد محمولة داخل الطائرة",
+            "iraqi": "جنطة اليد بالطيارة"
+          },
+          {
+            "en": "Luggage",
+            "pos": "noun",
+            "msa": "أمتعة السفر",
+            "iraqi": "جنط السفر (غير معدود)"
+          }
+        ],
+        "phrases": [
+          {
+            "en": "Here you go.",
+            "msa": "تفضّل (عند مناولة شيء لشخص)."
+          }
+        ],
+        "languageFocus": "كلمة luggage اسم غير معدود في الإنجليزية، فلا نجمعها بـ s ونقول some luggage أو one piece of luggage.",
+        "favorite": false,
+        "audioId": null
+      }
+    ]
+  },
+  "progressMap": {
+    "s_1797908138728_1_0": {
+      "reps": 0,
+      "interval": 1,
+      "ease": 2.5,
+      "due": "2026-12-23",
+      "suspended": false,
+      "studiedAt": 1797908191473,
+      "updatedAt": 1797908191473
+    }
+  }
+}
