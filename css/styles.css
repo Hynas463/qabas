@@ -484,3 +484,13 @@ html.dark .qabas-word-ok {
 html.dark .qabas-word-miss {
   color: #fb7185;
 }
+.qabas-heard-line {
+  border-top: 1px dashed rgba(148, 163, 184, 0.35);
+  padding-top: 4px;
+}
+.qabas-ab-btn {
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.qabas-ab-btn:active {
+  transform: scale(0.95);
+}

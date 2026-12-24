@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.8.1';
+const APP_VERSION = 'v1.8.2';
 const PAGE_SIZE = 25;
 
 // Optional Supabase Cloud Sync (Email OTP — 6 digits).
@@ -850,6 +850,7 @@ let shadowingTarget = 'none';
 let roleplayHideText = false; // false = إظهار نصّي (default), true = إخفاء نصّي
 let revealedShadowLines = new Set();
 let speechEvalState = { activeKey: '', listening: false, recording: false, results: {} };
+let roleplaySessionState = { dlgId: '', scores: {}, showSummary: false, weakQueue: null };
 let dialogueSeqState = { playing: false, paused: false, waitingForRoleplay: false, dlgId: '', lineIdx: -1, runId: 0 };
 let activeDialogueGroup = null;
 let dialogueEmptyGroupsOpen = false;

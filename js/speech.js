@@ -1,11 +1,13 @@
 /*************************************************************************
- * QABAS SPEECH & LOCAL SHADOWING RECORDER MODULE (v1.8.1)
+ * QABAS SPEECH & LOCAL SHADOWING RECORDER MODULE (v1.8.2)
  * Isolated, swappable browser SpeechRecognition + in-memory MediaRecorder
  *************************************************************************/
 (function (global) {
   'use strict';
 
   const SpeechRecCtor = global.SpeechRecognition || global.webkitSpeechRecognition || null;
+  const EMPTY_SPEECH_MSG = 'لم يُلتقط كلام — جرّب التحدث بوضوح أو الاقتراب من الميكروفون';
+
   let activeRec = null;
 
   // In-memory local recorder state (Blob URLs only, never uploaded)
@@ -13,7 +15,9 @@
   let mediaStream = null;
   let mediaChunks = [];
   let activeRecKey = '';
+  let lastRecordedKey = '';
   let replayAudio = null;
+  let abRunId = 0;
   const recordingUrls = new Map(); // key -> blobUrl
 
   const CONTRACTIONS = {
@@ -31,8 +35,27 @@
     "isn't": 'is not', "aren't": 'are not', "wasn't": 'was not', "weren't": 'were not',
     "haven't": 'have not', "hasn't": 'has not', "hadn't": 'had not',
     "wouldn't": 'would not', "couldn't": 'could not', "shouldn't": 'should not',
-    "mustn't": 'must not'
+    "mustn't": 'must not', "ain't": 'am not',
+    "gonna": 'going to', "wanna": 'want to', "gotta": 'got to'
   };
+
+  const ONES_WORDS = [
+    'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+    'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
+    'seventeen', 'eighteen', 'nineteen'
+  ];
+  const TENS_WORDS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+  function numberToWords(tok) {
+    if (!/^\d+$/.test(tok)) return null;
+    const n = parseInt(tok, 10);
+    if (!Number.isFinite(n) || n < 0 || n > 100) return null;
+    if (n < 20) return [ONES_WORDS[n]];
+    if (n === 100) return ['one', 'hundred'];
+    const tens = Math.floor(n / 10);
+    const ones = n % 10;
+    return ones ? [TENS_WORDS[tens], ONES_WORDS[ones]] : [TENS_WORDS[tens]];
+  }
 
   function isSpeechSupported() {
     return typeof SpeechRecCtor === 'function';
@@ -50,7 +73,8 @@
   function normalizeForScore(text) {
     const cleaned = String(text || '')
       .toLowerCase()
-      .replace(/[’‘`]/g, "'")
+      .replace(/[\u2018\u2019\u201B`]/g, "'")
+      .replace(/[-—–\/\\]/g, ' ')
       .replace(/[^a-z0-9'\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -60,50 +84,144 @@
       const bare = tok.replace(/^'+|'+$/g, '');
       if (!bare) return;
       const expanded = CONTRACTIONS[bare];
-      if (expanded) expanded.split(' ').forEach(w => out.push(w));
-      else out.push(bare.replace(/'/g, ''));
+      if (expanded) {
+        expanded.split(' ').forEach(w => out.push(w));
+        return;
+      }
+      const noApos = bare.replace(/'/g, '');
+      if (!noApos) return;
+      const numWords = numberToWords(noApos);
+      if (numWords) {
+        numWords.forEach(w => out.push(w));
+      } else {
+        out.push(noApos);
+      }
     });
     return out;
   }
 
+  // Exact match or Levenshtein edit distance <= 1 for words with length >= 4
+  function isFuzzyWordMatch(a, b) {
+    if (a === b) return true;
+    const la = a.length;
+    const lb = b.length;
+    if (la < 4 || lb < 4) return false;
+    if (Math.abs(la - lb) > 1) return false;
+    if (la === lb) {
+      let diff = 0;
+      for (let i = 0; i < la; i++) {
+        if (a.charCodeAt(i) !== b.charCodeAt(i)) {
+          diff += 1;
+          if (diff > 1) return false;
+        }
+      }
+      return diff <= 1;
+    }
+    const shorter = la < lb ? a : b;
+    const longer = la < lb ? b : a;
+    let i = 0;
+    let j = 0;
+    let edits = 0;
+    while (i < shorter.length && j < longer.length) {
+      if (shorter.charCodeAt(i) === longer.charCodeAt(j)) {
+        i += 1;
+        j += 1;
+      } else {
+        edits += 1;
+        if (edits > 1) return false;
+        j += 1;
+      }
+    }
+    return true;
+  }
+
   function scorePronunciation(targetText, spokenText) {
+    const cleanSpoken = String(spokenText || '').trim();
     const rawTokens = String(targetText || '').trim().split(/\s+/).filter(Boolean);
-    const spokenTokens = normalizeForScore(spokenText);
-    if (!rawTokens.length) return { score: 0, words: [] };
+    const spokenTokens = normalizeForScore(cleanSpoken);
+    if (!rawTokens.length) return { score: 0, spokenText: cleanSpoken, words: [] };
 
-    const words = [];
-    let sIdx = 0;
-    let totalUnits = 0;
-    let matchedUnits = 0;
-
-    for (let i = 0; i < rawTokens.length; i++) {
-      const display = rawTokens[i];
-      const normUnits = normalizeForScore(display);
-      if (!normUnits.length) {
-        words.push({ text: display, matched: true });
-        continue;
+    // Flatten target words into normalized units mapped back to raw token indices
+    const tokenUnits = rawTokens.map(tok => normalizeForScore(tok));
+    const targetUnits = [];
+    for (let tIdx = 0; tIdx < tokenUnits.length; tIdx++) {
+      const units = tokenUnits[tIdx];
+      for (let u = 0; u < units.length; u++) {
+        targetUnits.push({ word: units[u], tokenIdx: tIdx });
       }
-      totalUnits += normUnits.length;
-      let tokenMatchedCount = 0;
-      for (let u = 0; u < normUnits.length; u++) {
-        const want = normUnits[u];
-        // Look ahead up to 3 tokens in spokenTokens to handle minor insertions/skips
-        let foundAt = -1;
-        const limit = Math.min(spokenTokens.length, sIdx + 4);
-        for (let k = sIdx; k < limit; k++) {
-          if (spokenTokens[k] === want) { foundAt = k; break; }
-        }
-        if (foundAt !== -1) {
-          tokenMatchedCount += 1;
-          sIdx = foundAt + 1;
-        }
-      }
-      matchedUnits += tokenMatchedCount;
-      words.push({ text: display, matched: tokenMatchedCount === normUnits.length });
     }
 
-    const score = totalUnits > 0 ? Math.round((matchedUnits / totalUnits) * 100) : 0;
-    return { score, words };
+    const m = targetUnits.length;
+    const n = spokenTokens.length;
+    const matchedUnitFlags = new Array(m).fill(false);
+
+    if (m > 0 && n > 0) {
+      // Weighted word-level LCS (exact=1000, 1-edit fuzzy=999)
+      const cols = n + 1;
+      const dp = new Int32Array((m + 1) * cols);
+      for (let i = 1; i <= m; i++) {
+        const tw = targetUnits[i - 1].word;
+        const rowOff = i * cols;
+        const prevOff = (i - 1) * cols;
+        for (let j = 1; j <= n; j++) {
+          const sw = spokenTokens[j - 1];
+          let best = dp[prevOff + j] >= dp[rowOff + j - 1] ? dp[prevOff + j] : dp[rowOff + j - 1];
+          if (tw === sw) {
+            const cand = dp[prevOff + j - 1] + 1000;
+            if (cand > best) best = cand;
+          } else if (isFuzzyWordMatch(tw, sw)) {
+            const cand = dp[prevOff + j - 1] + 999;
+            if (cand > best) best = cand;
+          }
+          dp[rowOff + j] = best;
+        }
+      }
+
+      // Backtrack matched target units
+      let i = m;
+      let j = n;
+      while (i > 0 && j > 0) {
+        const cur = dp[i * cols + j];
+        const tw = targetUnits[i - 1].word;
+        const sw = spokenTokens[j - 1];
+        const diag = dp[(i - 1) * cols + (j - 1)];
+        if (tw === sw && cur === diag + 1000) {
+          matchedUnitFlags[i - 1] = true;
+          i -= 1;
+          j -= 1;
+        } else if (tw !== sw && isFuzzyWordMatch(tw, sw) && cur === diag + 999) {
+          matchedUnitFlags[i - 1] = true;
+          i -= 1;
+          j -= 1;
+        } else if (dp[(i - 1) * cols + j] >= dp[i * cols + (j - 1)]) {
+          i -= 1;
+        } else {
+          j -= 1;
+        }
+      }
+    }
+
+    const tokenMatchedCounts = new Array(rawTokens.length).fill(0);
+    let matchedUnits = 0;
+    for (let uIdx = 0; uIdx < m; uIdx++) {
+      if (matchedUnitFlags[uIdx]) {
+        matchedUnits += 1;
+        tokenMatchedCounts[targetUnits[uIdx].tokenIdx] += 1;
+      }
+    }
+
+    const words = rawTokens.map((display, idx) => {
+      const totalForTok = tokenUnits[idx].length;
+      const isMatched = totalForTok === 0 ? true : tokenMatchedCounts[idx] === totalForTok;
+      return {
+        text: display,
+        matched: isMatched,
+        status: isMatched ? 'matched' : 'missed'
+      };
+    });
+
+    const score = m > 0 ? Math.round((matchedUnits / m) * 100) : 0;
+    return { score, spokenText: cleanSpoken, words };
   }
 
   function stopListening() {
@@ -122,30 +240,59 @@
     try {
       const rec = new SpeechRecCtor();
       rec.lang = opts.lang || 'en-US';
-      rec.interimResults = false;
+      rec.interimResults = true;
       rec.maxAlternatives = 1;
       rec.continuous = false;
 
-      let gotResult = false;
+      let lastTranscript = '';
+      let emittedFinal = false;
+      let hadError = false;
+
       rec.onresult = (event) => {
-        gotResult = true;
-        const transcript = event?.results?.[0]?.[0]?.transcript || '';
-        if (typeof opts.onResult === 'function') opts.onResult(String(transcript).trim());
+        const results = event && event.results;
+        if (!results || !results.length) return;
+        let combined = '';
+        let hasFinal = false;
+        for (let i = 0; i < results.length; i++) {
+          const item = results[i];
+          const chunk = item && item[0] && item[0].transcript ? String(item[0].transcript) : '';
+          if (chunk) combined += (combined ? ' ' : '') + chunk.trim();
+          if (item && item.isFinal) hasFinal = true;
+        }
+        const cleaned = combined.replace(/\s+/g, ' ').trim();
+        if (cleaned) lastTranscript = cleaned;
+
+        if (hasFinal && lastTranscript && !emittedFinal) {
+          emittedFinal = true;
+          if (typeof opts.onResult === 'function') opts.onResult(lastTranscript);
+        }
       };
+
       rec.onerror = (event) => {
+        hadError = true;
         const code = String(event?.error || 'error');
         const msgMap = {
           'not-allowed': 'يرجى السماح بالوصول إلى الميكروفون.',
           'service-not-allowed': 'خدمة التعرّف الصوتي غير مسموحة.',
-          'no-speech': 'لم يُلتقط صوت — حاول التحدث بوضوح.',
+          'no-speech': EMPTY_SPEECH_MSG,
           'network': 'التعرّف الصوتي يحتاج اتصالاً بالإنترنت في هذا المتصفح.'
         };
         if (typeof opts.onError === 'function') opts.onError(code, msgMap[code] || 'تعذّر التقاط الصوت.');
       };
+
       rec.onend = () => {
         if (activeRec === rec) activeRec = null;
-        if (typeof opts.onEnd === 'function') opts.onEnd(gotResult);
+        if (!emittedFinal) {
+          if (lastTranscript) {
+            emittedFinal = true;
+            if (typeof opts.onResult === 'function') opts.onResult(lastTranscript);
+          } else if (!hadError) {
+            if (typeof opts.onError === 'function') opts.onError('no-speech', EMPTY_SPEECH_MSG);
+          }
+        }
+        if (typeof opts.onEnd === 'function') opts.onEnd(emittedFinal);
       };
+
       activeRec = rec;
       rec.start();
       return true;
@@ -195,6 +342,7 @@
           try {
             const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
             recordingUrls.set(k, URL.createObjectURL(blob));
+            lastRecordedKey = k;
           } catch {}
         }
       };
@@ -222,8 +370,13 @@
     return recordingUrls.has(key || '__default__');
   }
 
-  function playLastRecording(key = '__default__') {
-    const url = recordingUrls.get(key || '__default__');
+  function clampPlaybackRate(rate) {
+    const n = Number(rate);
+    return (Number.isFinite(n) && n >= 0.5 && n <= 2) ? n : 1;
+  }
+
+  function playLastRecording(key = '__default__', rate = 1) {
+    const url = recordingUrls.get(key || lastRecordedKey || '__default__');
     if (!url) return false;
     if (replayAudio) {
       try { replayAudio.pause(); replayAudio.currentTime = 0; } catch {}
@@ -231,6 +384,7 @@
     }
     try {
       const a = new Audio(url);
+      a.playbackRate = clampPlaybackRate(rate);
       replayAudio = a;
       a.onended = () => { if (replayAudio === a) replayAudio = null; };
       a.play().catch(() => {});
@@ -238,6 +392,23 @@
     } catch {
       return false;
     }
+  }
+
+  async function playABComparison(playOriginalFn, rate = 1, key = '') {
+    const myRunId = ++abRunId;
+    const safeRate = clampPlaybackRate(rate);
+    const targetKey = key || lastRecordedKey || '__default__';
+    if (replayAudio) {
+      try { replayAudio.pause(); replayAudio.currentTime = 0; } catch {}
+      replayAudio = null;
+    }
+    if (typeof playOriginalFn === 'function') {
+      try { await Promise.resolve(playOriginalFn(safeRate)); } catch {}
+    }
+    if (abRunId !== myRunId) return false;
+    await new Promise(r => setTimeout(r, 220));
+    if (abRunId !== myRunId) return false;
+    return playLastRecording(targetKey, safeRate);
   }
 
   const api = {
@@ -250,6 +421,7 @@
     stopRecording,
     hasLastRecording,
     playLastRecording,
+    playABComparison,
     clearLastRecording
   };
 
@@ -263,5 +435,6 @@
   global.stopRecording = stopRecording;
   global.hasLastRecording = hasLastRecording;
   global.playLastRecording = playLastRecording;
+  global.playABComparison = playABComparison;
   global.clearLastRecording = clearLastRecording;
 })(window);

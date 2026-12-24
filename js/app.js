@@ -2913,7 +2913,24 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
       onResult: (spokenText) => {
         if (typeof stopRecording === 'function') stopRecording();
         const res = scorePronunciation(targetText, spokenText);
-        speechEvalState.results[evalKey] = { score: res.score, words: res.words, spoken: spokenText, error: '' };
+        speechEvalState.results[evalKey] = {
+          score: res.score,
+          words: res.words,
+          spoken: res.spokenText || spokenText,
+          error: ''
+        };
+        if (opts.dialogueId && opts.dialogueLineIdx !== undefined) {
+          if (roleplaySessionState.dlgId !== opts.dialogueId) {
+            roleplaySessionState = { dlgId: opts.dialogueId, scores: {}, showSummary: false, weakQueue: null };
+          }
+          const missedWords = (res.words || []).filter(w => !w.matched).map(w => w.text);
+          roleplaySessionState.scores[opts.dialogueLineIdx] = {
+            lineIndex: opts.dialogueLineIdx,
+            en: targetText,
+            score: res.score,
+            missedWords
+          };
+        }
         if (opts.dialogueLineIdx !== undefined && res.score >= 80) {
           revealedShadowLines.add(opts.dialogueLineIdx);
         }
@@ -2952,13 +2969,22 @@ function toggleDialogueRoleMicFromBtn(el) {
   const d = (items.dialogues || []).find(x => x.id === dlgId);
   const line = d?.lines?.[idx];
   if (!d || !line || !line.en) return;
-  startShadowSpeechAttempt(`dlg_${dlgId}_${idx}`, line.en, { dialogueLineIdx: idx });
+  startShadowSpeechAttempt(`dlg_${dlgId}_${idx}`, line.en, { dialogueId: dlgId, dialogueLineIdx: idx });
 }
 
 function playShadowRecordingFromBtn(el) {
   if (!el) return;
   const key = el.getAttribute('data-rec-key') || '';
-  if (key && typeof playLastRecording === 'function') playLastRecording(key);
+  if (key && typeof playLastRecording === 'function') playLastRecording(key, speechRate);
+}
+
+function playDialogueABFromBtn(el) {
+  if (!el) return;
+  const dlgId = el.getAttribute('data-dlg-id') || '';
+  const idx = parseInt(el.getAttribute('data-line-idx') || '-1', 10);
+  const recKey = el.getAttribute('data-rec-key') || `dlg_${dlgId}_${idx}`;
+  if (!dlgId || idx < 0 || typeof playABComparison !== 'function') return;
+  playABComparison(() => playDialogueSingleLine(dlgId, idx), speechRate, recKey);
 }
 
 function toggleRoleplayHideText(hide) {
@@ -2967,7 +2993,7 @@ function toggleRoleplayHideText(hide) {
   render();
 }
 
-function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false) {
+function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta = null) {
   const isRec = speechEvalState.activeKey === evalKey && (speechEvalState.listening || speechEvalState.recording);
   const res = speechEvalState.results[evalKey] || null;
   const hasAudio = typeof hasLastRecording === 'function' && hasLastRecording(evalKey);
@@ -2976,14 +3002,20 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false) {
   if (isRec) {
     return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-500"><span>🎙️ جارٍ الاستماع... تكلّم الآن</span><button type="button" onclick="event.stopPropagation(); stopShadowSpeechAttempt(true)" class="px-2 py-0.5 rounded-lg bg-rose-500 text-white text-[10px]">⏹ إيقاف</button></div>`;
   }
+  const abBtn = (!hideInlineReplay && hasAudio && abMeta && abMeta.dlgId)
+    ? `<button type="button" data-dlg-id="${escapeAttr(abMeta.dlgId)}" data-line-idx="${abMeta.lineIdx}" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); playDialogueABFromBtn(this)" class="qabas-ab-btn en-text px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold shrink-0" title="مقارنة الصوت الأصلي مع صوتك">A/B</button>`
+    : '';
   const replayBtn = (!hideInlineReplay && hasAudio)
-    ? `<button type="button" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); playShadowRecordingFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold shrink-0">● سماع صوتي</button>`
+    ? `<div class="inline-flex items-center gap-1 shrink-0"><button type="button" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); playShadowRecordingFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">● سماع صوتي</button>${abBtn}</div>`
     : '';
   if (res && Array.isArray(res.words) && res.words.length) {
     const score = Number(res.score) || 0;
     const badgeCls = score >= 80
       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
       : (score >= 50 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30');
+    const heardHtml = res.spoken
+      ? `<div class="qabas-heard-line text-[11px] text-slate-500 dark:text-slate-400">سمعت: <span class="en-text font-semibold text-slate-700 dark:text-slate-200">"${escapeHtml(res.spoken)}"</span></div>`
+      : '';
     return `
       <div class="qabas-shadow-strip space-y-1.5">
         <div class="flex items-center justify-between gap-2">
@@ -2991,6 +3023,7 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false) {
           ${replayBtn}
         </div>
         <div class="en-text text-xs leading-relaxed flex flex-wrap gap-x-1.5 gap-y-0.5">${res.words.map(w => `<span class="${w.matched ? 'qabas-word-ok' : 'qabas-word-miss'}">${escapeHtml(w.text)}</span>`).join('')}</div>
+        ${heardHtml}
       </div>
     `;
   }
@@ -3258,10 +3291,35 @@ async function resumeDialogueSequence() {
   const d = (items.dialogues || []).find(x => x.id === dlgId);
   const lines = d?.lines || [];
   if (!d || !lines.length) return;
+
+  // Weak-lines replay queue mode
+  if (roleplaySessionState.dlgId === dlgId && Array.isArray(roleplaySessionState.weakQueue) && roleplaySessionState.weakQueue.length) {
+    const pos = roleplaySessionState.weakQueue.indexOf(dialogueSeqState.lineIdx);
+    const nextWeak = pos >= 0 ? roleplaySessionState.weakQueue[pos + 1] : roleplaySessionState.weakQueue[0];
+    if (nextWeak === undefined) {
+      roleplaySessionState.weakQueue = null;
+      roleplaySessionState.showSummary = true;
+      stopDialogueSequence(true);
+      return;
+    }
+    dialogueSeqState.playing = false;
+    dialogueSeqState.paused = true;
+    dialogueSeqState.waitingForRoleplay = true;
+    dialogueSeqState.dlgId = dlgId;
+    dialogueSeqState.lineIdx = nextWeak;
+    render();
+    const curBubble = document.querySelector(`[data-dlg-bubble-idx="${nextWeak}"]`);
+    if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
+    return;
+  }
+
   const nextIdx = dialogueSeqState.waitingForRoleplay
     ? dialogueSeqState.lineIdx + 1
     : Math.max(0, dialogueSeqState.lineIdx);
   if (nextIdx >= lines.length) {
+    if (roleplaySessionState.dlgId === dlgId && Object.keys(roleplaySessionState.scores).length > 0) {
+      roleplaySessionState.showSummary = true;
+    }
     stopDialogueSequence(true);
     return;
   }
@@ -3362,6 +3420,9 @@ async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
     dialogueSeqState.waitingForRoleplay = false;
     dialogueSeqState.dlgId = '';
     dialogueSeqState.lineIdx = -1;
+    if (roleplaySessionState.dlgId === dlgId && Object.keys(roleplaySessionState.scores).length > 0) {
+      roleplaySessionState.showSummary = true;
+    }
     if (currentView === 'section' && activeDialogueId === dlgId) render();
   }
 }
@@ -3380,6 +3441,8 @@ async function toggleDialogueSequence(dlgId) {
   if (!d || !lines.length) return;
 
   stopDialogueSequence(false);
+  roleplaySessionState.weakQueue = null;
+  roleplaySessionState.showSummary = false;
   if (activeDialogueTab !== 'lines') activeDialogueTab = 'lines';
   const myRunId = ++dialogueSeqState.runId;
   dialogueSeqState.playing = true;
@@ -3390,6 +3453,92 @@ async function toggleDialogueSequence(dlgId) {
   render();
 
   await runDialogueSequenceFrom(dlgId, 0, myRunId);
+}
+
+function toggleRoleplaySummary(show = true) {
+  roleplaySessionState.showSummary = !!show;
+  render();
+}
+
+function replayWeakRoleplayLines(dlgId) {
+  if (!dlgId || roleplaySessionState.dlgId !== dlgId) return;
+  const weakIndices = Object.values(roleplaySessionState.scores)
+    .filter(e => Number(e.score) < 80)
+    .map(e => e.lineIndex)
+    .sort((a, b) => a - b);
+  if (!weakIndices.length) {
+    showToast('جميع الأسطر بدرجة 80% فأعلى 👏');
+    return;
+  }
+  stopDialogueSequence(false);
+  roleplaySessionState.weakQueue = weakIndices.slice();
+  roleplaySessionState.showSummary = false;
+  dialogueSeqState.dlgId = dlgId;
+  dialogueSeqState.lineIdx = weakIndices[0];
+  dialogueSeqState.playing = false;
+  dialogueSeqState.paused = true;
+  dialogueSeqState.waitingForRoleplay = true;
+  render();
+  const curBubble = document.querySelector(`[data-dlg-bubble-idx="${weakIndices[0]}"]`);
+  if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
+}
+
+function renderRoleplaySummaryCard(d) {
+  if (!d || roleplaySessionState.dlgId !== d.id) return '';
+  const entries = Object.values(roleplaySessionState.scores).sort((a, b) => a.lineIndex - b.lineIndex);
+  if (!entries.length) return '';
+
+  if (!roleplaySessionState.showSummary) {
+    return `
+      <div class="flex justify-center pt-1">
+        <button type="button" onclick="toggleRoleplaySummary(true)" class="px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold text-teal-600 dark:text-teal-400">📊 ملخص جلسة النطق (${entries.length})</button>
+      </div>
+    `;
+  }
+
+  const avgScore = Math.round(entries.reduce((sum, e) => sum + (Number(e.score) || 0), 0) / entries.length);
+  const badgeCls = avgScore >= 80
+    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+    : (avgScore >= 50 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30');
+
+  const missMap = new Map();
+  entries.forEach(e => {
+    (e.missedWords || []).forEach(w => {
+      const clean = String(w || '').replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, '');
+      if (!clean) return;
+      const k = clean.toLowerCase();
+      const prev = missMap.get(k);
+      if (prev) prev.count += 1;
+      else missMap.set(k, { label: clean, count: 1 });
+    });
+  });
+  const topMissed = Array.from(missMap.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+  const weakCount = entries.filter(e => Number(e.score) < 80).length;
+
+  return `
+    <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5 animate-fade">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-extrabold">📊 ملخص جلسة النطق</span>
+          <span class="en-text px-2 py-0.5 rounded-full text-xs font-extrabold border ${badgeCls}">${avgScore}%</span>
+        </div>
+        <button type="button" onclick="toggleRoleplaySummary(false)" class="text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5">✕</button>
+      </div>
+      ${topMissed.length ? `
+        <div class="space-y-1">
+          <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400">أكثر الكلمات التي تحتاج تدريباً:</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${topMissed.map(m => `<span class="en-text px-2 py-0.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-[11px] font-bold">${escapeHtml(m.label)}</span>`).join('')}
+          </div>
+        </div>
+      ` : `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">أداء رائع! لا توجد كلمات ضائعة 👏</div>`}
+      ${weakCount > 0 ? `
+        <button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="replayWeakRoleplayLines(this.getAttribute('data-dlg-id'))" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">🔁 إعادة الأسطر الأضعف (${weakCount})</button>
+      ` : ''}
+    </div>
+  `;
 }
 
 function renderDialogueDetail(id) {
@@ -3413,7 +3562,7 @@ function renderDialogueDetail(id) {
           ? `<button type="button" data-audio-id="${escapeAttr(d.audioId)}" data-audio-title="${escapeAttr(d.title)}" onclick="playAudioFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">▶ تشغيل الصوت المرتبط (MP3)</button>`
           : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الاستيراد».</div>`
         }
-        ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ تشغيل الكل بتعدّد الأصوات</button>` : ''}
+        ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ شادوينغ بتعدّد الأصوات</button>` : ''}
       </div>
     `;
   } else if (activeDialogueTab === 'lines') {
@@ -3451,7 +3600,7 @@ function renderDialogueDetail(id) {
         ${lines.length ? `
           <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isSeqPlaying ? 'bg-amber-500 text-slate-950' : 'bg-teal-500 text-slate-950'}">
-              ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ تشغيل الكل')}
+              ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ شادوينغ')}
             </button>
             ${(isSeqPlaying || isSeqPaused) ? `<button type="button" onclick="stopDialogueSequence(true)" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500 text-white">⏹ إيقاف</button>` : ''}
           </div>
@@ -3516,13 +3665,14 @@ function renderDialogueDetail(id) {
                 ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold ${isBlurred ? 'shadow-blur' : ''}">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
                 ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
                 ${isBlurred ? `<div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">انقر على الفقاعة لإظهار السطر</div>` : ''}
-                ${(isRoleTurnNow || roleEvalRes) ? renderShadowFeedbackStripHtml(roleMicKey, isRoleTurnNow) : ''}
+                ${(isRoleTurnNow || roleEvalRes) ? renderShadowFeedbackStripHtml(roleMicKey, isRoleTurnNow, { dlgId: d.id, lineIdx: idx }) : ''}
                 ${isRoleTurnNow ? `
                   <div class="pt-1 flex items-center justify-between gap-1.5 flex-wrap">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-[11px] font-extrabold text-amber-600 dark:text-amber-300">🎤 دورك الآن</span>
                       ${canUseShadowMic() ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); toggleDialogueRoleMicFromBtn(this)" class="qabas-mic-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-[#24324a] bg-white dark:bg-[#131c2e] text-slate-800 dark:text-slate-100 ${isRoleMicActive ? 'is-listening' : ''}">${isRoleMicActive ? '⏹ إيقاف' : '🎤 انطق'}</button>` : ''}
                       ${roleHasAudio ? `<button type="button" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); playShadowRecordingFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">● سماع صوتي</button>` : ''}
+                      ${roleHasAudio ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); playDialogueABFromBtn(this)" class="qabas-ab-btn en-text px-2 py-1 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold" title="مقارنة الصوت الأصلي مع صوتك">A/B</button>` : ''}
                     </div>
                     <button type="button" onclick="event.stopPropagation(); resumeDialogueSequence()" class="px-3 py-1 rounded-lg text-[11px] font-extrabold transition ${rolePassed ? 'bg-emerald-500 text-slate-950 ring-2 ring-emerald-300' : 'bg-teal-500 text-slate-950'}">متابعة ←</button>
                   </div>
@@ -3532,6 +3682,7 @@ function renderDialogueDetail(id) {
           `;
         }).join('')}
       </div>
+      ${renderRoleplaySummaryCard(d)}
       ${d.note ? `<div class="p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs text-slate-500 dark:text-[#94a3b8]">💡 ${escapeHtml(d.note)}</div>` : ''}
     `;
   } else if (activeDialogueTab === 'words') {
