@@ -4938,9 +4938,11 @@ function renderSettings() {
         }
       }
       const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim()) || inheritedSyncUrl || '127.0.0.1:8765';
-      const audioStats = (typeof countMissingAudioForAccent === 'function')
-        ? countMissingAudioForAccent(settings.dialect)
-        : { total: 0, cached: 0, missing: 0 };
+      const audioStats = (typeof countLocalDiskAudioForAccent === 'function')
+        ? countLocalDiskAudioForAccent(settings.dialect)
+        : ((typeof countMissingAudioForAccent === 'function')
+          ? countMissingAudioForAccent(settings.dialect)
+          : { total: 0, cached: 0, missing: 0 });
       const isLocalConnected = localTts.ok === true;
       devSectionHtml = `
         <section id="developerOptionsSection" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/45 space-y-4">
@@ -4980,13 +4982,17 @@ function renderSettings() {
                   <span class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">${escapeHtml(settings.dialect)}</span>
                 </div>
                 <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                  <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div class="font-extrabold">${audioStats.total}</div></div>
-                  <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div class="font-extrabold text-emerald-500">${audioStats.cached}</div></div>
-                  <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div class="font-extrabold text-amber-500">${audioStats.missing}</div></div>
+                  <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div id="ownerAudioTotal" class="font-extrabold">${audioStats.total}</div></div>
+                  <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div id="ownerAudioCached" class="font-extrabold text-emerald-500">${audioStats.cached}</div></div>
+                  <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div id="ownerAudioMissing" class="font-extrabold text-amber-500">${audioStats.missing}</div></div>
                 </div>
                 <div class="grid grid-cols-3 gap-2">
                   <button type="button" onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${escapeHtml(settings.dialect)})</button>
                   <button type="button" onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="syncLocalDiskAudioState()" class="py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold">🔄 مزامنة من القرص</button>
+                  <button type="button" onclick="startLocalBatchTts({ forceRegenerate: true })" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[11px] font-extrabold">♻️ إعادة التوليد القسري</button>
                 </div>
                 <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
               </div>

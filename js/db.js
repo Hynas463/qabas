@@ -1181,6 +1181,84 @@ function updateVoicePanel() {
 /*************************************************************************
  * 6b. LOCAL TTS SERVER (http://127.0.0.1:8765 — GET /health, POST /tts)
  *************************************************************************/
+function sanitizeLocalAudioCardId(cardId) {
+  const cleaned = String(cardId || '').trim().replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^\.+/, '');
+  return cleaned || 'c_item';
+}
+
+function ensureLocalDiskKeys() {
+  if (!localTts.diskKeys) localTts.diskKeys = { 'en-GB': new Set(), 'en-US': new Set() };
+  if (!(localTts.diskKeys['en-GB'] instanceof Set)) localTts.diskKeys['en-GB'] = new Set();
+  if (!(localTts.diskKeys['en-US'] instanceof Set)) localTts.diskKeys['en-US'] = new Set();
+  return localTts.diskKeys;
+}
+
+function hasLocalDiskAudio(cardId, accent = settings.dialect) {
+  const acc = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  const map = ensureLocalDiskKeys()[acc];
+  const raw = String(cardId || '').trim();
+  if (!raw) return false;
+  return map.has(raw) || map.has(sanitizeLocalAudioCardId(raw));
+}
+
+function countLocalDiskAudioForAccent(accent = settings.dialect) {
+  const acc = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  if (localTts.ok === true && localTts.diskLoaded) {
+    const targets = (typeof getAllTtsTargets === 'function') ? getAllTtsTargets() : [];
+    let missing = 0;
+    const seen = new Set();
+    for (const t of targets) {
+      if (!t || !t.cardId || !t.text) continue;
+      const cleanText = String(t.text).trim();
+      if (!cleanText) continue;
+      const key = buildTtsCacheKey(t.cardId, acc, cleanText);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!hasLocalDiskAudio(t.cardId, acc)) missing += 1;
+    }
+    return { total: seen.size, missing, cached: Math.max(0, seen.size - missing), accent: acc, source: 'disk' };
+  }
+  const res = countMissingAudioForAccent(acc);
+  return { ...res, source: 'idb' };
+}
+
+async function fetchLocalDiskAudioIndex(force = false) {
+  if (!settings.localTtsEnabled || localTts.ok !== true) return false;
+  const age = Date.now() - (localTts.diskCheckedAt || 0);
+  if (!force && localTts.diskLoaded && age < 15000) return true;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3500);
+  try {
+    const r = await fetch(LOCAL_TTS_URL + '/audio/status', { signal: ctrl.signal });
+    if (!r.ok) return false;
+    const j = await r.json();
+    if (!j || !j.ok || !j.accents) return false;
+    const diskKeys = ensureLocalDiskKeys();
+    ['en-GB', 'en-US'].forEach(acc => {
+      const list = Array.isArray(j.accents[acc]?.keys) ? j.accents[acc].keys : [];
+      diskKeys[acc] = new Set(list);
+    });
+    localTts.diskLoaded = true;
+    localTts.diskCheckedAt = Date.now();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function syncLocalDiskAudioState() {
+  if (!settings.localTtsEnabled) { showToast('فعّل الخادم المحلي من الإعدادات أولاً'); return; }
+  const ok = await checkLocalTts(true);
+  if (!ok) { showToast('الخادم المحلي غير متاح'); return; }
+  await fetchLocalDiskAudioIndex(true);
+  if (typeof refreshTtsCacheIndex === 'function') refreshTtsCacheIndex();
+  updateLocalTtsBox();
+  const st = countLocalDiskAudioForAccent(settings.dialect);
+  showToast(`تمت المزامنة من القرص (${st.accent}): ${st.cached} محفوظ • ${st.missing} ناقص ✓`, 3500);
+}
+
 async function checkLocalTts(force = false) {
   if (!settings.localTtsEnabled) return false;
   const age = Date.now() - localTts.checkedAt;
@@ -1204,15 +1282,24 @@ async function checkLocalTts(force = false) {
   }
   clearTimeout(timer);
   localTts.checkedAt = Date.now();
+  if (localTts.ok) {
+    await fetchLocalDiskAudioIndex(force);
+  } else {
+    localTts.diskLoaded = false;
+  }
   updateLocalTtsBox();
   return !!localTts.ok;
 }
 
-async function fetchLocalTtsBlob(text, accent, voice = '') {
+async function fetchLocalTtsBlob(text, accent, voice = '', opts = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   const bodyObj = { text, accent, rate: '+0%' };
   if (voice) bodyObj.voice = voice;
+  if (opts && opts.cardId) {
+    bodyObj.cardId = String(opts.cardId).trim();
+    bodyObj.saveToDisk = opts.saveToDisk !== false;
+  }
   try {
     const r = await fetch(LOCAL_TTS_URL + '/tts', {
       method: 'POST',
@@ -1226,6 +1313,7 @@ async function fetchLocalTtsBlob(text, accent, voice = '') {
     return { ok: true, blob: (b.type || '').startsWith('audio/') ? b : new Blob([b], { type: 'audio/mpeg' }) };
   } catch {
     localTts.ok = false;
+    localTts.diskLoaded = false;
     localTts.checkedAt = Date.now();
     localTts.info = 'انقطع الاتصال بالخادم';
     updateLocalTtsBox();
@@ -1239,12 +1327,14 @@ function renderLocalTtsBoxInner() {
     : localTts.ok === true ? ['متصل ✓', 'bg-emerald-500/15 text-emerald-500']
     : localTts.ok === false ? ['غير متاح', 'bg-rose-500/15 text-rose-500']
     : ['لم يُفحص بعد', 'bg-amber-500/15 text-amber-500'];
+  const diskStats = (localTts.ok === true) ? countLocalDiskAudioForAccent(settings.dialect) : null;
   return `
     <div class="flex items-center justify-between gap-2">
       <span class="en-text text-[11px] opacity-80">${LOCAL_TTS_URL}</span>
       <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${st[1]}">● ${st[0]}</span>
     </div>
     ${localTts.info ? `<div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">${escapeHtml(localTts.info)}</div>` : ''}
+    ${diskStats ? `<div class="text-[11px] font-bold text-slate-600 dark:text-[#cbd5e1]">ملفات القرص (${escapeHtml(diskStats.accent)}): <span class="text-emerald-500">${diskStats.cached} محفوظ</span> • <span class="text-amber-500">${diskStats.missing} ناقص</span> / ${diskStats.total}</div>` : ''}
     <div class="grid grid-cols-2 gap-2">
       <button onclick="checkLocalTts(true).then(ok => showToast(ok ? 'الخادم المحلي يعمل ✓' : 'الخادم المحلي غير متاح'))" class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">فحص الخادم المحلي</button>
       <button onclick="settings.localTtsEnabled=!settings.localTtsEnabled; persistSettings(); updateLocalTtsBox()" class="py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">${on ? 'تعطيل الاستخدام' : 'تفعيل الاستخدام'}</button>
@@ -1267,10 +1357,20 @@ function updateLocalTtsBox() {
     ownerBadge.textContent = isConnected ? '● متصل' : 'محلي فقط';
     ownerBadge.className = `text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}`;
   }
+  const tEl = document.getElementById('ownerAudioTotal');
+  const cEl = document.getElementById('ownerAudioCached');
+  const mEl = document.getElementById('ownerAudioMissing');
+  if (tEl || cEl || mEl) {
+    const st = countLocalDiskAudioForAccent(settings.dialect);
+    if (tEl) tEl.textContent = String(st.total);
+    if (cEl) cEl.textContent = String(st.cached);
+    if (mEl) mEl.textContent = String(st.missing);
+  }
 }
 
-async function startLocalBatchTts() {
+async function startLocalBatchTts(opts = {}) {
   if (localBatch.running) return;
+  const forceRegenerate = !!(opts && opts.forceRegenerate);
   const setMsg = (m, acc = '') => {
     if (acc && localBatch.msgs) localBatch.msgs[acc] = m;
     else localBatch.msg = m;
@@ -1284,32 +1384,53 @@ async function startLocalBatchTts() {
   };
   if (!settings.localTtsEnabled) { showToast('فعّل الخادم المحلي من الإعدادات أولاً'); return; }
   if (!db) { showToast('IndexedDB غير متاح في هذا المتصفح'); return; }
-  setMsg('جارٍ فحص الخادم المحلي…');
+  const accent = settings.dialect;
+  if (forceRegenerate && !confirm(`هل تريد إعادة توليد كل المقاطع (${accent}) قسرياً واستبدالها على القرص وفي الكاش؟`)) return;
+  setMsg('جارٍ فحص الخادم المحلي وملفات القرص…');
   if (!(await checkLocalTts(true))) {
     setMsg(`الخادم المحلي غير متاح على ${LOCAL_TTS_URL} — شغّل start_qabas_server.bat ثم أعد المحاولة.`);
     return;
   }
-  const accent = settings.dialect;
-  const todo = getAllTtsTargets().filter(t => !ttsCachedKeys.has(buildTtsCacheKey(t.cardId, accent, t.text)));
-  if (!todo.length) { setMsg(`كل المقاطع (${accent}) موجودة محلياً ✓`, accent); return; }
+  const diskReady = await fetchLocalDiskAudioIndex(true);
+  const allTargets = getAllTtsTargets();
+  const todo = forceRegenerate
+    ? allTargets
+    : allTargets.filter(t => diskReady
+        ? !hasLocalDiskAudio(t.cardId, accent)
+        : !ttsCachedKeys.has(buildTtsCacheKey(t.cardId, accent, t.text)));
+  if (!todo.length) {
+    updateLocalTtsBox();
+    setMsg(`كل المقاطع (${accent}) موجودة على القرص ✓`, accent);
+    return;
+  }
   localBatch.running = true; localBatch.cancel = false;
+  const diskKeys = ensureLocalDiskKeys()[accent];
   let ok = 0, fail = 0, consecutive = 0, aborted = false;
   for (let i = 0; i < todo.length; i++) {
     if (localBatch.cancel) break;
     const t = todo[i];
-    const res = await fetchLocalTtsBlob(String(t.text).trim(), accent);
+    const cleanText = String(t.text).trim();
+    const res = await fetchLocalTtsBlob(cleanText, accent, '', { cardId: t.cardId, saveToDisk: true });
     if (res.ok && res.blob) {
+      const cacheKey = buildTtsCacheKey(t.cardId, accent, cleanText);
       const saved = await idbPutTtsCache({
-        key: buildTtsCacheKey(t.cardId, accent, t.text),
+        key: cacheKey,
         cardId: t.cardId,
         accent,
-        text: String(t.text).trim(),
+        text: cleanText,
         blob: res.blob,
         size: res.blob.size,
         createdAt: new Date().toISOString(),
         source: 'local-server'
       });
-      if (saved) { ok++; consecutive = 0; } else { fail++; }
+      if (saved) {
+        ttsCachedKeys.add(cacheKey);
+        if (diskKeys) {
+          diskKeys.add(String(t.cardId));
+          diskKeys.add(sanitizeLocalAudioCardId(t.cardId));
+        }
+        ok++; consecutive = 0;
+      } else { fail++; }
     } else {
       fail++; consecutive++;
       if (consecutive >= 3) { aborted = true; break; }
@@ -1317,10 +1438,15 @@ async function startLocalBatchTts() {
     setMsg(`جارٍ التوليد (${accent})… ${i + 1} / ${todo.length} • نجح ${ok} • فشل ${fail}`, accent);
   }
   localBatch.running = false;
+  if (ok > 0) {
+    try { await fetch(LOCAL_TTS_URL + '/audio/reindex', { method: 'POST' }); } catch {}
+  }
+  await fetchLocalDiskAudioIndex(true);
   refreshTtsCacheIndex();
   checkStorageStatus(false);
+  updateLocalTtsBox();
   setMsg(`${aborted ? 'توقّف بعد 3 إخفاقات متتالية' : localBatch.cancel ? 'تم الإيقاف' : 'اكتمل'}: ${ok} محفوظ • ${fail} فشل • (${accent})`, accent);
-  showToast(ok ? `تم حفظ ${ok} مقطع من الخادم المحلي ✓` : 'لم يُحفظ أي مقطع', 3500);
+  showToast(ok ? `تم حفظ ${ok} مقطع على القرص والكاش ✓` : 'لم يُحفظ أي مقطع', 3500);
 }
 
 const TTSEngine = {

@@ -1396,6 +1396,19 @@ class QabasHandler(BaseHTTPRequestHandler):
                 self._send(200, fh.read(), ctype)
         elif path == "/health":
             self._json(200, {"status": "ok", "voices": DEFAULT_VOICES, "app": find_latest_app()})
+        elif path == "/audio/status":
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            req_acc = (qs.get("accent") or [None])[0]
+            target_accents = [req_acc] if req_acc in SUPPORTED_AUDIO_ACCENTS else list(SUPPORTED_AUDIO_ACCENTS)
+            accents_data = {}
+            for acc in target_accents:
+                entries = _list_valid_audio_mp3s(acc)
+                items_map = _build_audio_map_items(entries, acc)
+                accents_data[acc] = {
+                    "count": len(entries),
+                    "keys": sorted(items_map.keys()),
+                }
+            self._json(200, {"ok": True, "accents": accents_data})
         elif path == "/imports/pending":
             files, errors = list_pending_imports()
             self._json(200, {"files": files, "errors": errors})
@@ -1413,6 +1426,12 @@ class QabasHandler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/tts":
             self._handle_tts()
+        elif path == "/audio/reindex":
+            try:
+                res = reindex_audio_pack()
+                self._json(200, {"ok": True, "count": res.get("count", 0), "updated": bool(res.get("updated"))})
+            except Exception as exc:  # noqa: BLE001
+                self._json(500, {"ok": False, "error": str(exc)[:200]})
         elif path == "/sync":
             self._handle_sync()
         elif path == "/publish-pack":
@@ -1517,9 +1536,22 @@ class QabasHandler(BaseHTTPRequestHandler):
             accent = data.get("accent") or "en-GB"
             voice = (data.get("voice") or DEFAULT_VOICES.get(accent, DEFAULT_VOICES["en-GB"])).strip()
             rate = (data.get("rate") or "+0%").strip()
+            card_id = str(data.get("cardId") or "").strip()
+            save_to_disk = bool(data.get("saveToDisk")) or bool(card_id)
             if not text:
                 raise ValueError("Text is required")
             mp3_bytes = asyncio.run(synthesize_mp3(text, voice, rate))
+            if save_to_disk and card_id and accent in SUPPORTED_AUDIO_ACCENTS and mp3_bytes:
+                stem = _sanitize_audio_id(card_id).lstrip(".")
+                if stem:
+                    target_dir = os.path.abspath(os.path.join(PACKS_AUDIO_DIR, accent))
+                    os.makedirs(target_dir, exist_ok=True)
+                    final_path = os.path.abspath(os.path.join(target_dir, f"{stem}.mp3"))
+                    if final_path.startswith(target_dir + os.sep):
+                        tmp_path = final_path + ".bg.tmp"
+                        with open(tmp_path, "wb") as fh:
+                            fh.write(mp3_bytes)
+                        os.replace(tmp_path, final_path)
             self._send(200, mp3_bytes, "audio/mpeg")
         except Exception as exc:  # noqa: BLE001
             self._json(400, {"error": str(exc)})
