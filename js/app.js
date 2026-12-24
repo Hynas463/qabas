@@ -422,6 +422,84 @@ function lockDevOptions() {
 }
 
 const PUBLIC_ARCHIVE_SECTIONS = ['sentences', 'words', 'dialogues', 'tenses'];
+let ownerArchiveToolsMsg = '';
+
+function getPublicArchiveCategories(sec) {
+  if (sec === 'sentences' || sec === 'dialogues') {
+    return (typeof SENTENCE_GROUPS !== 'undefined' && Array.isArray(SENTENCE_GROUPS))
+      ? SENTENCE_GROUPS.map(g => ({ id: g.id, label: g.label, icon: g.icon || '' }))
+      : [];
+  }
+  if (sec === 'words') {
+    return (typeof WORD_GROUPS !== 'undefined' && Array.isArray(WORD_GROUPS))
+      ? WORD_GROUPS.map(g => ({ id: g.id, label: g.label, icon: g.icon || '' }))
+      : [];
+  }
+  if (sec === 'tenses') {
+    return (typeof GRAMMAR_CATEGORIES !== 'undefined' && Array.isArray(GRAMMAR_CATEGORIES))
+      ? GRAMMAR_CATEGORIES.map(c => ({ id: c.id, label: c.label, icon: c.icon || '' }))
+      : [];
+  }
+  return [];
+}
+
+function resolvePublicArchiveGrammarCategory(it) {
+  const cats = getPublicArchiveCategories('tenses');
+  if (!cats.length || !it) return '';
+  const candidates = [it.category, it.group, it.topic].map(v => String(v || '').trim()).filter(Boolean);
+  for (const val of candidates) {
+    const low = val.toLowerCase();
+    const byId = cats.find(c => c.id.toLowerCase() === low);
+    if (byId) return byId.id;
+    const byLabel = cats.find(c => c.label.toLowerCase() === low);
+    if (byLabel) return byLabel.id;
+  }
+  const joined = candidates.join(' ');
+  if (/أزمن|زمن|مضارع|ماضي|مستقبل|tense/i.test(joined)) return 'tenses';
+  if (/تركيب|جمل|سؤال|نفي|إثبات|structure|question/i.test(joined)) return 'sentence_structure';
+  if (/ناقص|modal|can|should|must|might/i.test(joined)) return 'modals';
+  if (/أدوا|أسماء|معدود|article|noun/i.test(joined)) return 'articles_nouns';
+  if (/جر|ربط|روابط|preposition|conjunction/i.test(joined)) return 'prepositions';
+  if (/شرط|مقارن|تفضيل|conditional|clause|compar/i.test(joined)) return 'conditionals_clauses';
+  return '';
+}
+
+function resolvePublicArchiveItemCategories(sec, it) {
+  if (!it) return [];
+  if (sec === 'sentences') {
+    const groups = (typeof getCardGroups === 'function') ? getCardGroups(it) : [];
+    const valid = groups.filter(g => typeof SENTENCE_GROUP_SET !== 'undefined' && SENTENCE_GROUP_SET.has(g));
+    return [...new Set(valid)];
+  }
+  if (sec === 'dialogues') {
+    const grp = (typeof resolveDialogueGroup === 'function') ? resolveDialogueGroup(it) : '';
+    return (grp && typeof SENTENCE_GROUP_SET !== 'undefined' && SENTENCE_GROUP_SET.has(grp)) ? [grp] : [];
+  }
+  if (sec === 'words') {
+    const grp = (typeof resolveWordGroup === 'function') ? resolveWordGroup(it) : '';
+    return (grp && typeof WORD_GROUP_SET !== 'undefined' && WORD_GROUP_SET.has(grp)) ? [grp] : [];
+  }
+  if (sec === 'tenses') {
+    const cat = resolvePublicArchiveGrammarCategory(it);
+    return cat ? [cat] : [];
+  }
+  return [];
+}
+
+function getPublicArchiveCategoryCounts(sec) {
+  const counts = new Map();
+  const cats = getPublicArchiveCategories(sec);
+  cats.forEach(c => counts.set(String(c.id).trim().toLowerCase(), 0));
+  const list = Array.isArray(items?.[sec]) ? items[sec] : [];
+  list.forEach(it => {
+    const itemCats = resolvePublicArchiveItemCategories(sec, it);
+    itemCats.forEach(catId => {
+      const k = String(catId).trim().toLowerCase();
+      if (counts.has(k)) counts.set(k, (counts.get(k) || 0) + 1);
+    });
+  });
+  return counts;
+}
 
 function loadPublicArchiveFilter() {
   try {
@@ -445,10 +523,11 @@ function isPublicArchiveSectionEnabled(sec, filter) {
   return f.sections?.[sec] !== false;
 }
 
-function isPublicArchiveTopicSelected(sec, topic, filter) {
+function isPublicArchiveTopicSelected(sec, catId, filter) {
   const f = filter || loadPublicArchiveFilter();
   if (f.sections?.[sec] === false) return false;
-  const key = String(topic || 'عام').trim().toLowerCase() || 'عام';
+  const key = String(catId || '').trim().toLowerCase();
+  if (!key) return false;
   return f.topics?.[sec]?.[key] !== false;
 }
 
@@ -456,25 +535,26 @@ function togglePublicArchiveSection(sec, checked) {
   if (!PUBLIC_ARCHIVE_SECTIONS.includes(sec)) return;
   const f = loadPublicArchiveFilter();
   f.sections[sec] = !!checked;
-  if (!f.topics[sec] || typeof f.topics[sec] !== 'object') f.topics[sec] = {};
-  const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
-  secTopics.forEach(t => {
-    const key = String(t || 'عام').trim().toLowerCase() || 'عام';
+  f.topics[sec] = {};
+  const cats = getPublicArchiveCategories(sec);
+  cats.forEach(c => {
+    const key = String(c.id).trim().toLowerCase();
     f.topics[sec][key] = !!checked;
   });
   savePublicArchiveFilter(f);
   refreshPublicArchivePublisherBox();
 }
 
-function togglePublicArchiveTopic(sec, topic, checked) {
+function togglePublicArchiveTopic(sec, catId, checked) {
   if (!PUBLIC_ARCHIVE_SECTIONS.includes(sec)) return;
   const f = loadPublicArchiveFilter();
   if (!f.topics[sec] || typeof f.topics[sec] !== 'object') f.topics[sec] = {};
-  const key = String(topic || 'عام').trim().toLowerCase() || 'عام';
+  const key = String(catId || '').trim().toLowerCase();
+  if (!key) return;
   f.topics[sec][key] = !!checked;
-  const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
-  const anyChecked = secTopics.some(t => {
-    const k = String(t || 'عام').trim().toLowerCase() || 'عام';
+  const cats = getPublicArchiveCategories(sec);
+  const anyChecked = cats.some(c => {
+    const k = String(c.id).trim().toLowerCase();
     return f.topics[sec][k] !== false;
   });
   f.sections[sec] = anyChecked;
@@ -487,9 +567,9 @@ function setAllPublicArchiveTopics(checked) {
   PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
     f.sections[sec] = !!checked;
     f.topics[sec] = {};
-    const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
-    secTopics.forEach(t => {
-      const key = String(t || 'عام').trim().toLowerCase() || 'عام';
+    const cats = getPublicArchiveCategories(sec);
+    cats.forEach(c => {
+      const key = String(c.id).trim().toLowerCase();
       f.topics[sec][key] = !!checked;
     });
   });
@@ -502,9 +582,16 @@ function buildSelectivePublicPackPayload() {
   const cleanItems = { sentences: [], words: [], dialogues: [], tenses: [] };
   PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
     const list = Array.isArray(items?.[sec]) ? items[sec] : [];
+    const secCats = getPublicArchiveCategories(sec);
+    const allCatsSelected = isPublicArchiveSectionEnabled(sec, filter)
+      && secCats.length > 0
+      && secCats.every(c => isPublicArchiveTopicSelected(sec, c.id, filter));
     list.forEach(it => {
-      const topic = String(it?.topic || 'عام').trim() || 'عام';
-      if (!isPublicArchiveTopicSelected(sec, topic, filter)) return;
+      const itemCats = resolvePublicArchiveItemCategories(sec, it);
+      const isSelected = itemCats.length
+        ? itemCats.some(catId => isPublicArchiveTopicSelected(sec, catId, filter))
+        : allCatsSelected;
+      if (!isSelected) return;
       const clean = sec === 'dialogues'
         ? (typeof sanitizePackDialogue === 'function' ? sanitizePackDialogue(it) : null)
         : (typeof sanitizePackCard === 'function' ? sanitizePackCard(it, sec) : null);
@@ -538,19 +625,19 @@ function renderPublicArchivePublisherInner() {
 
   const sectionsHtml = PUBLIC_ARCHIVE_SECTIONS.map(sec => {
     const meta = SECTION_META?.[sec] || { label: sec, icon: '📁' };
-    const secTopics = (typeof getSectionTopics === 'function') ? getSectionTopics(sec) : ['عام'];
-    const topicCounts = (typeof getSectionTopicCounts === 'function') ? getSectionTopicCounts(sec) : new Map();
-    const secChecked = isPublicArchiveSectionEnabled(sec, filter) && secTopics.some(t => isPublicArchiveTopicSelected(sec, t, filter));
+    const secCats = getPublicArchiveCategories(sec);
+    const catCounts = getPublicArchiveCategoryCounts(sec);
+    const secChecked = isPublicArchiveSectionEnabled(sec, filter) && secCats.some(c => isPublicArchiveTopicSelected(sec, c.id, filter));
     const secSelectedCount = preview.counts[sec] || 0;
     const secTotalCount = (items?.[sec] || []).length;
 
-    const topicsHtml = secTopics.map(t => {
-      const checked = isPublicArchiveTopicSelected(sec, t, filter);
-      const cnt = topicCounts.get(String(t || 'عام').trim().toLowerCase() || 'عام') || 0;
+    const catsHtml = secCats.map(c => {
+      const checked = isPublicArchiveTopicSelected(sec, c.id, filter);
+      const cnt = catCounts.get(String(c.id).trim().toLowerCase()) || 0;
       return `
         <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer select-none transition ${checked ? 'bg-teal-500/15 border-teal-500/40 text-teal-700 dark:text-teal-300' : 'bg-slate-100 dark:bg-[#0b1220] border-slate-200 dark:border-[#24324a] text-slate-500 dark:text-slate-400'}">
-          <input type="checkbox" class="accent-teal-500" data-sec="${escapeAttr(sec)}" data-topic="${escapeAttr(t)}" ${checked ? 'checked' : ''} onchange="togglePublicArchiveTopic(this.dataset.sec, this.dataset.topic, this.checked)" />
-          <span>${escapeHtml(t)}</span>
+          <input type="checkbox" class="accent-teal-500" data-sec="${escapeAttr(sec)}" data-topic="${escapeAttr(c.id)}" ${checked ? 'checked' : ''} onchange="togglePublicArchiveTopic(this.dataset.sec, this.dataset.topic, this.checked)" />
+          <span>${c.icon ? `${escapeHtml(c.icon)} ` : ''}${escapeHtml(c.label)}</span>
           <span class="text-[10px] opacity-75">(${cnt})</span>
         </label>
       `;
@@ -565,7 +652,7 @@ function renderPublicArchivePublisherInner() {
           </span>
           <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${secSelectedCount} / ${secTotalCount}</span>
         </label>
-        <div class="flex flex-wrap gap-1.5">${topicsHtml}</div>
+        <div class="flex flex-wrap gap-1.5">${catsHtml}</div>
       </div>
     `;
   }).join('');
@@ -591,6 +678,132 @@ function renderPublicArchivePublisherInner() {
 function refreshPublicArchivePublisherBox() {
   const el = document.getElementById('publicArchivePublisherBox');
   if (el) el.innerHTML = renderPublicArchivePublisherInner();
+}
+
+function clearLocalArchiveAudioStoreAsync() {
+  return new Promise((resolve) => {
+    if (typeof db === 'undefined' || !db || typeof IDB_AUDIO_STORE === 'undefined') {
+      resolve();
+      return;
+    }
+    try {
+      const tx = db.transaction(IDB_AUDIO_STORE, 'readwrite');
+      tx.objectStore(IDB_AUDIO_STORE).clear();
+      tx.oncomplete = () => {
+        if (typeof audioList !== 'undefined' && Array.isArray(audioList)) audioList = [];
+        resolve();
+      };
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function clearLocalArchiveDataOnly() {
+  items = { sentences: [], words: [], dialogues: [], tenses: [] };
+  if (typeof persistItems === 'function') persistItems();
+  else if (typeof safeJsonSet === 'function' && typeof LS_KEYS !== 'undefined') safeJsonSet(LS_KEYS.items, items);
+
+  if (typeof installedPacks !== 'undefined') {
+    installedPacks = {};
+    if (typeof persistInstalledPacks === 'function') persistInstalledPacks();
+  }
+  if (typeof setStoredContentVersion === 'function') {
+    setStoredContentVersion(0);
+  }
+  await clearLocalArchiveAudioStoreAsync();
+
+  activeSentenceGroup = null;
+  activeWordGroup = null;
+  activeWordLevel = null;
+  activeDialogueGroup = null;
+  cachedShuffleKey = '';
+  cachedShuffleIds = [];
+  if (typeof checkStorageStatus === 'function') {
+    try { checkStorageStatus(false); } catch {}
+  }
+}
+
+async function confirmClearLocalArchive() {
+  const totalNow = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+  const ok1 = confirm(
+    `⚠️ تنبيه (1/2): سيتم مسح جميع البطاقات والأرشيف المحلي (${totalNow} عنصر) من هذا الجهاز.\n` +
+    'لن تتأثر الإعدادات أو رابط الخادم المحلي أو جلسة Supabase أو تقدّم القواعد.\n\nهل تريد المتابعة؟'
+  );
+  if (!ok1) return;
+  const ok2 = confirm(
+    '🛑 تأكيد نهائي (2/2): هل أنت متأكد تماماً من مسح الأرشيف المحلي بالكامل؟\n' +
+    'لا يمكن التراجع عن هذه العملية إلا باستيراد نسخة احتياطية.'
+  );
+  if (!ok2) return;
+
+  await clearLocalArchiveDataOnly();
+  ownerArchiveToolsMsg = 'تم مسح الأرشيف المحلي بالكامل (0 بطاقة) مع الحفاظ على الإعدادات وتقدّم القواعد ✓';
+  refreshPublicArchivePublisherBox();
+  render();
+  showToast('تم مسح الأرشيف المحلي بالكامل ✓', 4000);
+}
+
+async function handleOwnerReplaceImportPack(ev) {
+  const input = ev && ev.target;
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      showToast('ملف JSON غير صالح أو تالف.', 3600);
+      return;
+    }
+
+    const container = (!Array.isArray(parsed) && parsed && typeof parsed === 'object')
+      ? (parsed.items && typeof parsed.items === 'object' && !Array.isArray(parsed.items)
+        ? parsed.items
+        : (parsed.sections && typeof parsed.sections === 'object' && !Array.isArray(parsed.sections)
+          ? parsed.sections
+          : parsed))
+      : null;
+
+    const isPack = (typeof isContentPackPayload === 'function' && isContentPackPayload(parsed))
+      || !!(container && ['sentences', 'words', 'dialogues', 'tenses', 'academic'].some(k => Array.isArray(container[k])));
+    if (!isPack) {
+      showToast('الملف ليس حزمة محتوى صالحة (qabas-content-pack).', 3800);
+      return;
+    }
+
+    const previewCounts = ['sentences', 'words', 'dialogues', 'tenses', 'academic']
+      .reduce((acc, k) => acc + (Array.isArray(container?.[k]) ? container[k].length : 0), 0);
+    const ok = confirm(
+      `⚠️ استيراد بالاستبدال الكامل:\n` +
+      `سيتم مسح الأرشيف المحلي الحالي بالكامل ثم استيراد الحزمة الجديدة (${previewCounts} عنصر) من «${file.name}».\n` +
+      'لن تتأثر الإعدادات أو رابط الخادم المحلي أو جلسة Supabase أو تقدّم القواعد.\n\nهل تريد المتابعة؟'
+    );
+    if (!ok) return;
+
+    await clearLocalArchiveDataOnly();
+    const okImport = (typeof mergeContentPackPayload === 'function')
+      ? mergeContentPackPayload(parsed, file.name, { silentToast: true })
+      : false;
+    if (!okImport) {
+      ownerArchiveToolsMsg = 'تعذّر استيراد الحزمة بعد التصفير — تأكد من بنية ملف JSON.';
+      refreshPublicArchivePublisherBox();
+      render();
+      return;
+    }
+
+    const newTotal = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+    ownerArchiveToolsMsg = `تم الاستبدال الكامل واستيراد ${newTotal} عنصر من «${file.name}» ✓`;
+    refreshPublicArchivePublisherBox();
+    render();
+    showToast(`تم الاستبدال الكامل بنجاح (${newTotal} عنصر) ✓`, 4600);
+  } catch (err) {
+    showToast('تعذّرت قراءة ملف الحزمة.', 3600);
+  } finally {
+    if (input) input.value = '';
+  }
 }
 
 async function publishPublicArchivePack() {
@@ -1827,7 +2040,19 @@ function renderGlobalReviewTab() {
 }
 
 function renderHome() {
-  const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
+  const totalItems = Object.values(items || {}).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
+  const emptyStateHtml = totalItems === 0 ? `
+      <div id="homeEmptyStateCard" class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
+        <div class="space-y-1">
+          <div class="font-extrabold text-sm sm:text-base">مكتبتك فارغة حالياً (0 بطاقات)</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">ابدأ باستيراد حزمة بطاقات من جهازك أو افتح «بطاقات جديدة» لتنزيل المحتوى المتاح.</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="archiveTab='import'; navigate('archive')" class="py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">📤 استيراد محتوى</button>
+          <button type="button" onclick="fetchNewCardsFromDrawer()" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold active:scale-95 transition">✨ بطاقات جديدة</button>
+        </div>
+      </div>
+  ` : '';
   return `
     <div class="space-y-4 animate-fade">
       <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
@@ -1838,6 +2063,7 @@ function renderHome() {
         </div>
         <div class="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-500/30 text-2xl flex items-center justify-center shrink-0">🔥</div>
       </div>
+      ${emptyStateHtml}
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${Object.entries(SECTION_META).map(([key, m]) => {
@@ -2382,11 +2608,65 @@ function markCardStudied(sec, cardId) {
   showToast(`أُضيفت للمراجعة — أول موعد: غداً (${firstDue}) ✓`);
 }
 
+function toggleEmptyGroupsSection(key) {
+  if (key === 'sentences') sentenceEmptyGroupsOpen = !sentenceEmptyGroupsOpen;
+  else if (key === 'words') wordEmptyGroupsOpen = !wordEmptyGroupsOpen;
+  else if (key === 'dialogues') dialogueEmptyGroupsOpen = !dialogueEmptyGroupsOpen;
+  render();
+}
+
+function isEmptyGroupsSectionOpen(key) {
+  if (key === 'sentences') return !!sentenceEmptyGroupsOpen;
+  if (key === 'words') return !!wordEmptyGroupsOpen;
+  if (key === 'dialogues') return !!dialogueEmptyGroupsOpen;
+  return false;
+}
+
+function renderGroupedCardsWithEmptyToggle(entries, renderCardFn, opts = {}) {
+  const list = Array.isArray(entries) ? entries : [];
+  const stateKey = String(opts.stateKey || 'sentences');
+  const emptyFallbackText = opts.emptyFallbackText || 'لا توجد بطاقات بعد.';
+  const gridClass = opts.gridClass || 'grid grid-cols-1 sm:grid-cols-2 gap-2.5';
+  const pop = list.filter(x => (x?.total || 0) > 0);
+  const empty = list.filter(x => (x?.total || 0) === 0);
+  const isOpen = isEmptyGroupsSectionOpen(stateKey);
+  return `
+    ${pop.length
+      ? `<div class="${gridClass}">${pop.map(renderCardFn).join('')}</div>`
+      : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">${escapeHtml(emptyFallbackText)}</div>`}
+    ${empty.length ? `
+      <button type="button" data-empty-toggle="${escapeAttr(stateKey)}" onclick="toggleEmptyGroupsSection(this.dataset.emptyToggle)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+        <span>فئات فارغة (${empty.length})</span>
+        <span>${isOpen ? '▴' : '▾'}</span>
+      </button>
+      ${isOpen ? `<div class="${gridClass}">${empty.map(renderCardFn).join('')}</div>` : ''}
+    ` : ''}
+  `;
+}
+
 function renderStudyTopicsView() {
   const allList = items[currentSection] || [];
   if (currentSection === 'sentences') {
     const hasSearch = !!sentenceGroupSearch.trim();
     const groupsSummary = getSentenceGroupsSummary();
+    const renderSentenceGroupCard = (g) => {
+      const pct = g.total > 0 ? Math.round((g.studiedCount / g.total) * 100) : 0;
+      return `
+        <button type="button" data-sentence-group="${escapeAttr(g.id)}" onclick="openSentenceGroupFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition space-y-2.5 active:scale-[0.99]">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} بطاقة</div>
+              </div>
+            </div>
+            <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
+          </div>
+          <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+        </button>
+      `;
+    };
     let mainBodyHtml = '';
     if (activeSentenceGroup) {
       const grpMeta = groupsSummary.find(g => g.id === activeSentenceGroup) || { id: activeSentenceGroup, label: activeSentenceGroup, icon: '📂', total: 0, studiedCount: 0, newCount: 0 };
@@ -2430,28 +2710,10 @@ function renderStudyTopicsView() {
         `}
       `;
     } else {
-      mainBodyHtml = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          ${groupsSummary.map(g => {
-            const pct = g.total > 0 ? Math.round((g.studiedCount / g.total) * 100) : 0;
-            return `
-              <button type="button" data-sentence-group="${escapeAttr(g.id)}" onclick="openSentenceGroupFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition space-y-2.5 active:scale-[0.99]">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
-                    <div class="min-w-0">
-                      <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
-                      <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} بطاقة</div>
-                    </div>
-                  </div>
-                  <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
-                </div>
-                <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      `;
+      mainBodyHtml = renderGroupedCardsWithEmptyToggle(groupsSummary, renderSentenceGroupCard, {
+        stateKey: 'sentences',
+        emptyFallbackText: 'لا توجد جمل بعد.'
+      });
     }
 
     return `
@@ -2557,18 +2819,10 @@ function renderStudyTopicsView() {
           `}
         `;
       } else {
-        const popLevels = levelsSummary.filter(l => l.total > 0);
-        const emptyLevels = levelsSummary.filter(l => l.total === 0);
-        mainBodyHtml = `
-          ${popLevels.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${popLevels.map(renderWordLevelCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد كلمات مطابقة للتصفية الحالية.</div>`}
-          ${emptyLevels.length ? `
-            <button type="button" onclick="wordEmptyGroupsOpen=!wordEmptyGroupsOpen; render()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-              <span>فئات فارغة (${emptyLevels.length})</span>
-              <span>${wordEmptyGroupsOpen ? '▴' : '▾'}</span>
-            </button>
-            ${wordEmptyGroupsOpen ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${emptyLevels.map(renderWordLevelCard).join('')}</div>` : ''}
-          ` : ''}
-        `;
+        mainBodyHtml = renderGroupedCardsWithEmptyToggle(levelsSummary, renderWordLevelCard, {
+          stateKey: 'words',
+          emptyFallbackText: 'لا توجد كلمات مطابقة للتصفية الحالية.'
+        });
       }
     } else {
       const groupsSummary = getWordGroupsSummary();
@@ -2614,18 +2868,10 @@ function renderStudyTopicsView() {
           `}
         `;
       } else {
-        const popGroups = groupsSummary.filter(g => g.total > 0);
-        const emptyGroups = groupsSummary.filter(g => g.total === 0);
-        mainBodyHtml = `
-          ${popGroups.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${popGroups.map(renderWordGroupCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد كلمات مطابقة للتصفية الحالية.</div>`}
-          ${emptyGroups.length ? `
-            <button type="button" onclick="wordEmptyGroupsOpen=!wordEmptyGroupsOpen; render()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-              <span>فئات فارغة (${emptyGroups.length})</span>
-              <span>${wordEmptyGroupsOpen ? '▴' : '▾'}</span>
-            </button>
-            ${wordEmptyGroupsOpen ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${emptyGroups.map(renderWordGroupCard).join('')}</div>` : ''}
-          ` : ''}
-        `;
+        mainBodyHtml = renderGroupedCardsWithEmptyToggle(groupsSummary, renderWordGroupCard, {
+          stateKey: 'words',
+          emptyFallbackText: 'لا توجد كلمات مطابقة للتصفية الحالية.'
+        });
       }
     }
 
@@ -3260,18 +3506,10 @@ function renderDialoguesSection() {
       ${grpMeta.items.length ? `<div class="space-y-3">${grpMeta.items.map(renderDialogueSummaryCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات في هذا التصنيف بعد.</div>`}
     `;
   } else {
-    const popGroups = groupsSummary.filter(g => g.total > 0);
-    const emptyGroups = groupsSummary.filter(g => g.total === 0);
-    bodyHtml = `
-      ${popGroups.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${popGroups.map(renderGroupCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات بعد.</div>`}
-      ${emptyGroups.length ? `
-        <button type="button" onclick="dialogueEmptyGroupsOpen=!dialogueEmptyGroupsOpen; render()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-          <span>فئات فارغة (${emptyGroups.length})</span>
-          <span>${dialogueEmptyGroupsOpen ? '▴' : '▾'}</span>
-        </button>
-        ${dialogueEmptyGroupsOpen ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${emptyGroups.map(renderGroupCard).join('')}</div>` : ''}
-      ` : ''}
-    `;
+    bodyHtml = renderGroupedCardsWithEmptyToggle(groupsSummary, renderGroupCard, {
+      stateKey: 'dialogues',
+      emptyFallbackText: 'لا توجد محادثات بعد.'
+    });
   }
 
   return `
@@ -4721,6 +4959,19 @@ function renderSettings() {
             <div class="pt-3 space-y-3">
               <div id="publicArchivePublisherBox" class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
                 ${renderPublicArchivePublisherInner()}
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-rose-500/30 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-extrabold text-xs sm:text-sm">🧹 إدارة الأرشيف المحلي</div>
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0)} بطاقة</span>
+                </div>
+                <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">يمسح بيانات البطاقات والأرشيف المحلي فقط دون المساس بالإعدادات أو رابط الخادم المحلي أو جلسة Supabase أو تقدّم القواعد.</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button type="button" id="btnOwnerClearLocalArchive" onclick="confirmClearLocalArchive()" class="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-extrabold transition">🗑️ مسح الأرشيف المحلي</button>
+                  <label class="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-extrabold text-center cursor-pointer transition">🔄 استيراد بالاستبدال الكامل (JSON)<input id="ownerReplaceImportInput" type="file" accept="application/json,.json" onchange="handleOwnerReplaceImportPack(event)" class="hidden" /></label>
+                </div>
+                <div id="ownerArchiveToolsStatus" class="${ownerArchiveToolsMsg ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed">${escapeHtml(ownerArchiveToolsMsg)}</div>
               </div>
 
               <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/30 space-y-3">

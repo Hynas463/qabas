@@ -287,7 +287,7 @@ function renderArchiveContentListHtml() {
           </div>
         </div>
       `;
-    }).join('') || `<div class="p-6 text-center text-xs text-slate-400 font-bold">لا توجد نتائج مطابقة.</div>`}
+    }).join('') || `<div class="p-6 text-center text-xs text-slate-400 font-bold">${aq ? 'لا توجد نتائج مطابقة.' : 'لا توجد بطاقات في هذا القسم بعد.'}</div>`}
     ${remaining > 0 ? `<button type="button" onclick="archiveRenderLimit+=${PAGE_SIZE}; updateArchiveListOnly()" class="w-full py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
   `;
 }
@@ -2228,10 +2228,12 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
   }
 
   ['sentences', 'words', 'tenses'].forEach(sec => {
+    if (!Array.isArray(items[sec])) items[sec] = [];
     if (addedBySec[sec] && addedBySec[sec].length) {
       items[sec].push(...addedBySec[sec]);
     }
   });
+  if (!Array.isArray(items.dialogues)) items.dialogues = [];
   if (addedDialogues.length) {
     items.dialogues.push(...addedDialogues);
   }
@@ -2411,7 +2413,10 @@ function importBackupJsonText(rawText, fileName = 'imported.json') {
       (addedBySec[sec] = addedBySec[sec] || []).push(obj);
       added++;
     });
-    Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
+    Object.entries(addedBySec).forEach(([sec, arr]) => {
+    if (!Array.isArray(items[sec])) items[sec] = [];
+    items[sec].unshift(...arr);
+  });
     registerImportedTopicsMap(addedBySec);
     lastImportReport = { sec: 'backup', added, updated, skipped, fileName };
     persistItems();
@@ -2527,7 +2532,10 @@ async function checkAutoImports() {
     toAck.push(f.name);
   });
 
-  Object.entries(addedBySec).forEach(([sec, arr]) => items[sec].unshift(...arr));
+  Object.entries(addedBySec).forEach(([sec, arr]) => {
+    if (!Array.isArray(items[sec])) items[sec] = [];
+    items[sec].unshift(...arr);
+  });
   if (!safeJsonSet(LS_KEYS.items, items)) {
     // storage failed: roll back in-memory additions and do NOT acknowledge (files stay in imports/)
     const ids = new Set(addedObjs.map(o => o.id));
