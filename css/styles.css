@@ -338,3 +338,36 @@ html.dark .qabas-progress-track {
 html.dark .qabas-speed-toggle.is-slow {
   color: #fbbf24;
 }
+
+/* Compact filter chips & contextual example for Words section */
+.qabas-filter-chip {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #475569;
+  transition: background-color var(--qabas-dur-micro) var(--qabas-ease-out), border-color var(--qabas-dur-micro) var(--qabas-ease-out), color var(--qabas-dur-micro) var(--qabas-ease-out);
+}
+html.dark .qabas-filter-chip {
+  border-color: #24324a;
+  background-color: #131c2e;
+  color: #cbd5e1;
+}
+.qabas-filter-chip.is-active {
+  background-color: #14b8a6;
+  border-color: #14b8a6;
+  color: #020617;
+}
+.qabas-word-example {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+html.dark .qabas-word-example {
+  background-color: #1c2840;
+  border-color: #24324a;
+}

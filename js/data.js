@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.6.0';
+const APP_VERSION = 'v1.7.0';
 const PAGE_SIZE = 25;
 
 // Optional Supabase Cloud Sync (Email OTP — 6 digits).
@@ -32,6 +32,7 @@ const LS_KEYS = {
 };
 
 const DEFAULT_RELEASE_NOTES = [
+  'v1.7.0 — ترقية قسم الكلمات: 10 فئات كبرى موحّدة مع شريط تقدّم، فلاتر المستوى (A1–C1) ونوع الكلمة، شارات المستوى والنوع والمثال السياقي على البطاقات، ومزامنة تخصيص الجلسة ونموذج إضافة/تعديل الكلمة.',
   'v1.6.0 — إعادة تسمية فئة «الآراء والنقاش والمواقف»، تحديث برومبت JSON الشامل، زر سرعة 0.75x/1x للتظليل، إعدادات ثبات FSRS (85%/90%/95%)، هدف يومي وتوقّع أسبوعي وإدارة البطاقات الصعبة.',
   'v1.5.1 — ربط المواضيع المتبقية بالفئات الكبرى، توحيد فئات الجمل في تخصيص الجلسة وإضافة/تعديل العناصر، تحسين أزرار شريط المراجعة، وتنعيم الحركات مع دعم تقليل الحركة.',
   'v1.5.0 — ترقية خوارزمية المراجعة المتباعدة إلى FSRS، وتنظيم الجمل في 10 تصنيفات رئيسية مع بحث وأشرطة تقدّم، ودعم المعاني المتعددة للبطاقة الواحدة، وتبديل اتجاه المراجعة (AR ← EN).',
@@ -73,6 +74,113 @@ function normalizeSentenceGroup(name) {
   return LEGACY_SENTENCE_GROUP_MAP[s] || s;
 }
 const SENTENCE_FALLBACK_GROUP = 'متنوع';
+
+const WORD_GROUPS = [
+  { id: 'الأشخاص والعائلة والمجتمع', label: 'الأشخاص والعائلة والمجتمع', icon: '👥' },
+  { id: 'الجسم والصحة والملابس', label: 'الجسم والصحة والملابس', icon: '🩺' },
+  { id: 'المنزل والأثاث والأدوات', label: 'المنزل والأثاث والأدوات', icon: '🛋️' },
+  { id: 'الطعام والشراب والمطاعم', label: 'الطعام والشراب والمطاعم', icon: '🍽️' },
+  { id: 'الطبيعة والحيوانات والطقس', label: 'الطبيعة والحيوانات والطقس', icon: '🌿' },
+  { id: 'الجغرافيا والأماكن والسفر', label: 'الجغرافيا والأماكن والسفر', icon: '🗺️' },
+  { id: 'العمل والدراسة والمال', label: 'العمل والدراسة والمال', icon: '💼' },
+  { id: 'التقنية والإعلام والأشياء اليومية', label: 'التقنية والإعلام والأشياء اليومية', icon: '📱' },
+  { id: 'الوقت والأرقام والقياس', label: 'الوقت والأرقام والقياس', icon: '⏱️' },
+  { id: 'المشاعر والأفعال والصفات المجردة', label: 'المشاعر والأفعال والصفات المجردة', icon: '💡' }
+];
+const WORD_GROUP_SET = new Set(WORD_GROUPS.map(g => g.id));
+const WORD_FALLBACK_GROUP = 'متنوع';
+const WORD_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+const WORD_POS_OPTIONS = [
+  { id: 'noun', label: 'اسم' },
+  { id: 'verb', label: 'فعل' },
+  { id: 'adj', label: 'صفة' },
+  { id: 'adv', label: 'ظرف' }
+];
+const WORD_TOPIC_GROUP_FALLBACK = {
+  'الأشخاص': 'الأشخاص والعائلة والمجتمع',
+  'العائلة': 'الأشخاص والعائلة والمجتمع',
+  'المجتمع': 'الأشخاص والعائلة والمجتمع',
+  'التواصل': 'الأشخاص والعائلة والمجتمع',
+  'التعارف': 'الأشخاص والعائلة والمجتمع',
+  'التحيات': 'الأشخاص والعائلة والمجتمع',
+  'العلاقات': 'الأشخاص والعائلة والمجتمع',
+  'الجسم': 'الجسم والصحة والملابس',
+  'الصحة': 'الجسم والصحة والملابس',
+  'الملابس': 'الجسم والصحة والملابس',
+  'الطب': 'الجسم والصحة والملابس',
+  'المنزل': 'المنزل والأثاث والأدوات',
+  'الأثاث': 'المنزل والأثاث والأدوات',
+  'الأدوات': 'المنزل والأثاث والأدوات',
+  'الحياة اليومية': 'المنزل والأثاث والأدوات',
+  'الطعام': 'الطعام والشراب والمطاعم',
+  'الشراب': 'الطعام والشراب والمطاعم',
+  'المطاعم': 'الطعام والشراب والمطاعم',
+  'التسوق': 'الطعام والشراب والمطاعم',
+  'التسوّق': 'الطعام والشراب والمطاعم',
+  'الطبيعة': 'الطبيعة والحيوانات والطقس',
+  'الحيوانات': 'الطبيعة والحيوانات والطقس',
+  'الطقس': 'الطبيعة والحيوانات والطقس',
+  'الجغرافيا': 'الجغرافيا والأماكن والسفر',
+  'الأماكن': 'الجغرافيا والأماكن والسفر',
+  'السفر': 'الجغرافيا والأماكن والسفر',
+  'المواصلات': 'الجغرافيا والأماكن والسفر',
+  'العمل': 'العمل والدراسة والمال',
+  'الدراسة': 'العمل والدراسة والمال',
+  'مصطلحات الدراسة': 'العمل والدراسة والمال',
+  'العمل والتخصص': 'العمل والدراسة والمال',
+  'المال': 'العمل والدراسة والمال',
+  'التقنية': 'التقنية والإعلام والأشياء اليومية',
+  'الإعلام': 'التقنية والإعلام والأشياء اليومية',
+  'الإنترنت': 'التقنية والإعلام والأشياء اليومية',
+  'الأشياء اليومية': 'التقنية والإعلام والأشياء اليومية',
+  'الوقت': 'الوقت والأرقام والقياس',
+  'الأرقام': 'الوقت والأرقام والقياس',
+  'القياس': 'الوقت والأرقام والقياس',
+  'صفات': 'المشاعر والأفعال والصفات المجردة',
+  'الصفات': 'المشاعر والأفعال والصفات المجردة',
+  'أفعال': 'المشاعر والأفعال والصفات المجردة',
+  'الأفعال': 'المشاعر والأفعال والصفات المجردة',
+  'المشاعر': 'المشاعر والأفعال والصفات المجردة',
+  'الظروف': 'المشاعر والأفعال والصفات المجردة'
+};
+
+function normalizeWordPos(rawPos) {
+  const s = String(rawPos || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s === 'noun' || s.startsWith('noun') || s === 'n' || s === 'n.' || s === 'اسم') return 'noun';
+  if (s === 'verb' || s.startsWith('verb') || s === 'v' || s === 'v.' || s === 'فعل') return 'verb';
+  if (s === 'adj' || s.startsWith('adj') || s === 'صفة') return 'adj';
+  if (s === 'adv' || s.startsWith('adv') || s === 'ظرف') return 'adv';
+  return s;
+}
+
+function getWordPosLabel(rawPos) {
+  const norm = normalizeWordPos(rawPos);
+  const found = WORD_POS_OPTIONS.find(o => o.id === norm);
+  return found ? found.label : String(rawPos || '').trim();
+}
+
+function resolveWordGroup(card) {
+  if (!card) return WORD_FALLBACK_GROUP;
+  const direct = String(card.group || '').trim();
+  if (direct) {
+    if (WORD_GROUP_SET.has(direct)) return direct;
+    if (WORD_TOPIC_GROUP_FALLBACK[direct]) return WORD_TOPIC_GROUP_FALLBACK[direct];
+    return direct;
+  }
+  if (Array.isArray(card.meanings) && card.meanings.length) {
+    const firstG = String(card.meanings[0]?.group || '').trim();
+    if (firstG) {
+      if (WORD_GROUP_SET.has(firstG)) return firstG;
+      if (WORD_TOPIC_GROUP_FALLBACK[firstG]) return WORD_TOPIC_GROUP_FALLBACK[firstG];
+      return firstG;
+    }
+  }
+  const t = String(card.topic || '').trim();
+  if (t && WORD_GROUP_SET.has(t)) return t;
+  if (t && WORD_TOPIC_GROUP_FALLBACK[t]) return WORD_TOPIC_GROUP_FALLBACK[t];
+  return WORD_FALLBACK_GROUP;
+}
 const SENTENCE_TOPIC_GROUP_FALLBACK = {
   'التحيات': 'التعارف والتواصل الأساسي',
   'التعارف': 'التعارف والتواصل الأساسي',
@@ -722,6 +830,10 @@ let studyRenderLimit = PAGE_SIZE;
 let studyModeView = 'topics'; // 'topics' | 'list'
 let activeSentenceGroup = null;
 let sentenceGroupSearch = '';
+let activeWordGroup = null;
+let wordGroupSearch = '';
+let wordLevelFilter = 'ALL';
+let wordPosFilter = 'ALL';
 let studyOrder = 'sequential'; // 'sequential' | 'random'
 let studySession = {
   active: false,

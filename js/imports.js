@@ -698,10 +698,18 @@ function onItemTopicSelectChange(val) {
       try { inp.focus(); } catch {}
     }
   }
-  if (grpSel && val && val !== '__NEW_TOPIC__' && typeof getCardGroup === 'function') {
-    const mapped = getCardGroup({ topic: val });
-    if (mapped && SENTENCE_GROUP_SET.has(mapped)) {
-      grpSel.value = mapped;
+  if (grpSel && val && val !== '__NEW_TOPIC__') {
+    const grpSec = grpSel.getAttribute('data-sec') || 'sentences';
+    if (grpSec === 'words' && typeof resolveWordGroup === 'function') {
+      const mapped = resolveWordGroup({ topic: val });
+      if (mapped && WORD_GROUP_SET.has(mapped)) {
+        grpSel.value = mapped;
+      }
+    } else if (typeof getCardGroup === 'function') {
+      const mapped = getCardGroup({ topic: val });
+      if (mapped && SENTENCE_GROUP_SET.has(mapped)) {
+        grpSel.value = mapped;
+      }
     }
   }
 }
@@ -717,8 +725,16 @@ function openItemModal(sec, id = null) {
   const currentTopicKey = currentTopic.toLowerCase();
   const currentGroup = targetSec === 'sentences'
     ? (typeof getCardGroup === 'function' ? getCardGroup(existing || { topic: currentTopic }) : SENTENCE_GROUPS[0].id)
-    : '';
-  const selectedGroup = SENTENCE_GROUP_SET.has(currentGroup) ? currentGroup : SENTENCE_GROUPS[0].id;
+    : (targetSec === 'words'
+      ? (typeof resolveWordGroup === 'function' ? resolveWordGroup(existing || { topic: currentTopic }) : WORD_GROUPS[0].id)
+      : '');
+  const selectedGroup = targetSec === 'words'
+    ? (WORD_GROUP_SET.has(currentGroup) ? currentGroup : WORD_GROUPS[0].id)
+    : (SENTENCE_GROUP_SET.has(currentGroup) ? currentGroup : SENTENCE_GROUPS[0].id);
+  const existingPos = String(existing?.pos || '').trim();
+  const normalizedPos = typeof normalizeWordPos === 'function' ? normalizeWordPos(existingPos) : existingPos.toLowerCase();
+  const hasCustomPos = existingPos && !WORD_POS_OPTIONS.some(o => o.id === existingPos || o.id === normalizedPos);
+  const existingLevel = String(existing?.level || '').trim().toUpperCase();
 
   box.innerHTML = `
     <div class="flex items-center justify-between"><h3 class="font-extrabold text-base">${existing?'تعديل عنصر':'إضافة عنصر جديد'}</h3><button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button></div>
@@ -727,12 +743,35 @@ function openItemModal(sec, id = null) {
       <input id="mMsa" type="text" value="${escapeAttr(existing?.msa || '')}" placeholder="المعنى بالعربية الفصحى" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mIraqi" type="text" value="${escapeAttr(existing?.iraqi || '')}" placeholder="المعنى بالعامية العراقية (اختياري)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mPronAr" type="text" value="${escapeAttr(existing?.pronAr || '')}" placeholder="النطق المعرّب التقريبي (اختياري — مثال: آك-يُ-رَت)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
-      ${targetSec === 'sentences' ? `
+      ${targetSec === 'sentences' || targetSec === 'words' ? `
       <div class="space-y-1.5">
         <label for="mGroupSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">الفئة الكبرى (group)</label>
-        <select id="mGroupSelect" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
-          ${SENTENCE_GROUPS.map(g => `<option value="${escapeAttr(g.id)}" ${g.id === selectedGroup ? 'selected' : ''}>${g.icon} ${escapeHtml(g.label)}</option>`).join('')}
+        <select id="mGroupSelect" data-sec="${escapeAttr(targetSec)}" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
+          ${(targetSec === 'words' ? WORD_GROUPS : SENTENCE_GROUPS).map(g => `<option value="${escapeAttr(g.id)}" ${g.id === selectedGroup ? 'selected' : ''}>${g.icon} ${escapeHtml(g.label)}</option>`).join('')}
         </select>
+      </div>
+      ` : ''}
+      ${targetSec === 'words' ? `
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1.5">
+          <label for="mPosSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">نوع الكلمة (pos)</label>
+          <select id="mPosSelect" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
+            <option value="">— غير محدد —</option>
+            ${WORD_POS_OPTIONS.map(o => `<option value="${o.id}" ${(existingPos === o.id || (!hasCustomPos && normalizedPos === o.id)) ? 'selected' : ''}>${escapeHtml(o.label)} (${o.id})</option>`).join('')}
+            ${hasCustomPos ? `<option value="${escapeAttr(existingPos)}" selected>${escapeHtml(existingPos)}</option>` : ''}
+          </select>
+        </div>
+        <div class="space-y-1.5">
+          <label for="mLevelSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">المستوى (level)</label>
+          <select id="mLevelSelect" class="en-text w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
+            <option value="">— غير محدد —</option>
+            ${WORD_LEVELS.map(lv => `<option value="${lv}" ${existingLevel === lv ? 'selected' : ''}>${lv}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="space-y-1.5">
+        <label for="mExample" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">مثال سياقي (example)</label>
+        <input id="mExample" type="text" value="${escapeAttr(existing?.example || '')}" placeholder="مثال إنجليزي يوضح استخدام الكلمة في جملة (اختياري)" class="en-text w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       </div>
       ` : ''}
       <div class="space-y-2">
@@ -787,7 +826,12 @@ function saveItemModal(sec, id) {
   const groupSelEl = document.getElementById('mGroupSelect');
   const resolvedGroup = targetSec === 'sentences'
     ? ((groupSelEl?.value || '').trim() || (typeof getCardGroup === 'function' ? getCardGroup({ topic: resolvedTopic }) : ''))
-    : '';
+    : (targetSec === 'words'
+      ? ((groupSelEl?.value || '').trim() || (typeof resolveWordGroup === 'function' ? resolveWordGroup({ topic: resolvedTopic }) : ''))
+      : '');
+  const posVal = (document.getElementById('mPosSelect')?.value || '').trim();
+  const levelVal = (document.getElementById('mLevelSelect')?.value || '').trim().toUpperCase();
+  const exampleVal = (document.getElementById('mExample')?.value || '').trim();
   const nowTs = Date.now();
   const obj = {
     id: id || `${targetSec[0]}_${nowTs}`,
@@ -800,7 +844,15 @@ function saveItemModal(sec, id) {
     inReview: false,
     updatedAt: nowTs
   };
-  if (targetSec === 'sentences' && resolvedGroup) obj.group = resolvedGroup;
+  if ((targetSec === 'sentences' || targetSec === 'words') && resolvedGroup) obj.group = resolvedGroup;
+  if (targetSec === 'words') {
+    if (posVal) obj.pos = posVal;
+    else if (id) obj.pos = '';
+    if (levelVal) obj.level = levelVal;
+    else if (id) obj.level = '';
+    if (exampleVal) obj.example = exampleVal;
+    else if (id) obj.example = '';
+  }
   if (pronVal) obj.pronAr = pronVal;
   else if (id) obj.pronAr = '';
   if (!Array.isArray(items[targetSec])) items[targetSec] = [];

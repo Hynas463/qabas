@@ -896,6 +896,9 @@ function handleBrowserPopState() {
     } else if (currentSectionTab === 'study' && currentSection === 'sentences' && studyModeView === 'topics' && activeSentenceGroup) {
       activeSentenceGroup = null;
       render();
+    } else if (currentSectionTab === 'study' && currentSection === 'words' && studyModeView === 'topics' && activeWordGroup) {
+      activeWordGroup = null;
+      render();
     } else if (currentSectionTab === 'fav') {
       currentSectionTab = 'study';
       render();
@@ -993,6 +996,9 @@ function handleHeaderLeftAction() {
   } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection === 'sentences' && studyModeView === 'topics' && activeSentenceGroup) {
     activeSentenceGroup = null;
     render();
+  } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection === 'words' && studyModeView === 'topics' && activeWordGroup) {
+    activeWordGroup = null;
+    render();
   } else if (currentView === 'settings' && settingsSubPage) {
     settingsSubPage = null;
     if (openedSubPageFromDrawer) {
@@ -1032,6 +1038,10 @@ function navigate(view, param = null, fromHistory = false) {
     studyModeView = 'topics';
     activeSentenceGroup = null;
     sentenceGroupSearch = '';
+    activeWordGroup = null;
+    wordGroupSearch = '';
+    wordLevelFilter = 'ALL';
+    wordPosFilter = 'ALL';
     studySession = { active: false, sec: currentSection, group: '', topic: '', order: studyOrder, queueIds: [], idx: 0 };
     activeDialogueId = null;
   } else if (view === 'archive') {
@@ -1517,21 +1527,23 @@ function describeCustomSession(s) {
 
 function toggleCustomSessionGroup(el) {
   if (!el) return;
+  const sec = el.getAttribute('data-sec') || 'sentences';
   const grp = el.getAttribute('data-group') || '';
   if (!grp) return;
   const checked = !!el.checked;
-  document.querySelectorAll('.cs-topic-check[data-sec="sentences"]').forEach(cb => {
+  document.querySelectorAll(`.cs-topic-check[data-sec="${sec}"]`).forEach(cb => {
     if ((cb.getAttribute('data-group') || '') === grp) cb.checked = checked;
   });
 }
 
 function syncCustomSessionGroupCheckbox(el) {
   if (!el) return;
+  const sec = el.getAttribute('data-sec') || 'sentences';
   const grp = el.getAttribute('data-group') || '';
   if (!grp) return;
-  const grpCb = Array.from(document.querySelectorAll('.cs-group-check')).find(c => (c.getAttribute('data-group') || '') === grp);
+  const grpCb = Array.from(document.querySelectorAll(`.cs-group-check[data-sec="${sec}"]`)).find(c => (c.getAttribute('data-group') || '') === grp);
   if (!grpCb) return;
-  const kids = Array.from(document.querySelectorAll('.cs-topic-check[data-sec="sentences"]')).filter(c => (c.getAttribute('data-group') || '') === grp);
+  const kids = Array.from(document.querySelectorAll(`.cs-topic-check[data-sec="${sec}"]`)).filter(c => (c.getAttribute('data-group') || '') === grp);
   if (!kids.length) return;
   const checkedCount = kids.filter(c => c.checked).length;
   grpCb.checked = checkedCount === kids.length;
@@ -1543,16 +1555,16 @@ function openCustomSessionModal() {
   if (!box) return;
   const groups = REVIEW_SECS.map(sec => {
     const m = SECTION_META[sec];
-    if (sec === 'sentences') {
-      const grpList = getSentenceGroupsSummary();
+    if (sec === 'sentences' || sec === 'words') {
+      const grpList = sec === 'words' ? getWordGroupsSummary(true) : getSentenceGroupsSummary();
       const grpHtml = grpList.map(g => {
-        const gTopics = getSentenceGroupTopicsSummary(g.id);
+        const gTopics = sec === 'words' ? getWordGroupTopicsSummary(g.id, true) : getSentenceGroupTopicsSummary(g.id);
         const disabledAttr = !gTopics.length ? 'disabled' : '';
         return `
           <details class="rounded-xl bg-white/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] px-2.5 py-2 ${!gTopics.length ? 'opacity-55' : ''}">
             <summary class="flex items-center justify-between gap-2 cursor-pointer select-none text-[11px] font-extrabold">
               <span class="flex items-center gap-2 min-w-0">
-                <input type="checkbox" class="cs-group-check accent-teal-500 w-3.5 h-3.5 shrink-0" data-group="${escapeAttr(g.id)}" ${disabledAttr} onclick="event.stopPropagation()" onchange="toggleCustomSessionGroup(this)" />
+                <input type="checkbox" class="cs-group-check accent-teal-500 w-3.5 h-3.5 shrink-0" data-sec="${escapeAttr(sec)}" data-group="${escapeAttr(g.id)}" ${disabledAttr} onclick="event.stopPropagation()" onchange="toggleCustomSessionGroup(this)" />
                 <span class="truncate">${g.icon} ${escapeHtml(g.label)}</span>
               </span>
               <span class="text-[10px] text-slate-400 font-bold shrink-0">(${g.total})</span>
@@ -1561,7 +1573,7 @@ function openCustomSessionModal() {
               <div class="mt-2 pt-2 border-t border-slate-200/70 dark:border-[#24324a] grid grid-cols-1 gap-1.5 pr-5">
                 ${gTopics.map(t => `
                   <label class="flex items-center gap-2 text-[11px] font-bold cursor-pointer">
-                    <input type="checkbox" class="cs-topic-check accent-teal-500 w-3.5 h-3.5" data-sec="sentences" data-group="${escapeAttr(g.id)}" data-topic="${escapeAttr(t.topic)}" onchange="syncCustomSessionGroupCheckbox(this)" />
+                    <input type="checkbox" class="cs-topic-check accent-teal-500 w-3.5 h-3.5" data-sec="${escapeAttr(sec)}" data-group="${escapeAttr(g.id)}" data-topic="${escapeAttr(t.topic)}" onchange="syncCustomSessionGroupCheckbox(this)" />
                     <span>${escapeHtml(t.topic)} <span class="text-slate-400">(${t.total})</span></span>
                   </label>
                 `).join('')}
@@ -1573,7 +1585,7 @@ function openCustomSessionModal() {
       return `
         <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2">
           <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer">
-            <input type="checkbox" class="cs-sec-check accent-teal-500 w-4 h-4" data-sec="sentences" />
+            <input type="checkbox" class="cs-sec-check accent-teal-500 w-4 h-4" data-sec="${escapeAttr(sec)}" />
             <span>${m.icon} ${escapeHtml(secLabelForReview(sec))} <span class="text-slate-400 font-bold">(كل الفئات والمواضيع)</span></span>
           </label>
           <div class="space-y-1.5 pr-1">${grpHtml}</div>
@@ -1865,6 +1877,7 @@ function renderSection() {
         <button data-topic-pill="ALL_RANDOM" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === 'ALL_RANDOM' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (عشوائي)</button>
         ${topics.map(t => `<button data-topic-pill="${escapeAttr(t)}" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>`).join('')}
       </div>
+      ${currentSection === 'words' ? renderWordFilterChipsHtml() : ''}
       <div id="studyCardsContainer" class="space-y-3">
         ${visible.map(it => renderStudyCard(currentSection, it)).join('')}
         ${remaining > 0 ? `<button onclick="studyRenderLimit+=${PAGE_SIZE}; updateStudyCardsOnly()" class="w-full py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
@@ -1988,6 +2001,137 @@ function onSentenceGroupSearchInput(val) {
   }, 150);
 }
 
+function matchesWordFilters(card) {
+  if (!card) return false;
+  if (wordLevelFilter && wordLevelFilter !== 'ALL') {
+    const lv = String(card.level || '').trim().toUpperCase();
+    if (lv !== wordLevelFilter) return false;
+  }
+  if (wordPosFilter && wordPosFilter !== 'ALL') {
+    const p = normalizeWordPos(card.pos);
+    if (p !== wordPosFilter) return false;
+  }
+  return true;
+}
+
+function setWordLevelFilter(val) {
+  wordLevelFilter = val || 'ALL';
+  cachedShuffleKey = '';
+  studyRenderLimit = PAGE_SIZE;
+  render();
+}
+
+function setWordPosFilter(val) {
+  wordPosFilter = val || 'ALL';
+  cachedShuffleKey = '';
+  studyRenderLimit = PAGE_SIZE;
+  render();
+}
+
+function renderWordFilterChipsHtml() {
+  return `
+    <div class="space-y-1.5">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
+        <button type="button" onclick="setWordLevelFilter('ALL')" class="qabas-filter-chip ${wordLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+        ${WORD_LEVELS.map(lv => `<button type="button" onclick="setWordLevelFilter('${lv}')" class="qabas-filter-chip en-text ${wordLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+      </div>
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">النوع:</span>
+        <button type="button" onclick="setWordPosFilter('ALL')" class="qabas-filter-chip ${wordPosFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+        ${WORD_POS_OPTIONS.map(opt => `<button type="button" onclick="setWordPosFilter('${opt.id}')" class="qabas-filter-chip ${wordPosFilter === opt.id ? 'is-active' : ''}">${escapeHtml(opt.label)}</button>`).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function getWordGroupsSummary(ignoreFilters = false) {
+  const list = (items.words || []).filter(it => ignoreFilters || matchesWordFilters(it));
+  const statsMap = new Map();
+  WORD_GROUPS.forEach(g => {
+    statsMap.set(g.id, { id: g.id, label: g.label, icon: g.icon, total: 0, studiedCount: 0, newCount: 0 });
+  });
+  list.forEach(it => {
+    const resolved = resolveWordGroup(it);
+    const key = WORD_GROUP_SET.has(resolved) ? resolved : WORD_FALLBACK_GROUP;
+    if (!statsMap.has(key)) {
+      statsMap.set(key, { id: key, label: key, icon: '📂', total: 0, studiedCount: 0, newCount: 0 });
+    }
+    const entry = statsMap.get(key);
+    entry.total += 1;
+    if (isCardNew(it)) entry.newCount += 1;
+    else entry.studiedCount += 1;
+  });
+  return Array.from(statsMap.values());
+}
+
+function getWordGroupTopicsSummary(groupName, ignoreFilters = false) {
+  const list = (items.words || []).filter(it => ignoreFilters || matchesWordFilters(it));
+  const map = new Map();
+  list.forEach(it => {
+    const resolved = resolveWordGroup(it);
+    const key = WORD_GROUP_SET.has(resolved) ? resolved : WORD_FALLBACK_GROUP;
+    if (key !== groupName) return;
+    const t = String(it.topic || 'عام').trim() || 'عام';
+    if (!map.has(t)) map.set(t, { topic: t, total: 0, studiedCount: 0, newCount: 0 });
+    const entry = map.get(t);
+    entry.total += 1;
+    if (isCardNew(it)) entry.newCount += 1;
+    else entry.studiedCount += 1;
+  });
+  return Array.from(map.values());
+}
+
+function openWordGroupFromBtn(el) {
+  if (!el) return;
+  const grp = el.getAttribute('data-word-group') || '';
+  if (!grp) return;
+  activeWordGroup = grp;
+  pushNavHistoryStep();
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function renderWordSearchResultsHtml(qRaw) {
+  const q = String(qRaw || '').trim().toLowerCase();
+  if (!q) return '';
+  const list = (items.words || []).filter(it => {
+    if (!matchesWordFilters(it)) return false;
+    return (
+      String(it.en || '').toLowerCase().includes(q) ||
+      String(it.msa || '').toLowerCase().includes(q) ||
+      String(it.iraqi || '').toLowerCase().includes(q) ||
+      String(it.topic || '').toLowerCase().includes(q) ||
+      String(it.group || '').toLowerCase().includes(q) ||
+      String(it.pos || '').toLowerCase().includes(q) ||
+      String(it.level || '').toLowerCase().includes(q) ||
+      String(it.example || '').toLowerCase().includes(q)
+    );
+  });
+  if (!list.length) {
+    return `<div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد نتائج مطابقة لـ «${escapeHtml(qRaw)}».</div>`;
+  }
+  const visible = list.slice(0, 25);
+  return `
+    <div class="space-y-2.5">
+      <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+      ${visible.map(it => renderStudyCard('words', it)).join('')}
+    </div>
+  `;
+}
+
+function onWordGroupSearchInput(val) {
+  wordGroupSearch = val;
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    const slot = document.getElementById('wordGroupSearchResults');
+    const body = document.getElementById('wordGroupsMainBody');
+    if (slot) slot.innerHTML = renderWordSearchResultsHtml(wordGroupSearch);
+    if (body) body.classList.toggle('hidden', !!wordGroupSearch.trim());
+    updateCacheDotsOnly();
+  }, 150);
+}
+
 function startStudySessionFromBtn(el, sec) {
   if (!el) return;
   const topic = el.getAttribute('data-study-topic') || '__ALL__';
@@ -2006,6 +2150,17 @@ function startStudySession(sec, topic, group = '') {
         ? [String(it.topic || 'عام').trim() || 'عام']
         : getCardTopicsInGroup(it, group);
       return topics.includes(topic);
+    }
+    if (sec === 'words') {
+      if (!matchesWordFilters(it)) return false;
+      if (group) {
+        const resolved = resolveWordGroup(it);
+        const key = WORD_GROUP_SET.has(resolved) ? resolved : WORD_FALLBACK_GROUP;
+        if (key !== group) return false;
+      }
+      if (!topic || topic === '__ALL__') return true;
+      const t = String(it.topic || 'عام').trim() || 'عام';
+      return t === topic;
     }
     if (!topic || topic === '__ALL__') return true;
     const t = String(it.topic || 'عام').trim() || 'عام';
@@ -2195,6 +2350,97 @@ function renderStudyTopicsView() {
     `;
   }
 
+  if (currentSection === 'words') {
+    const hasSearch = !!wordGroupSearch.trim();
+    const groupsSummary = getWordGroupsSummary();
+    let mainBodyHtml = '';
+    if (activeWordGroup) {
+      const grpMeta = groupsSummary.find(g => g.id === activeWordGroup) || { id: activeWordGroup, label: activeWordGroup, icon: '📂', total: 0, studiedCount: 0, newCount: 0 };
+      const grpTopics = getWordGroupTopicsSummary(activeWordGroup);
+      const grpPct = grpMeta.total > 0 ? Math.round((grpMeta.studiedCount / grpMeta.total) * 100) : 0;
+      mainBodyHtml = `
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" onclick="activeWordGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+            <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'words')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${grpMeta.total})</button>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-extrabold text-sm sm:text-base truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
+            <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.studiedCount} / ${grpMeta.total}</span>
+          </div>
+          <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${grpPct}%"></div></div>
+        </div>
+        ${!grpTopics.length ? `
+          <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد كلمات مطابقة في هذا التصنيف.</div>
+        ` : `
+          <div class="space-y-2.5">
+            ${grpTopics.map(t => {
+              const pct = t.total > 0 ? Math.round((t.studiedCount / t.total) * 100) : 0;
+              return `
+                <div class="cv-row p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                      <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
+                      <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                        <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
+                        ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+                      </div>
+                    </div>
+                    <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'words')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
+                  </div>
+                  <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
+    } else {
+      mainBodyHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${groupsSummary.map(g => {
+            const pct = g.total > 0 ? Math.round((g.studiedCount / g.total) * 100) : 0;
+            return `
+              <button type="button" data-word-group="${escapeAttr(g.id)}" onclick="openWordGroupFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition space-y-2.5 active:scale-[0.99]">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
+                    <div class="min-w-0">
+                      <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
+                      <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} كلمة</div>
+                    </div>
+                  </div>
+                  <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
+                </div>
+                <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="space-y-3.5 animate-fade">
+        <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-xs font-extrabold">
+            <span class="text-slate-400">الترتيب:</span>
+            <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
+            <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
+          </div>
+          <button onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
+        </div>
+
+        <input id="wordGroupSearchInput" type="text" value="${escapeAttr(wordGroupSearch)}" oninput="onWordGroupSearchInput(this.value)" placeholder="🔍 ابحث في الكلمات (عربي / إنجليزي / موضوع / مثال)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+
+        ${renderWordFilterChipsHtml()}
+
+        <div id="wordGroupSearchResults">${hasSearch ? renderWordSearchResultsHtml(wordGroupSearch) : ''}</div>
+        <div id="wordGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
+      </div>
+    `;
+  }
+
   const topicsSummary = getSectionTopicsSummary(currentSection);
   const totalNew = allList.filter(isCardNew).length;
   return `
@@ -2296,6 +2542,9 @@ function renderStudySessionView() {
 function getFilteredStudyItems() {
   const base = items[currentSection] || [];
   let list = base.slice();
+  if (currentSection === 'words') {
+    list = list.filter(matchesWordFilters);
+  }
   if (topicFilter && topicFilter !== 'ALL_RANDOM') {
     list = list.filter(x => currentSection === 'tenses' ? x.en === topicFilter : x.topic === topicFilter);
   }
@@ -2323,7 +2572,7 @@ function getFilteredStudyItems() {
     });
   }
   if (isShuffled) {
-    const key = `${currentSection}|${topicFilter}|${q}|${list.length}`;
+    const key = `${currentSection}|${topicFilter}|${wordLevelFilter}|${wordPosFilter}|${q}|${list.length}`;
     if (cachedShuffleKey !== key) {
       cachedShuffleKey = key;
       const ids = list.map(x => x.id);
@@ -2411,12 +2660,14 @@ function renderStudyCard(sec, item, inSession = false) {
   const isNew = isCardNew(item);
   const pronArText = (settings.showPronAr !== false && item.pronAr) ? String(item.pronAr).trim() : '';
   const meaningCtx = {
-    group: inSession ? (studySession.group || '') : (activeSentenceGroup || ''),
+    group: inSession ? (studySession.group || '') : (sec === 'words' ? (activeWordGroup || '') : (activeSentenceGroup || '')),
     topic: inSession
       ? (studySession.topic && studySession.topic !== 'كل المواضيع' && studySession.topic !== studySession.group ? studySession.topic : '')
       : (topicFilter && topicFilter !== 'ALL_RANDOM' ? topicFilter : '')
   };
   const { primary: resolvedPrimary, others: resolvedOthers } = resolveCardMeanings(item, meaningCtx);
+  const wordExample = String(item.example || '').trim();
+  const wordExampleCardId = `${item.id}_wex`;
   return `
     <article class="cv-card ${inSession ? 'qabas-no-cv qabas-card-stable' : ''} p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
       ${kindLabel ? `<div><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span></div>` : ''}
@@ -2425,6 +2676,7 @@ function renderStudyCard(sec, item, inSession = false) {
           <span data-cache-dot-id="${escapeAttr(item.id)}" data-cache-dot-text="${escapeAttr(item.en)}" class="inline-block w-2 h-2 rounded-full ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}" title="${cached?'محفوظ محلياً':'غير محفوظ محلياً'}"></span>
           ${item.topic ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${escapeHtml(item.topic)}</span>` : ''}
           ${item.pos ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-500">${escapeHtml(item.pos)}</span>` : ''}
+          ${item.level ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${escapeHtml(item.level)}</span>` : ''}
           ${isNew ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">جديدة</span>` : (inSession ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500">في المراجعة</span>` : '')}
         </div>
         <div class="flex items-center gap-1 shrink-0">
@@ -2444,6 +2696,13 @@ function renderStudyCard(sec, item, inSession = false) {
         ${pronArText ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 font-normal leading-relaxed pt-0.5">النطق: ${escapeHtml(pronArText)}</div>` : ''}
         ${renderOtherMeaningsHtml(resolvedOthers)}
       </div>
+
+      ${wordExample ? `
+        <div class="qabas-word-example flex items-center justify-between gap-2">
+          <div class="en-text text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 leading-relaxed">${escapeHtml(wordExample)}</div>
+          <button type="button" data-tts-id="${escapeAttr(wordExampleCardId)}" data-tts-text="${escapeAttr(wordExample)}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للمثال">🔊</button>
+        </div>
+      ` : ''}
 
       ${item.examples && item.examples.length ? `
         <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] space-y-2">
