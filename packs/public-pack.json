@@ -2,9 +2,9 @@
   "type": "qabas-content-pack",
   "app": "قبس",
   "packId": "public-pack",
-  "version": "1.0.4",
-  "contentVersion": 5,
-  "exportedAt": "2026-12-24T21:09:23Z",
+  "version": "1.0.5",
+  "contentVersion": 6,
+  "exportedAt": "2026-12-24T21:15:25Z",
   "topics": {
     "sentences": [
       "التوضيح وفهم القصد",
