@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.4.0';
+const APP_VERSION = 'v1.5.1';
 const PAGE_SIZE = 25;
 
 // Optional Supabase Cloud Sync (Email OTP — 6 digits).
@@ -26,10 +26,13 @@ const LS_KEYS = {
   installBannerDismissed: 'qabas_install_banner_dismissed',
   wifiSync: 'qabas_wifi_sync_v1',
   supabaseSync: 'qabas_supabase_sync_v1',
-  migration122: 'qabas_migration_v122_done'
+  migration122: 'qabas_migration_v122_done',
+  reviewDirection: 'qabas_review_direction_v1'
 };
 
 const DEFAULT_RELEASE_NOTES = [
+  'v1.5.1 — ربط المواضيع المتبقية بالفئات الكبرى، توحيد فئات الجمل في تخصيص الجلسة وإضافة/تعديل العناصر، تحسين أزرار شريط المراجعة، وتنعيم الحركات مع دعم تقليل الحركة.',
+  'v1.5.0 — ترقية خوارزمية المراجعة المتباعدة إلى FSRS، وتنظيم الجمل في 10 تصنيفات رئيسية مع بحث وأشرطة تقدّم، ودعم المعاني المتعددة للبطاقة الواحدة، وتبديل اتجاه المراجعة (AR ← EN).',
   'v1.4.0 — المزامنة السحابية الاختيارية عبر الإيميل (Supabase Email OTP بـ 6 أرقام) للبطاقات المخصصة وتقدّم SM-2 مع بقاء الصوتيات محلية.',
   'v1.4.0 — مشاركة وتصدير أي قسم أو تصنيف مخصّص كملف JSON نظيف، مع إظهار قبس في قائمة «مشاركة» على أندرويد للاستيراد المباشر.',
   'v1.3.2 — إعادة ترتيب الإعدادات ونقل خيارات المطور خلف 7 نقرات ورمز PIN، مع ملف شخصي مدمج وتبويب الحساب في القائمة الجانبية.',
@@ -46,6 +49,159 @@ const SECTION_META = {
   dialogues: { label: 'المحادثات', subtitle: 'الحوارات الواقعية', icon: '🗣️', color: 'amber' },
   tenses:    { label: 'القواعد والترجمة', subtitle: 'التراكيب والأمثلة والترجمة', icon: '🧩', color: 'emerald' }
 };
+
+const SENTENCE_GROUPS = [
+  { id: 'التعارف والتواصل الأساسي', label: 'التعارف والتواصل الأساسي', icon: '👋' },
+  { id: 'الحياة اليومية والمنزل', label: 'الحياة اليومية والمنزل', icon: '🏠' },
+  { id: 'السفر والمواصلات', label: 'السفر والمواصلات', icon: '✈️' },
+  { id: 'الطعام والمطاعم والتسوّق', label: 'الطعام والمطاعم والتسوّق', icon: '🍽️' },
+  { id: 'العمل والدراسة والمال', label: 'العمل والدراسة والمال', icon: '💼' },
+  { id: 'الصحة والطوارئ والسلامة', label: 'الصحة والطوارئ والسلامة', icon: '🏥' },
+  { id: 'المشاعر والعلاقات والمجتمع', label: 'المشاعر والعلاقات والمجتمع', icon: '🤝' },
+  { id: 'التقنية والإنترنت والإعلام', label: 'التقنية والإنترنت والإعلام', icon: '💻' },
+  { id: 'الترفيه والرياضة والهوايات', label: 'الترفيه والرياضة والهوايات', icon: '⚽' },
+  { id: 'الآراء والنقاش والقواعد', label: 'الآراء والنقاش والقواعد', icon: '💭' }
+];
+const SENTENCE_GROUP_SET = new Set(SENTENCE_GROUPS.map(g => g.id));
+const SENTENCE_FALLBACK_GROUP = 'متنوع';
+const SENTENCE_TOPIC_GROUP_FALLBACK = {
+  'التحيات': 'التعارف والتواصل الأساسي',
+  'التعارف': 'التعارف والتواصل الأساسي',
+  'التواصل': 'التعارف والتواصل الأساسي',
+  'البدء في المحادثة': 'التعارف والتواصل الأساسي',
+  'انتهاء المحادثة والوداع': 'التعارف والتواصل الأساسي',
+  'التواصل اليومي': 'التعارف والتواصل الأساسي',
+  'الحياة اليومية': 'الحياة اليومية والمنزل',
+  'المنزل': 'الحياة اليومية والمنزل',
+  'السفر': 'السفر والمواصلات',
+  'المواصلات': 'السفر والمواصلات',
+  'الطعام': 'الطعام والمطاعم والتسوّق',
+  'المطاعم': 'الطعام والمطاعم والتسوّق',
+  'التسوق': 'الطعام والمطاعم والتسوّق',
+  'التسوّق': 'الطعام والمطاعم والتسوّق',
+  'العمل': 'العمل والدراسة والمال',
+  'الدراسة': 'العمل والدراسة والمال',
+  'المال': 'العمل والدراسة والمال',
+  'جمل علمية وتعريفات': 'العمل والدراسة والمال',
+  'الصحة': 'الصحة والطوارئ والسلامة',
+  'الطوارئ': 'الصحة والطوارئ والسلامة',
+  'المشاعر': 'المشاعر والعلاقات والمجتمع',
+  'العلاقات': 'المشاعر والعلاقات والمجتمع',
+  'التقنية': 'التقنية والإنترنت والإعلام',
+  'الإنترنت': 'التقنية والإنترنت والإعلام',
+  'الترفيه': 'الترفيه والرياضة والهوايات',
+  'الرياضة': 'الترفيه والرياضة والهوايات',
+  'الآراء': 'الآراء والنقاش والقواعد',
+  'النقاش': 'الآراء والنقاش والقواعد',
+  'القواعد': 'الآراء والنقاش والقواعد'
+};
+
+function getCardGroup(item) {
+  if (!item) return SENTENCE_FALLBACK_GROUP;
+  const direct = String(item.group || '').trim();
+  if (direct) return direct;
+  if (Array.isArray(item.meanings) && item.meanings.length) {
+    const firstG = String(item.meanings[0]?.group || '').trim();
+    if (firstG) return firstG;
+  }
+  const t = String(item.topic || '').trim();
+  if (t && SENTENCE_TOPIC_GROUP_FALLBACK[t]) return SENTENCE_TOPIC_GROUP_FALLBACK[t];
+  if (t && SENTENCE_GROUP_SET.has(t)) return t;
+  return SENTENCE_FALLBACK_GROUP;
+}
+
+function getCardGroups(item) {
+  const out = new Set();
+  if (!item) return [SENTENCE_FALLBACK_GROUP];
+  const primary = getCardGroup(item);
+  if (primary) out.add(primary);
+  if (Array.isArray(item.meanings)) {
+    item.meanings.forEach(m => {
+      const g = String(m?.group || '').trim();
+      if (g) out.add(g);
+    });
+  }
+  return Array.from(out);
+}
+
+function getCardTopicsInGroup(item, groupName) {
+  if (!item) return [];
+  const topics = new Set();
+  if (Array.isArray(item.meanings) && item.meanings.length) {
+    item.meanings.forEach(m => {
+      if (!m) return;
+      const g = String(m.group || '').trim() || getCardGroup(item);
+      if (g === groupName) {
+        const t = String(m.topic || item.topic || 'عام').trim() || 'عام';
+        topics.add(t);
+      }
+    });
+  }
+  if (!topics.size && getCardGroup(item) === groupName) {
+    topics.add(String(item.topic || 'عام').trim() || 'عام');
+  }
+  return Array.from(topics);
+}
+
+function resolveCardMeanings(card, ctx = {}) {
+  if (!card) return { primary: { msa: '', iraqi: '', topic: '', group: '' }, others: [] };
+  const list = Array.isArray(card.meanings) && card.meanings.length
+    ? card.meanings.filter(m => m && (m.msa || m.iraqi))
+    : null;
+  if (!list || !list.length) {
+    return {
+      primary: {
+        msa: String(card.msa || ''),
+        iraqi: String(card.iraqi || ''),
+        topic: String(card.topic || ''),
+        group: String(card.group || '')
+      },
+      others: []
+    };
+  }
+  const ctxGroup = String(ctx?.group || '').trim();
+  const ctxTopic = String(ctx?.topic || '').trim();
+  let idx = -1;
+  if (ctxGroup && ctxTopic) {
+    idx = list.findIndex(m => String(m.group || '').trim() === ctxGroup && String(m.topic || '').trim() === ctxTopic);
+  }
+  if (idx < 0 && ctxTopic) {
+    idx = list.findIndex(m => String(m.topic || '').trim() === ctxTopic);
+  }
+  if (idx < 0 && ctxGroup) {
+    idx = list.findIndex(m => String(m.group || '').trim() === ctxGroup);
+  }
+  if (idx < 0) idx = 0;
+  const primary = list[idx];
+  const others = list.filter((_, i) => i !== idx);
+  return {
+    primary: {
+      msa: String(primary.msa || card.msa || ''),
+      iraqi: String(primary.iraqi || ''),
+      topic: String(primary.topic || card.topic || ''),
+      group: String(primary.group || card.group || '')
+    },
+    others
+  };
+}
+
+function renderOtherMeaningsHtml(others) {
+  if (!Array.isArray(others) || !others.length) return '';
+  return `
+    <details class="qabas-other-meanings mt-2 text-right rounded-xl bg-slate-100/80 dark:bg-[#1c2840]/70 border border-slate-200 dark:border-[#24324a] px-3 py-2">
+      <summary class="cursor-pointer text-[11px] font-extrabold text-teal-600 dark:text-teal-400 select-none">معانٍ أخرى (${others.length})</summary>
+      <div class="mt-2 pt-2 border-t border-slate-200/70 dark:border-[#24324a] space-y-1.5">
+        ${others.map(m => `
+          <div class="text-xs space-y-0.5">
+            ${(m.topic || m.group) ? `<span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-[#131c2e] text-slate-500 dark:text-slate-300">${escapeHtml(m.topic || m.group)}</span>` : ''}
+            <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(m.msa || '')}</div>
+            ${m.iraqi ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(m.iraqi)}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>
+    </details>
+  `;
+}
 
 // 6-color safe Tailwind opacity speaker palette for multi-speaker Chat-App UI
 const SPEAKER_PALETTES = [
@@ -550,10 +706,13 @@ let cachedShuffleKey = '';
 let cachedShuffleIds = [];
 let studyRenderLimit = PAGE_SIZE;
 let studyModeView = 'topics'; // 'topics' | 'list'
+let activeSentenceGroup = null;
+let sentenceGroupSearch = '';
 let studyOrder = 'sequential'; // 'sequential' | 'random'
 let studySession = {
   active: false,
   sec: 'sentences',
+  group: '',
   topic: '',
   order: 'sequential',
   queueIds: [],

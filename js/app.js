@@ -883,6 +883,9 @@ function handleBrowserPopState() {
     } else if (currentSectionTab === 'study' && currentSection !== 'dialogues' && studyModeView === 'list') {
       studyModeView = 'topics';
       render();
+    } else if (currentSectionTab === 'study' && currentSection === 'sentences' && studyModeView === 'topics' && activeSentenceGroup) {
+      activeSentenceGroup = null;
+      render();
     } else if (currentSectionTab === 'fav') {
       currentSectionTab = 'study';
       render();
@@ -977,6 +980,9 @@ function handleHeaderLeftAction() {
   } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection !== 'dialogues' && studyModeView === 'list') {
     studyModeView = 'topics';
     render();
+  } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection === 'sentences' && studyModeView === 'topics' && activeSentenceGroup) {
+    activeSentenceGroup = null;
+    render();
   } else if (currentView === 'settings' && settingsSubPage) {
     settingsSubPage = null;
     if (openedSubPageFromDrawer) {
@@ -1014,7 +1020,9 @@ function navigate(view, param = null, fromHistory = false) {
     cachedShuffleKey = '';
     studyRenderLimit = PAGE_SIZE;
     studyModeView = 'topics';
-    studySession = { active: false, sec: currentSection, topic: '', order: studyOrder, queueIds: [], idx: 0 };
+    activeSentenceGroup = null;
+    sentenceGroupSearch = '';
+    studySession = { active: false, sec: currentSection, group: '', topic: '', order: studyOrder, queueIds: [], idx: 0 };
     activeDialogueId = null;
   } else if (view === 'archive') {
     archiveRenderLimit = PAGE_SIZE;
@@ -1497,11 +1505,70 @@ function describeCustomSession(s) {
   return parts.join(' • ') || '—';
 }
 
+function toggleCustomSessionGroup(el) {
+  if (!el) return;
+  const grp = el.getAttribute('data-group') || '';
+  if (!grp) return;
+  const checked = !!el.checked;
+  document.querySelectorAll('.cs-topic-check[data-sec="sentences"]').forEach(cb => {
+    if ((cb.getAttribute('data-group') || '') === grp) cb.checked = checked;
+  });
+}
+
+function syncCustomSessionGroupCheckbox(el) {
+  if (!el) return;
+  const grp = el.getAttribute('data-group') || '';
+  if (!grp) return;
+  const grpCb = Array.from(document.querySelectorAll('.cs-group-check')).find(c => (c.getAttribute('data-group') || '') === grp);
+  if (!grpCb) return;
+  const kids = Array.from(document.querySelectorAll('.cs-topic-check[data-sec="sentences"]')).filter(c => (c.getAttribute('data-group') || '') === grp);
+  if (!kids.length) return;
+  const checkedCount = kids.filter(c => c.checked).length;
+  grpCb.checked = checkedCount === kids.length;
+  grpCb.indeterminate = checkedCount > 0 && checkedCount < kids.length;
+}
+
 function openCustomSessionModal() {
   const box = document.getElementById('modalBox');
   if (!box) return;
   const groups = REVIEW_SECS.map(sec => {
     const m = SECTION_META[sec];
+    if (sec === 'sentences') {
+      const grpList = getSentenceGroupsSummary();
+      const grpHtml = grpList.map(g => {
+        const gTopics = getSentenceGroupTopicsSummary(g.id);
+        const disabledAttr = !gTopics.length ? 'disabled' : '';
+        return `
+          <details class="rounded-xl bg-white/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] px-2.5 py-2 ${!gTopics.length ? 'opacity-55' : ''}">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer select-none text-[11px] font-extrabold">
+              <span class="flex items-center gap-2 min-w-0">
+                <input type="checkbox" class="cs-group-check accent-teal-500 w-3.5 h-3.5 shrink-0" data-group="${escapeAttr(g.id)}" ${disabledAttr} onclick="event.stopPropagation()" onchange="toggleCustomSessionGroup(this)" />
+                <span class="truncate">${g.icon} ${escapeHtml(g.label)}</span>
+              </span>
+              <span class="text-[10px] text-slate-400 font-bold shrink-0">(${g.total})</span>
+            </summary>
+            ${gTopics.length ? `
+              <div class="mt-2 pt-2 border-t border-slate-200/70 dark:border-[#24324a] grid grid-cols-1 gap-1.5 pr-5">
+                ${gTopics.map(t => `
+                  <label class="flex items-center gap-2 text-[11px] font-bold cursor-pointer">
+                    <input type="checkbox" class="cs-topic-check accent-teal-500 w-3.5 h-3.5" data-sec="sentences" data-group="${escapeAttr(g.id)}" data-topic="${escapeAttr(t.topic)}" onchange="syncCustomSessionGroupCheckbox(this)" />
+                    <span>${escapeHtml(t.topic)} <span class="text-slate-400">(${t.total})</span></span>
+                  </label>
+                `).join('')}
+              </div>
+            ` : `<div class="mt-1.5 pr-5 text-[10px] text-slate-400">لا توجد مواضيع في هذه الفئة بعد.</div>`}
+          </details>
+        `;
+      }).join('');
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2">
+          <label class="flex items-center gap-2 text-xs font-extrabold cursor-pointer">
+            <input type="checkbox" class="cs-sec-check accent-teal-500 w-4 h-4" data-sec="sentences" />
+            <span>${m.icon} ${escapeHtml(secLabelForReview(sec))} <span class="text-slate-400 font-bold">(كل الفئات والمواضيع)</span></span>
+          </label>
+          <div class="space-y-1.5 pr-1">${grpHtml}</div>
+        </div>`;
+    }
     const tops = getSectionTopicsSummary(sec);
     return `
       <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2">
@@ -1542,9 +1609,18 @@ function saveCustomSessionModal() {
   const name = rawName || `جلسة مخصصة ${customSessions.length + 1}`;
   const sections = Array.from(document.querySelectorAll('.cs-sec-check:checked'))
     .map(el => el.getAttribute('data-sec') || '').filter(s => REVIEW_SECS.includes(s));
-  const topics = Array.from(document.querySelectorAll('.cs-topic-check:checked'))
-    .map(el => ({ sec: el.getAttribute('data-sec') || '', topic: el.getAttribute('data-topic') || '' }))
-    .filter(x => REVIEW_SECS.includes(x.sec) && x.topic && !sections.includes(x.sec));
+  const seenTopics = new Set();
+  const topics = [];
+  Array.from(document.querySelectorAll('.cs-topic-check:checked')).forEach(el => {
+    const sec = el.getAttribute('data-sec') || '';
+    const topic = el.getAttribute('data-topic') || '';
+    const group = el.getAttribute('data-group') || '';
+    if (!REVIEW_SECS.includes(sec) || !topic || sections.includes(sec)) return;
+    const key = `${sec}|${topic}`;
+    if (seenTopics.has(key)) return;
+    seenTopics.add(key);
+    topics.push(group ? { sec, topic, group } : { sec, topic });
+  });
   if (!sections.length && !topics.length) { showToast('اختر قسماً أو موضوعاً فرعياً واحداً على الأقل.'); return; }
   customSessions.push({
     id: 'cs_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -1747,15 +1823,126 @@ function getSectionTopicsSummary(sec) {
   return Array.from(map.values());
 }
 
+function getSentenceGroupsSummary() {
+  const list = items.sentences || [];
+  const statsMap = new Map();
+  SENTENCE_GROUPS.forEach(g => {
+    statsMap.set(g.id, { id: g.id, label: g.label, icon: g.icon, total: 0, studiedCount: 0, newCount: 0 });
+  });
+  list.forEach(it => {
+    const groups = getCardGroups(it);
+    const isNew = isCardNew(it);
+    groups.forEach(gName => {
+      const key = SENTENCE_GROUP_SET.has(gName) ? gName : SENTENCE_FALLBACK_GROUP;
+      if (!statsMap.has(key)) {
+        statsMap.set(key, { id: key, label: key, icon: '📂', total: 0, studiedCount: 0, newCount: 0 });
+      }
+      const entry = statsMap.get(key);
+      entry.total += 1;
+      if (isNew) entry.newCount += 1;
+      else entry.studiedCount += 1;
+    });
+  });
+  return Array.from(statsMap.values());
+}
+
+function getSentenceGroupTopicsSummary(groupName) {
+  const list = items.sentences || [];
+  const map = new Map();
+  list.forEach(it => {
+    const groups = getCardGroups(it).map(g => (SENTENCE_GROUP_SET.has(g) ? g : SENTENCE_FALLBACK_GROUP));
+    if (!groups.includes(groupName)) return;
+    const topics = groupName === SENTENCE_FALLBACK_GROUP
+      ? [String(it.topic || 'عام').trim() || 'عام']
+      : getCardTopicsInGroup(it, groupName);
+    const isNew = isCardNew(it);
+    (topics.length ? topics : [String(it.topic || 'عام').trim() || 'عام']).forEach(t => {
+      if (!map.has(t)) map.set(t, { topic: t, total: 0, studiedCount: 0, newCount: 0 });
+      const entry = map.get(t);
+      entry.total += 1;
+      if (isNew) entry.newCount += 1;
+      else entry.studiedCount += 1;
+    });
+  });
+  return Array.from(map.values());
+}
+
+function openSentenceGroupFromBtn(el) {
+  if (!el) return;
+  const grp = el.getAttribute('data-sentence-group') || '';
+  if (!grp) return;
+  activeSentenceGroup = grp;
+  pushNavHistoryStep();
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function renderSentenceSearchResultsHtml(qRaw) {
+  const q = String(qRaw || '').trim().toLowerCase();
+  if (!q) return '';
+  const list = (items.sentences || []).filter(it => {
+    if (
+      String(it.en || '').toLowerCase().includes(q) ||
+      String(it.msa || '').toLowerCase().includes(q) ||
+      String(it.iraqi || '').toLowerCase().includes(q) ||
+      String(it.topic || '').toLowerCase().includes(q) ||
+      String(it.group || '').toLowerCase().includes(q)
+    ) return true;
+    if (Array.isArray(it.meanings)) {
+      return it.meanings.some(m =>
+        m && (
+          String(m.msa || '').toLowerCase().includes(q) ||
+          String(m.iraqi || '').toLowerCase().includes(q) ||
+          String(m.topic || '').toLowerCase().includes(q) ||
+          String(m.group || '').toLowerCase().includes(q)
+        )
+      );
+    }
+    return false;
+  });
+  if (!list.length) {
+    return `<div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد نتائج مطابقة لـ «${escapeHtml(qRaw)}».</div>`;
+  }
+  const visible = list.slice(0, 25);
+  return `
+    <div class="space-y-2.5">
+      <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+      ${visible.map(it => renderStudyCard('sentences', it)).join('')}
+    </div>
+  `;
+}
+
+function onSentenceGroupSearchInput(val) {
+  sentenceGroupSearch = val;
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    const slot = document.getElementById('sentenceGroupSearchResults');
+    const body = document.getElementById('sentenceGroupsMainBody');
+    if (slot) slot.innerHTML = renderSentenceSearchResultsHtml(sentenceGroupSearch);
+    if (body) body.classList.toggle('hidden', !!sentenceGroupSearch.trim());
+    updateCacheDotsOnly();
+  }, 150);
+}
+
 function startStudySessionFromBtn(el, sec) {
   if (!el) return;
   const topic = el.getAttribute('data-study-topic') || '__ALL__';
-  startStudySession(sec, topic);
+  const group = el.getAttribute('data-study-group') || '';
+  startStudySession(sec, topic, group);
 }
 
-function startStudySession(sec, topic) {
+function startStudySession(sec, topic, group = '') {
   TTSEngine.stop();
   const base = (items[sec] || []).filter(it => {
+    if (sec === 'sentences' && group) {
+      const groups = getCardGroups(it).map(g => (SENTENCE_GROUP_SET.has(g) ? g : SENTENCE_FALLBACK_GROUP));
+      if (!groups.includes(group)) return false;
+      if (!topic || topic === '__ALL__') return true;
+      const topics = group === SENTENCE_FALLBACK_GROUP
+        ? [String(it.topic || 'عام').trim() || 'عام']
+        : getCardTopicsInGroup(it, group);
+      return topics.includes(topic);
+    }
     if (!topic || topic === '__ALL__') return true;
     const t = String(it.topic || 'عام').trim() || 'عام';
     return t === topic;
@@ -1771,7 +1958,8 @@ function startStudySession(sec, topic) {
   studySession = {
     active: true,
     sec,
-    topic: topic === '__ALL__' ? 'كل المواضيع' : topic,
+    group: group || '',
+    topic: topic === '__ALL__' ? (group || 'كل المواضيع') : topic,
     order: studyOrder,
     queueIds: ids,
     idx: 0
@@ -1854,6 +2042,95 @@ function markCardStudied(sec, cardId) {
 
 function renderStudyTopicsView() {
   const allList = items[currentSection] || [];
+  if (currentSection === 'sentences') {
+    const hasSearch = !!sentenceGroupSearch.trim();
+    const groupsSummary = getSentenceGroupsSummary();
+    let mainBodyHtml = '';
+    if (activeSentenceGroup) {
+      const grpMeta = groupsSummary.find(g => g.id === activeSentenceGroup) || { id: activeSentenceGroup, label: activeSentenceGroup, icon: '📂', total: 0, studiedCount: 0, newCount: 0 };
+      const grpTopics = getSentenceGroupTopicsSummary(activeSentenceGroup);
+      const grpPct = grpMeta.total > 0 ? Math.round((grpMeta.studiedCount / grpMeta.total) * 100) : 0;
+      mainBodyHtml = `
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" onclick="activeSentenceGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+            <button type="button" data-study-group="${escapeAttr(activeSentenceGroup)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'sentences')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${grpMeta.total})</button>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-extrabold text-sm sm:text-base truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
+            <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.studiedCount} / ${grpMeta.total}</span>
+          </div>
+          <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${grpPct}%"></div></div>
+        </div>
+        ${!grpTopics.length ? `
+          <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد بطاقات في هذا التصنيف بعد.</div>
+        ` : `
+          <div class="space-y-2.5">
+            ${grpTopics.map(t => {
+              const pct = t.total > 0 ? Math.round((t.studiedCount / t.total) * 100) : 0;
+              return `
+                <div class="cv-row p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                      <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
+                      <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                        <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
+                        ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+                      </div>
+                    </div>
+                    <button type="button" data-study-group="${escapeAttr(activeSentenceGroup)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'sentences')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
+                  </div>
+                  <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
+    } else {
+      mainBodyHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${groupsSummary.map(g => {
+            const pct = g.total > 0 ? Math.round((g.studiedCount / g.total) * 100) : 0;
+            return `
+              <button type="button" data-sentence-group="${escapeAttr(g.id)}" onclick="openSentenceGroupFromBtn(this)" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition space-y-2.5 active:scale-[0.99]">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
+                    <div class="min-w-0">
+                      <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
+                      <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} بطاقة</div>
+                    </div>
+                  </div>
+                  <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
+                </div>
+                <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="space-y-3.5 animate-fade">
+        <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-xs font-extrabold">
+            <span class="text-slate-400">الترتيب:</span>
+            <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
+            <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
+          </div>
+          <button onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
+        </div>
+
+        <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="🔍 ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+
+        <div id="sentenceGroupSearchResults">${hasSearch ? renderSentenceSearchResultsHtml(sentenceGroupSearch) : ''}</div>
+        <div id="sentenceGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
+      </div>
+    `;
+  }
+
   const topicsSummary = getSectionTopicsSummary(currentSection);
   const totalNew = allList.filter(isCardNew).length;
   return `
@@ -1960,12 +2237,26 @@ function getFilteredStudyItems() {
   }
   const q = searchQuery.trim().toLowerCase();
   if (q) {
-    list = list.filter(x =>
-      String(x.en || '').toLowerCase().includes(q) ||
-      String(x.msa || '').toLowerCase().includes(q) ||
-      String(x.iraqi || '').toLowerCase().includes(q) ||
-      String(x.topic || '').toLowerCase().includes(q)
-    );
+    list = list.filter(x => {
+      if (
+        String(x.en || '').toLowerCase().includes(q) ||
+        String(x.msa || '').toLowerCase().includes(q) ||
+        String(x.iraqi || '').toLowerCase().includes(q) ||
+        String(x.topic || '').toLowerCase().includes(q) ||
+        String(x.group || '').toLowerCase().includes(q)
+      ) return true;
+      if (Array.isArray(x.meanings)) {
+        return x.meanings.some(m =>
+          m && (
+            String(m.msa || '').toLowerCase().includes(q) ||
+            String(m.iraqi || '').toLowerCase().includes(q) ||
+            String(m.topic || '').toLowerCase().includes(q) ||
+            String(m.group || '').toLowerCase().includes(q)
+          )
+        );
+      }
+      return false;
+    });
   }
   if (isShuffled) {
     const key = `${currentSection}|${topicFilter}|${q}|${list.length}`;
@@ -2055,6 +2346,13 @@ function renderStudyCard(sec, item, inSession = false) {
   const kindLabel = getCardKindLabel(item);
   const isNew = isCardNew(item);
   const pronArText = (settings.showPronAr !== false && item.pronAr) ? String(item.pronAr).trim() : '';
+  const meaningCtx = {
+    group: inSession ? (studySession.group || '') : (activeSentenceGroup || ''),
+    topic: inSession
+      ? (studySession.topic && studySession.topic !== 'كل المواضيع' && studySession.topic !== studySession.group ? studySession.topic : '')
+      : (topicFilter && topicFilter !== 'ALL_RANDOM' ? topicFilter : '')
+  };
+  const { primary: resolvedPrimary, others: resolvedOthers } = resolveCardMeanings(item, meaningCtx);
   return `
     <article class="cv-card ${inSession ? 'qabas-no-cv qabas-card-stable' : ''} p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
       ${kindLabel ? `<div><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span></div>` : ''}
@@ -2076,9 +2374,10 @@ function renderStudyCard(sec, item, inSession = false) {
       ${item.formula ? `<div class="en-text text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300">${escapeHtml(item.formula)}</div>` : ''}
 
       <div class="space-y-1 text-sm">
-        <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(item.msa)}</div>
-        ${item.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">العامية: ${escapeHtml(item.iraqi)}</div>` : ''}
+        <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(resolvedPrimary.msa)}</div>
+        ${resolvedPrimary.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">العامية: ${escapeHtml(resolvedPrimary.iraqi)}</div>` : ''}
         ${pronArText ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 font-normal leading-relaxed pt-0.5">النطق: ${escapeHtml(pronArText)}</div>` : ''}
+        ${renderOtherMeaningsHtml(resolvedOthers)}
       </div>
 
       ${item.examples && item.examples.length ? `
@@ -4139,7 +4438,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     const entry = reviewQueue[reviewIdx];
     if (!entry) return;
-    if (e.code === 'Space') { e.preventDefault(); reviewFlipped = !reviewFlipped; render(); }
+    if (e.code === 'Space') { e.preventDefault(); if (!reviewFlipped) flipReviewCard(true); else { reviewFlipped = false; render(); } }
     else if (e.key === 'z' || e.key === 'Z') { undoLastReview(); }
     else if (reviewFlipped && ['1', '2', '3', '4'].includes(e.key)) { applySm2(entry.item.id, Number(e.key)); }
   });

@@ -689,11 +689,19 @@ function deleteItem(sec, id) {
 function onItemTopicSelectChange(val) {
   const wrap = document.getElementById('mNewTopicWrap');
   const inp = document.getElementById('mNewTopicInput');
-  if (!wrap) return;
-  const isNew = val === '__NEW_TOPIC__';
-  wrap.classList.toggle('hidden', !isNew);
-  if (isNew && inp) {
-    try { inp.focus(); } catch {}
+  const grpSel = document.getElementById('mGroupSelect');
+  if (wrap) {
+    const isNew = val === '__NEW_TOPIC__';
+    wrap.classList.toggle('hidden', !isNew);
+    if (isNew && inp) {
+      try { inp.focus(); } catch {}
+    }
+  }
+  if (grpSel && val && val !== '__NEW_TOPIC__' && typeof getCardGroup === 'function') {
+    const mapped = getCardGroup({ topic: val });
+    if (mapped && SENTENCE_GROUP_SET.has(mapped)) {
+      grpSel.value = mapped;
+    }
   }
 }
 
@@ -706,6 +714,10 @@ function openItemModal(sec, id = null) {
   const secTopics = getSectionTopics(targetSec);
   const currentTopic = String(existing?.topic || 'عام').trim() || 'عام';
   const currentTopicKey = currentTopic.toLowerCase();
+  const currentGroup = targetSec === 'sentences'
+    ? (typeof getCardGroup === 'function' ? getCardGroup(existing || { topic: currentTopic }) : SENTENCE_GROUPS[0].id)
+    : '';
+  const selectedGroup = SENTENCE_GROUP_SET.has(currentGroup) ? currentGroup : SENTENCE_GROUPS[0].id;
 
   box.innerHTML = `
     <div class="flex items-center justify-between"><h3 class="font-extrabold text-base">${existing?'تعديل عنصر':'إضافة عنصر جديد'}</h3><button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button></div>
@@ -714,6 +726,14 @@ function openItemModal(sec, id = null) {
       <input id="mMsa" type="text" value="${escapeAttr(existing?.msa || '')}" placeholder="المعنى بالعربية الفصحى" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mIraqi" type="text" value="${escapeAttr(existing?.iraqi || '')}" placeholder="المعنى بالعامية العراقية (اختياري)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       <input id="mPronAr" type="text" value="${escapeAttr(existing?.pronAr || '')}" placeholder="النطق المعرّب التقريبي (اختياري — مثال: آك-يُ-رَت)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
+      ${targetSec === 'sentences' ? `
+      <div class="space-y-1.5">
+        <label for="mGroupSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">الفئة الكبرى (group)</label>
+        <select id="mGroupSelect" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
+          ${SENTENCE_GROUPS.map(g => `<option value="${escapeAttr(g.id)}" ${g.id === selectedGroup ? 'selected' : ''}>${g.icon} ${escapeHtml(g.label)}</option>`).join('')}
+        </select>
+      </div>
+      ` : ''}
       <div class="space-y-2">
         <label for="mTopicSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">الموضوع / التصنيف (${escapeHtml(SECTION_META[targetSec]?.label || '')})</label>
         <select id="mTopicSelect" onchange="onItemTopicSelectChange(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
@@ -763,6 +783,10 @@ function saveItemModal(sec, id) {
   const pronVal = (document.getElementById('mPronAr')?.value || '').trim();
   const iraqiVal = (document.getElementById('mIraqi')?.value || '').trim();
   const noteVal = (document.getElementById('mNote')?.value || '').trim();
+  const groupSelEl = document.getElementById('mGroupSelect');
+  const resolvedGroup = targetSec === 'sentences'
+    ? ((groupSelEl?.value || '').trim() || (typeof getCardGroup === 'function' ? getCardGroup({ topic: resolvedTopic }) : ''))
+    : '';
   const nowTs = Date.now();
   const obj = {
     id: id || `${targetSec[0]}_${nowTs}`,
@@ -775,6 +799,7 @@ function saveItemModal(sec, id) {
     inReview: false,
     updatedAt: nowTs
   };
+  if (targetSec === 'sentences' && resolvedGroup) obj.group = resolvedGroup;
   if (pronVal) obj.pronAr = pronVal;
   else if (id) obj.pronAr = '';
   if (!Array.isArray(items[targetSec])) items[targetSec] = [];

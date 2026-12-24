@@ -536,6 +536,7 @@ function renderDictationTab() {
     `;
   }
 
+  const { primary: dictPrimary, others: dictOthers } = resolveCardMeanings(item, {});
   const ev = dictState.lastEval;
   const feedbackMsg = ev
     ? (ev.exact
@@ -553,6 +554,7 @@ function renderDictationTab() {
           <div class="en-text font-mono font-extrabold">${ev.targetDiffHtml}</div>
         </div>
       ` : ''}
+      ${renderOtherMeaningsHtml(dictOthers)}
     </div>
   ` : '';
 
@@ -580,8 +582,8 @@ function renderDictationTab() {
 
         ${showArabicPrompt ? `
           <div class="text-center space-y-1 py-1">
-            <div class="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100">${escapeHtml(item.msa)}</div>
-            ${item.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(item.iraqi)}</div>` : ''}
+            <div class="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100">${escapeHtml(dictPrimary.msa)}</div>
+            ${dictPrimary.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(dictPrimary.iraqi)}</div>` : ''}
           </div>
         ` : `
           <div class="text-center py-2 space-y-2">

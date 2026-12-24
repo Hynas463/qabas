@@ -1,31 +1,163 @@
 /*************************************************************************
- * 8. SM-2 SPACED REPETITION ENGINE
+ * 8. FSRS SPACED REPETITION ENGINE (SM-2 interface compatible)
  *************************************************************************/
 const AGAIN_DELAY_MINUTES = 10;
 const AGAIN_DELAY_MS = AGAIN_DELAY_MINUTES * 60 * 1000;
+const FSRS_W = [
+  0.40255, 1.18385, 3.173, 15.69105,
+  7.1949, 0.5345, 1.4604, 0.0046,
+  1.54575, 0.1192, 1.01925, 1.9395,
+  0.11, 0.29605, 2.2698, 0.2315,
+  2.9898, 0.51655, 0.6621
+];
+const FSRS_DECAY = -0.5;
+const FSRS_FACTOR = 19 / 81;
+const FSRS_RETENTION = 0.9;
+const FSRS_MAX_INTERVAL = 36500;
 let dueRefreshTimer = null;
+
+let reviewDirection = (() => {
+  try {
+    return localStorage.getItem(LS_KEYS.reviewDirection) === 'ar-en' ? 'ar-en' : 'en-ar';
+  } catch {
+    return 'en-ar';
+  }
+})();
+
+function toggleReviewDirection() {
+  reviewDirection = reviewDirection === 'ar-en' ? 'en-ar' : 'ar-en';
+  try { localStorage.setItem(LS_KEYS.reviewDirection, reviewDirection); } catch {}
+  if (reviewDirection === 'ar-en' && autoListenActive) stopAutoListen();
+  reviewFlipped = false;
+  TTSEngine.stop();
+  render();
+  showToast(reviewDirection === 'ar-en' ? 'اتجاه المراجعة: عربي ← إنجليزي' : 'اتجاه المراجعة: إنجليزي ← عربي');
+}
+
+function flipReviewCard(playAudioOnFlip = true) {
+  if (reviewFlipped) return;
+  reviewFlipped = true;
+  render();
+  if (playAudioOnFlip && reviewDirection === 'ar-en') {
+    const entry = reviewQueue[reviewIdx];
+    if (entry && entry.item) {
+      TTSEngine.speak(entry.item.en, { cardId: entry.item.id });
+    }
+  }
+}
 
 function clampEase(val) {
   return Math.max(1.3, Math.round(val * 100) / 100);
 }
 
+function fsrsClampD(d) {
+  return Math.min(10, Math.max(1, Math.round(d * 10000) / 10000));
+}
+
+function fsrsRoundS(s) {
+  return Math.max(0.1, Math.round(s * 10000) / 10000);
+}
+
+function fsrsInitStability(rating) {
+  return fsrsRoundS(FSRS_W[Math.min(4, Math.max(1, rating)) - 1]);
+}
+
+function fsrsInitDifficulty(rating) {
+  return fsrsClampD(FSRS_W[4] - Math.exp(FSRS_W[5] * (rating - 1)) + 1);
+}
+
+function fsrsRetrievability(elapsedDays, stability) {
+  return Math.pow(1 + FSRS_FACTOR * Math.max(0, elapsedDays) / Math.max(0.1, stability), FSRS_DECAY);
+}
+
+function fsrsNextDifficulty(d, rating) {
+  const nextD = d - FSRS_W[6] * (rating - 3);
+  return fsrsClampD(FSRS_W[7] * fsrsInitDifficulty(4) + (1 - FSRS_W[7]) * nextD);
+}
+
+function fsrsNextRecallStability(d, s, r, rating) {
+  const hardPenalty = rating === 2 ? FSRS_W[15] : 1;
+  const easyBonus = rating === 4 ? FSRS_W[16] : 1;
+  return fsrsRoundS(
+    s * (1 + Math.exp(FSRS_W[8]) * (11 - d) * Math.pow(s, -FSRS_W[9]) * (Math.exp((1 - r) * FSRS_W[10]) - 1) * hardPenalty * easyBonus)
+  );
+}
+
+function fsrsNextForgetStability(d, s, r) {
+  const sForget = FSRS_W[11] * Math.pow(d, -FSRS_W[12]) * (Math.pow(s + 1, FSRS_W[13]) - 1) * Math.exp((1 - r) * FSRS_W[14]);
+  return fsrsRoundS(Math.min(s, sForget));
+}
+
+function fsrsNextInterval(stability) {
+  const raw = (stability / FSRS_FACTOR) * (Math.pow(FSRS_RETENTION, 1 / FSRS_DECAY) - 1);
+  return Math.min(FSRS_MAX_INTERVAL, Math.max(1, Math.round(raw)));
+}
+
+function hasFsrsState(p) {
+  return !!(
+    p &&
+    typeof p.stability === 'number' && Number.isFinite(p.stability) && p.stability > 0 &&
+    typeof p.difficulty === 'number' && Number.isFinite(p.difficulty) &&
+    typeof p.reps === 'number' &&
+    typeof p.lapses === 'number' &&
+    typeof p.state === 'string' && p.state !== 'new'
+  );
+}
+
 function getProgress(cardId) {
   if (!progressMap[cardId]) {
-    progressMap[cardId] = { reps: 0, interval: 0, ease: 2.5, due: todayIso(), suspended: false };
+    progressMap[cardId] = {
+      reps: 0,
+      lapses: 0,
+      stability: 0,
+      difficulty: 0,
+      state: 'new',
+      interval: 0,
+      ease: 2.5,
+      due: todayIso(),
+      suspended: false
+    };
   }
   return progressMap[cardId];
 }
 
 function computeSm2Options(p, nowMs = Date.now()) {
-  const prevReps = Math.max(0, Math.floor(Number(p?.reps) || 0));
-  const prevInterval = Math.max(0, Number(p?.interval) || 0);
+  const isExisting = hasFsrsState(p);
+  const prevReps = isExisting ? Math.max(0, Math.floor(p.reps)) : 0;
+  const prevLapses = isExisting ? Math.max(0, Math.floor(p.lapses)) : 0;
   const prevEase = clampEase(Number(p?.ease) || 2.5);
 
-  // 1) أعد (1): يعيد البطاقة خلال 10 دقائق، ويُصفّر reps = 0، ويُنقص ease بمقدار 0.20 (حد أدنى 1.3)
+  const elapsedDays = isExisting
+    ? (typeof p.lastReviewed === 'number' && p.lastReviewed > 0
+        ? Math.max(0, (nowMs - p.lastReviewed) / 86400000)
+        : Math.max(0, Number(p.interval) || 0))
+    : 0;
+  const retrievability = isExisting ? fsrsRetrievability(elapsedDays, p.stability) : 1;
+
+  const calcSD = (rating) => {
+    if (!isExisting) {
+      return { s: fsrsInitStability(rating), d: fsrsInitDifficulty(rating) };
+    }
+    const d = fsrsNextDifficulty(p.difficulty, rating);
+    const s = rating === 1
+      ? fsrsNextForgetStability(d, p.stability, retrievability)
+      : fsrsNextRecallStability(d, p.stability, retrievability, rating);
+    return { s, d };
+  };
+
+  const sd1 = calcSD(1);
+  const sd2 = calcSD(2);
+  const sd3 = calcSD(3);
+  const sd4 = calcSD(4);
+
   const againDueAt = nowMs + AGAIN_DELAY_MS;
   const opt1 = {
     quality: 1,
-    reps: 0,
+    reps: isExisting ? prevReps + 1 : 0,
+    lapses: isExisting ? prevLapses + 1 : 0,
+    stability: sd1.s,
+    difficulty: sd1.d,
+    state: isExisting ? 'relearning' : 'learning',
     interval: 0,
     durationDays: AGAIN_DELAY_MINUTES / 1440,
     ease: clampEase(prevEase - 0.20),
@@ -34,62 +166,35 @@ function computeSm2Options(p, nowMs = Date.now()) {
     label: '10 دقائق'
   };
 
-  // 2) صعب (2): فاصل تصاعدي لا يتجمد (على الأقل +1 يوم عن الفاصل السابق إذا كان >= 1)، ويُنقص ease بمقدار 0.15
-  const hardInterval = prevInterval >= 1
-    ? Math.max(Math.ceil(prevInterval) + 1, Math.round(prevInterval * 1.2))
-    : 1;
-  const hardDate = new Date(nowMs);
-  hardDate.setDate(hardDate.getDate() + hardInterval);
-  const opt2 = {
-    quality: 2,
-    reps: prevReps + 1,
-    interval: hardInterval,
-    durationDays: hardInterval,
-    ease: clampEase(prevEase - 0.15),
-    dueAt: null,
-    due: localDateIso(hardDate),
-    label: `${hardInterval} يوم`
+  const hardInterval = Math.max(1, fsrsNextInterval(sd2.s));
+  const goodInterval = Math.max(hardInterval + 1, fsrsNextInterval(sd3.s));
+  const easyInterval = Math.max(goodInterval + 1, fsrsNextInterval(sd4.s));
+
+  const makeDayOpt = (quality, sd, days, easeDelta) => {
+    const dt = new Date(nowMs);
+    dt.setDate(dt.getDate() + days);
+    return {
+      quality,
+      reps: prevReps + 1,
+      lapses: prevLapses,
+      stability: sd.s,
+      difficulty: sd.d,
+      state: 'review',
+      interval: days,
+      durationDays: days,
+      ease: clampEase(prevEase + easeDelta),
+      dueAt: null,
+      due: localDateIso(dt),
+      label: `${days} يوم`
+    };
   };
 
-  // 3) جيد (3): 3 أيام عند reps === 0، و6 أيام عند reps === 1، وبعدها Math.round(interval * ease)
-  //    مع ضمان أن يكون أكبر من «صعب» بيوم واحد على الأقل
-  const rawGood = prevReps === 0
-    ? 3
-    : (prevReps === 1 ? 6 : Math.round(prevInterval * prevEase));
-  const goodInterval = Math.max(hardInterval + 1, rawGood);
-  const goodDate = new Date(nowMs);
-  goodDate.setDate(goodDate.getDate() + goodInterval);
-  const opt3 = {
-    quality: 3,
-    reps: prevReps + 1,
-    interval: goodInterval,
-    durationDays: goodInterval,
-    ease: prevEase,
-    dueAt: null,
-    due: localDateIso(goodDate),
-    label: `${goodInterval} يوم`
+  return {
+    1: opt1,
+    2: makeDayOpt(2, sd2, hardInterval, -0.15),
+    3: makeDayOpt(3, sd3, goodInterval, 0),
+    4: makeDayOpt(4, sd4, easyInterval, 0.15)
   };
-
-  // 4) سهل (4): 5 أيام عند reps === 0، وبعدها Math.max(goodInterval + 1, Math.round(interval * ease * 1.3))
-  //    ويزيد ease بمقدار 0.15، مع التحقق من الترتيب الصارم أعد < صعب < جيد < سهل في جميع الحالات
-  const rawEasy = prevReps === 0
-    ? 5
-    : Math.round(prevInterval * prevEase * 1.3);
-  const easyInterval = Math.max(goodInterval + 1, rawEasy);
-  const easyDate = new Date(nowMs);
-  easyDate.setDate(easyDate.getDate() + easyInterval);
-  const opt4 = {
-    quality: 4,
-    reps: prevReps + 1,
-    interval: easyInterval,
-    durationDays: easyInterval,
-    ease: clampEase(prevEase + 0.15),
-    dueAt: null,
-    due: localDateIso(easyDate),
-    label: `${easyInterval} يوم`
-  };
-
-  return { 1: opt1, 2: opt2, 3: opt3, 4: opt4 };
 }
 
 function previewNextInterval(p, quality) {
@@ -135,6 +240,10 @@ function applySm2(cardId, quality) {
   const next = computeSm2Options(p, nowMs)[quality];
   if (!next) return;
   p.reps = next.reps;
+  p.lapses = next.lapses;
+  p.stability = next.stability;
+  p.difficulty = next.difficulty;
+  p.state = next.state;
   p.interval = next.interval;
   p.ease = next.ease;
   p.due = next.due;
@@ -215,7 +324,7 @@ function normTopicOf(it) {
   return String(it?.topic || 'عام').trim() || 'عام';
 }
 
-// scope: 'all' | 'sentences' | 'words' | 'tenses' | 'dialogues' | { type:'custom', sections:[], topics:[{sec,topic}] }
+// scope: 'all' | 'sentences' | 'words' | 'tenses' | 'dialogues' | { type:'custom', sections:[], topics:[{sec,topic,group?}] }
 function itemMatchesScope(scope, sec, it) {
   if (!scope || scope === 'all') return true;
   if (typeof scope === 'string') return scope === sec;
@@ -223,7 +332,12 @@ function itemMatchesScope(scope, sec, it) {
     const secs = Array.isArray(scope.sections) ? scope.sections : [];
     if (secs.includes(sec)) return true;
     const t = normTopicOf(it);
-    return (Array.isArray(scope.topics) ? scope.topics : []).some(x => x && x.sec === sec && x.topic === t);
+    const meaningTopics = Array.isArray(it?.meanings)
+      ? it.meanings.map(m => String(m?.topic || '').trim()).filter(Boolean)
+      : [];
+    return (Array.isArray(scope.topics) ? scope.topics : []).some(x =>
+      x && x.sec === sec && (x.topic === t || meaningTopics.includes(x.topic))
+    );
   }
   if (scope.type === 'section') return scope.sec === sec;
   return true;
@@ -272,6 +386,10 @@ function startReview(scope) {
 }
 
 function startAutoListen() {
+  if (reviewDirection === 'ar-en') {
+    showToast('الاستماع التلقائي متاح في وضع EN ← AR فقط.');
+    return;
+  }
   if (!reviewQueue.length || reviewIdx >= reviewQueue.length) {
     showToast('لا توجد بطاقات للمراجعة.'); return;
   }
@@ -289,9 +407,24 @@ async function runAutoListenStep(runId) {
   if (!entry) { stopAutoListen(); showToast('انتهت جلسة الاستماع التلقائي ✓'); render(); return; }
   reviewFlipped = false;
   render();
+  const delay = Math.max(1, Number(settings.autoListenDelaySec || 2)) * 1000;
+  if (reviewDirection === 'ar-en') {
+    autoListenTimer = setTimeout(async () => {
+      if (runId !== autoRunId || !autoListenActive || autoListenPaused) return;
+      reviewFlipped = true;
+      render();
+      await TTSEngine.speak(entry.item.en, { cardId: entry.item.id });
+      if (runId !== autoRunId || !autoListenActive || autoListenPaused) return;
+      autoListenTimer = setTimeout(() => {
+        if (runId !== autoRunId || !autoListenActive || autoListenPaused) return;
+        reviewIdx += 1;
+        runAutoListenStep(runId);
+      }, delay);
+    }, delay);
+    return;
+  }
   await TTSEngine.speak(entry.item.en, { cardId: entry.item.id });
   if (runId !== autoRunId || !autoListenActive || autoListenPaused) return;
-  const delay = Math.max(1, Number(settings.autoListenDelaySec || 2)) * 1000;
   autoListenTimer = setTimeout(() => {
     if (runId !== autoRunId || !autoListenActive || autoListenPaused) return;
     reviewFlipped = true;
@@ -351,21 +484,32 @@ function renderReviewUI(scope) {
   }
   const { sec, item } = reviewQueue[reviewIdx];
   const p = getProgress(item.id);
-  const safeEn = escapeAttr(item.en).replace(/'/g, "\\'");
   const kindLabel = getCardKindLabel(item);
+  const isArEn = reviewDirection === 'ar-en';
+  let reviewCtx = {};
+  if (scope && typeof scope === 'object' && scope.type === 'custom' && Array.isArray(scope.topics) && scope.topics.length) {
+    const matched = scope.topics.find(x => x && x.sec === sec && (
+      x.topic === normTopicOf(item) ||
+      (Array.isArray(item.meanings) && item.meanings.some(m => String(m?.topic || '').trim() === x.topic))
+    ));
+    if (matched) reviewCtx = { topic: matched.topic, group: matched.group || '' };
+  }
+  const { primary, others } = resolveCardMeanings(item, reviewCtx);
+  const topicHint = primary.topic || item.topic || '';
 
   return `
     <div class="space-y-4 animate-fade">
-      <div class="flex items-center justify-between gap-2 text-xs font-bold">
+      <div class="flex items-center justify-between gap-1.5 text-xs font-bold flex-wrap">
         <span>البطاقة ${reviewIdx + 1} / ${reviewQueue.length}</span>
-        <div class="flex gap-1.5">
+        <div class="flex gap-1.5 flex-wrap items-center">
+          <button type="button" onclick="toggleReviewDirection()" class="en-text px-2.5 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 text-[11px] font-extrabold border border-slate-300/70 dark:border-[#24324a]" title="تبديل اتجاه المراجعة">${isArEn ? 'AR ← EN' : 'EN ← AR'}</button>
           ${!autoListenActive
-            ? `<button onclick="startAutoListen()" class="px-3 py-1.5 rounded-xl bg-indigo-500/15 text-indigo-500 font-bold">🎧 استماع تلقائي</button>`
-            : `<button onclick="togglePauseAutoListen()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-500 font-bold">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
-               <button onclick="stopAutoListen(); render()" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-500 font-bold">✕</button>`
+            ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 استماع تلقائي</button>`
+            : `<button type="button" onclick="togglePauseAutoListen()" class="px-2.5 h-8 rounded-xl bg-amber-500/15 text-amber-500 font-bold text-[11px]">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
+               <button type="button" onclick="stopAutoListen(); render()" class="qabas-icon-btn rounded-xl bg-rose-500/15 text-rose-500 font-extrabold" title="إيقاف الاستماع التلقائي" aria-label="إيقاف الاستماع التلقائي">✕</button>`
           }
-          <button onclick="undoLastReview()" class="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-[#1c2840]" title="تراجع (Z)">↩️</button>
-          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-[#1c2840]" title="تعليق البطاقة">⏸️</button>
+          <button type="button" onclick="undoLastReview()" class="qabas-icon-btn rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 border border-slate-300/70 dark:border-[#24324a] font-extrabold" title="تراجع (Z)" aria-label="تراجع">↶</button>
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="qabas-icon-btn rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 border border-slate-300/70 dark:border-[#24324a] font-extrabold" title="تعليق البطاقة" aria-label="تعليق البطاقة">⏸</button>
         </div>
       </div>
 
@@ -373,19 +517,35 @@ function renderReviewUI(scope) {
         <div class="w-full flex flex-col items-center justify-center gap-3 min-h-[140px]">
           <div class="flex items-center justify-center gap-1.5 flex-wrap">
             <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500">${SECTION_META[sec]?.label || sec}</span>
+            ${isArEn && topicHint ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(topicHint)}</span>` : ''}
             ${kindLabel ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span>` : ''}
           </div>
-          <div class="en-text text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(item.en)}</div>
+          ${isArEn ? `
+            <div class="space-y-1.5">
+              <div class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(primary.msa)}</div>
+              ${primary.iraqi ? `<div class="text-sm text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
+            </div>
+          ` : `
+            <div class="en-text text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(item.en)}</div>
+          `}
         </div>
-        <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+        ${!isArEn ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>` : ''}
         <div class="w-full">
         ${reviewFlipped ? `
-          <div class="w-full pt-4 mt-2 border-t border-slate-200 dark:border-[#24324a] space-y-1.5">
-            <div class="text-lg font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(item.msa)}</div>
-            ${item.iraqi ? `<div class="text-sm text-slate-600 dark:text-slate-300 font-semibold">${escapeHtml(item.iraqi)}</div>` : ''}
+          <div class="w-full pt-4 mt-2 border-t border-slate-200 dark:border-[#24324a] space-y-2">
+            ${isArEn ? `
+              <div class="en-text text-2xl sm:text-3xl font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(item.en)}</div>
+              <div>
+                <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+              </div>
+            ` : `
+              <div class="text-lg font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(primary.msa)}</div>
+              ${primary.iraqi ? `<div class="text-sm text-slate-600 dark:text-slate-300 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
+            `}
+            ${renderOtherMeaningsHtml(others)}
             ${item.note ? `<div class="text-xs text-slate-400 pt-1">💡 ${escapeHtml(item.note)}</div>` : ''}
           </div>
-        ` : `<button type="button" onclick="reviewFlipped=true; render()" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">إظهار الإجابة</button>`}
+        ` : `<button type="button" onclick="flipReviewCard(true)" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">إظهار الإجابة</button>`}
         </div>
       </div>
 
@@ -396,7 +556,7 @@ function renderReviewUI(scope) {
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,3)" class="p-3 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30">جيد (3)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,3)}</div></button>
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,4)" class="p-3 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">سهل (4)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,4)}</div></button>
         </div>
-      ` : `<button onclick="reviewFlipped=true; render()" class="w-full py-3.5 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm">إظهار الإجابة</button>`}
+      ` : `<button onclick="flipReviewCard(true)" class="w-full py-3.5 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm">إظهار الإجابة</button>`}
     </div>
   `;
 }
