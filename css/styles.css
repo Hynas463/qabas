@@ -494,3 +494,8 @@ html.dark .qabas-word-miss {
 .qabas-ab-btn:active {
   transform: scale(0.95);
 }
+.qabas-err-code {
+  opacity: 0.72;
+  font-size: 10px;
+  font-weight: 700;
+}

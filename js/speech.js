@@ -1,5 +1,5 @@
 /*************************************************************************
- * QABAS SPEECH & LOCAL SHADOWING RECORDER MODULE (v1.8.2)
+ * QABAS SPEECH & LOCAL SHADOWING RECORDER MODULE (v1.8.3)
  * Isolated, swappable browser SpeechRecognition + in-memory MediaRecorder
  *************************************************************************/
 (function (global) {
@@ -9,6 +9,9 @@
   const EMPTY_SPEECH_MSG = 'لم يُلتقط كلام — جرّب التحدث بوضوح أو الاقتراب من الميكروفون';
 
   let activeRec = null;
+  let activeRecSilenceTimer = null;
+  let activeRecMaxTimer = null;
+  let activeRecCommitFallback = null;
 
   // In-memory local recorder state (Blob URLs only, never uploaded)
   let mediaRecorder = null;
@@ -55,6 +58,11 @@
     const tens = Math.floor(n / 10);
     const ones = n % 10;
     return ones ? [TENS_WORDS[tens], ONES_WORDS[ones]] : [TENS_WORDS[tens]];
+  }
+
+  function isAndroidOrMobile() {
+    const ua = String((global.navigator && global.navigator.userAgent) || '');
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
   }
 
   function isSpeechSupported() {
@@ -141,7 +149,6 @@
     const spokenTokens = normalizeForScore(cleanSpoken);
     if (!rawTokens.length) return { score: 0, spokenText: cleanSpoken, words: [] };
 
-    // Flatten target words into normalized units mapped back to raw token indices
     const tokenUnits = rawTokens.map(tok => normalizeForScore(tok));
     const targetUnits = [];
     for (let tIdx = 0; tIdx < tokenUnits.length; tIdx++) {
@@ -156,7 +163,6 @@
     const matchedUnitFlags = new Array(m).fill(false);
 
     if (m > 0 && n > 0) {
-      // Weighted word-level LCS (exact=1000, 1-edit fuzzy=999)
       const cols = n + 1;
       const dp = new Int32Array((m + 1) * cols);
       for (let i = 1; i <= m; i++) {
@@ -177,7 +183,6 @@
         }
       }
 
-      // Backtrack matched target units
       let i = m;
       let j = n;
       while (i > 0 && j > 0) {
@@ -224,9 +229,33 @@
     return { score, spokenText: cleanSpoken, words };
   }
 
-  function stopListening() {
+  function clearRecTimers() {
+    if (activeRecSilenceTimer) { clearTimeout(activeRecSilenceTimer); activeRecSilenceTimer = null; }
+    if (activeRecMaxTimer) { clearTimeout(activeRecMaxTimer); activeRecMaxTimer = null; }
+    if (activeRecCommitFallback) { clearTimeout(activeRecCommitFallback); activeRecCommitFallback = null; }
+  }
+
+  function stopListening(commit = false) {
+    clearRecTimers();
     if (!activeRec) return;
     const rec = activeRec;
+    if (commit) {
+      // Graceful stop so onend finalizes and evaluates accumulated transcript
+      try { rec.stop(); } catch {
+        activeRec = null;
+        try { if (typeof rec.onend === 'function') rec.onend(); } catch {}
+        return;
+      }
+      activeRecCommitFallback = setTimeout(() => {
+        if (activeRec === rec) {
+          const endFn = rec.onend;
+          activeRec = null;
+          try { rec.abort(); } catch {}
+          if (typeof endFn === 'function') { try { endFn(); } catch {} }
+        }
+      }, 700);
+      return;
+    }
     activeRec = null;
     try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.abort(); } catch {}
   }
@@ -236,67 +265,119 @@
       if (typeof opts.onError === 'function') opts.onError('unsupported', 'المتصفح لا يدعم التعرّف الصوتي.');
       return false;
     }
-    stopListening();
+    // Always release MediaRecorder / mic stream tracks before starting SpeechRecognition
+    // to prevent Android audio hardware contention
+    stopRecording();
+    releaseStream();
+    stopListening(false);
+
     try {
       const rec = new SpeechRecCtor();
       rec.lang = opts.lang || 'en-US';
       rec.interimResults = true;
       rec.maxAlternatives = 1;
-      rec.continuous = false;
+      rec.continuous = true;
 
+      const silenceMs = Number(opts.silenceMs) > 0 ? Number(opts.silenceMs) : 2500;
+      const maxMs = Number(opts.maxMs) > 0 ? Number(opts.maxMs) : 15000;
+
+      let finalTranscript = '';
+      let interimTranscript = '';
       let lastTranscript = '';
       let emittedFinal = false;
       let hadError = false;
+      let lastErrorCode = '';
+
+      const resetSilenceTimer = () => {
+        if (activeRecSilenceTimer) clearTimeout(activeRecSilenceTimer);
+        activeRecSilenceTimer = setTimeout(() => {
+          if (activeRec === rec) {
+            try { rec.stop(); } catch {}
+          }
+        }, silenceMs);
+      };
 
       rec.onresult = (event) => {
         const results = event && event.results;
         if (!results || !results.length) return;
-        let combined = '';
-        let hasFinal = false;
+
+        const finalParts = [];
+        const interimParts = [];
         for (let i = 0; i < results.length; i++) {
           const item = results[i];
-          const chunk = item && item[0] && item[0].transcript ? String(item[0].transcript) : '';
-          if (chunk) combined += (combined ? ' ' : '') + chunk.trim();
-          if (item && item.isFinal) hasFinal = true;
+          const chunk = item && item[0] && item[0].transcript ? String(item[0].transcript).replace(/\s+/g, ' ').trim() : '';
+          if (!chunk) continue;
+          if (item.isFinal) {
+            // Avoid Android Chrome duplicate consecutive final segments
+            if (!finalParts.length || finalParts[finalParts.length - 1].toLowerCase() !== chunk.toLowerCase()) {
+              finalParts.push(chunk);
+            }
+          } else {
+            interimParts.push(chunk);
+          }
         }
-        const cleaned = combined.replace(/\s+/g, ' ').trim();
-        if (cleaned) lastTranscript = cleaned;
 
-        if (hasFinal && lastTranscript && !emittedFinal) {
-          emittedFinal = true;
-          if (typeof opts.onResult === 'function') opts.onResult(lastTranscript);
+        finalTranscript = finalParts.join(' ').trim();
+        interimTranscript = interimParts.join(' ').trim();
+
+        let combined = '';
+        if (finalTranscript && interimTranscript) {
+          combined = interimTranscript.toLowerCase().startsWith(finalTranscript.toLowerCase())
+            ? interimTranscript
+            : `${finalTranscript} ${interimTranscript}`;
+        } else {
+          combined = finalTranscript || interimTranscript;
+        }
+        combined = combined.replace(/\s+/g, ' ').trim();
+
+        if (combined) {
+          lastTranscript = combined;
+          resetSilenceTimer();
+          if (typeof opts.onInterim === 'function') opts.onInterim(lastTranscript);
         }
       };
 
       rec.onerror = (event) => {
-        hadError = true;
         const code = String(event?.error || 'error');
+        lastErrorCode = code;
+        // If user stopped or browser aborted after capturing speech, let onend evaluate lastTranscript
+        if (code === 'aborted' && lastTranscript) return;
+        hadError = true;
         const msgMap = {
           'not-allowed': 'يرجى السماح بالوصول إلى الميكروفون.',
           'service-not-allowed': 'خدمة التعرّف الصوتي غير مسموحة.',
+          'audio-capture': 'تعذّر التقاط الصوت من الميكروفون.',
           'no-speech': EMPTY_SPEECH_MSG,
-          'network': 'التعرّف الصوتي يحتاج اتصالاً بالإنترنت في هذا المتصفح.'
+          'network': 'التعرّف الصوتي يحتاج اتصالاً بالإنترنت في هذا المتصفح.',
+          'aborted': 'تم إيقاف التعرّف الصوتي.'
         };
         if (typeof opts.onError === 'function') opts.onError(code, msgMap[code] || 'تعذّر التقاط الصوت.');
       };
 
       rec.onend = () => {
+        clearRecTimers();
         if (activeRec === rec) activeRec = null;
         if (!emittedFinal) {
           if (lastTranscript) {
             emittedFinal = true;
             if (typeof opts.onResult === 'function') opts.onResult(lastTranscript);
           } else if (!hadError) {
-            if (typeof opts.onError === 'function') opts.onError('no-speech', EMPTY_SPEECH_MSG);
+            if (typeof opts.onError === 'function') opts.onError(lastErrorCode || 'no-speech', EMPTY_SPEECH_MSG);
           }
         }
         if (typeof opts.onEnd === 'function') opts.onEnd(emittedFinal);
       };
 
       activeRec = rec;
+      activeRecMaxTimer = setTimeout(() => {
+        if (activeRec === rec) {
+          try { rec.stop(); } catch {}
+        }
+      }, maxMs);
       rec.start();
       return true;
     } catch {
+      clearRecTimers();
       activeRec = null;
       if (typeof opts.onError === 'function') opts.onError('start-failed', 'تعذّر تشغيل الميكروفون.');
       return false;
@@ -322,6 +403,8 @@
 
   async function startRecording(key = '__default__') {
     if (!isRecorderSupported()) return false;
+    // Never run MediaRecorder alongside SpeechRecognition
+    stopListening(false);
     stopRecording();
     try {
       const stream = await global.navigator.mediaDevices.getUserMedia({ audio: true });
@@ -412,6 +495,7 @@
   }
 
   const api = {
+    isAndroidOrMobile,
     isSpeechSupported,
     isRecorderSupported,
     startListening,
@@ -426,6 +510,7 @@
   };
 
   global.QabasSpeech = api;
+  global.isAndroidOrMobile = isAndroidOrMobile;
   global.isSpeechSupported = isSpeechSupported;
   global.isRecorderSupported = isRecorderSupported;
   global.startListening = startListening;

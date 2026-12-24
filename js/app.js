@@ -2874,7 +2874,7 @@ function canUseShadowMic() {
 
 function stopShadowSpeechAttempt(shouldRender = true) {
   const wasActive = !!(speechEvalState.activeKey || speechEvalState.listening || speechEvalState.recording);
-  if (typeof stopListening === 'function') stopListening();
+  if (typeof stopListening === 'function') stopListening(false);
   if (typeof stopRecording === 'function') stopRecording();
   speechEvalState.activeKey = '';
   speechEvalState.listening = false;
@@ -2882,9 +2882,46 @@ function stopShadowSpeechAttempt(shouldRender = true) {
   if (shouldRender && wasActive) setTimeout(() => render(), 60);
 }
 
+function finishShadowSpeechAttempt() {
+  if (speechEvalState.listening && typeof stopListening === 'function') {
+    stopListening(true);
+    return;
+  }
+  stopShadowSpeechAttempt(true);
+}
+
+async function toggleShadowABRecording(evalKey) {
+  if (!evalKey) return;
+  if (speechEvalState.activeKey === evalKey && speechEvalState.recording) {
+    stopShadowSpeechAttempt(true);
+    return;
+  }
+  stopShadowSpeechAttempt(false);
+  if (typeof TTSEngine !== 'undefined' && TTSEngine.stop) TTSEngine.stop();
+  if (typeof isRecorderSupported !== 'function' || !isRecorderSupported()) {
+    showToast('التسجيل الصوتي غير مدعوم في هذا المتصفح.');
+    return;
+  }
+  speechEvalState.activeKey = evalKey;
+  speechEvalState.listening = false;
+  speechEvalState.recording = true;
+  render();
+  const ok = await startRecording(evalKey).catch(() => false);
+  if (!ok && speechEvalState.activeKey === evalKey) {
+    speechEvalState.activeKey = '';
+    speechEvalState.recording = false;
+    showToast('تعذّر بدء التسجيل — تحقّق من إذن الميكروفون.');
+    render();
+  }
+}
+
 async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
   if (!evalKey || !targetText) return;
-  if (speechEvalState.activeKey === evalKey && (speechEvalState.listening || speechEvalState.recording)) {
+  if (speechEvalState.activeKey === evalKey && speechEvalState.listening) {
+    finishShadowSpeechAttempt();
+    return;
+  }
+  if (speechEvalState.activeKey === evalKey && speechEvalState.recording) {
     stopShadowSpeechAttempt(true);
     return;
   }
@@ -2898,26 +2935,22 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
     return;
   }
 
-  speechEvalState.activeKey = evalKey;
-  if (hasRec) {
-    startRecording(evalKey).then(ok => {
-      if (ok && speechEvalState.activeKey === evalKey) speechEvalState.recording = true;
-    }).catch(() => {});
-  }
-
+  // Run SpeechRecognition alone (never lock mic with MediaRecorder simultaneously on Android/mobile)
   if (hasSpeech) {
+    speechEvalState.activeKey = evalKey;
     speechEvalState.listening = true;
+    speechEvalState.recording = false;
     render();
     startListening({
       lang: (settings && settings.dialect) || 'en-US',
       onResult: (spokenText) => {
-        if (typeof stopRecording === 'function') stopRecording();
         const res = scorePronunciation(targetText, spokenText);
         speechEvalState.results[evalKey] = {
           score: res.score,
           words: res.words,
           spoken: res.spokenText || spokenText,
-          error: ''
+          error: '',
+          errorCode: ''
         };
         if (opts.dialogueId && opts.dialogueLineIdx !== undefined) {
           if (roleplaySessionState.dlgId !== opts.dialogueId) {
@@ -2935,12 +2968,13 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
           revealedShadowLines.add(opts.dialogueLineIdx);
         }
       },
-      onError: (_code, msg) => {
-        if (typeof stopRecording === 'function') stopRecording();
-        speechEvalState.results[evalKey] = { error: msg || 'تعذّر التقاط الصوت.' };
+      onError: (code, msg) => {
+        speechEvalState.results[evalKey] = {
+          error: msg || 'تعذّر التقاط الصوت.',
+          errorCode: code || ''
+        };
       },
       onEnd: () => {
-        if (typeof stopRecording === 'function') stopRecording();
         if (speechEvalState.activeKey === evalKey) {
           speechEvalState.activeKey = '';
           speechEvalState.listening = false;
@@ -2950,8 +2984,8 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
       }
     });
   } else {
-    speechEvalState.recording = true;
-    render();
+    // Fallback to MediaRecorder-only when SpeechRecognition is unsupported
+    await toggleShadowABRecording(evalKey);
   }
 }
 
@@ -2970,6 +3004,12 @@ function toggleDialogueRoleMicFromBtn(el) {
   const line = d?.lines?.[idx];
   if (!d || !line || !line.en) return;
   startShadowSpeechAttempt(`dlg_${dlgId}_${idx}`, line.en, { dialogueId: dlgId, dialogueLineIdx: idx });
+}
+
+function toggleDialogueABRecordFromBtn(el) {
+  if (!el) return;
+  const key = el.getAttribute('data-rec-key') || '';
+  if (key) toggleShadowABRecording(key);
 }
 
 function playShadowRecordingFromBtn(el) {
@@ -2994,20 +3034,27 @@ function toggleRoleplayHideText(hide) {
 }
 
 function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta = null) {
-  const isRec = speechEvalState.activeKey === evalKey && (speechEvalState.listening || speechEvalState.recording);
+  const isListening = speechEvalState.activeKey === evalKey && speechEvalState.listening;
+  const isRecording = speechEvalState.activeKey === evalKey && speechEvalState.recording;
   const res = speechEvalState.results[evalKey] || null;
   const hasAudio = typeof hasLastRecording === 'function' && hasLastRecording(evalKey);
-  if (!isRec && !res && (!hasAudio || hideInlineReplay)) return '';
+  if (!isListening && !isRecording && !res && (!hasAudio || hideInlineReplay)) return '';
 
-  if (isRec) {
-    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-500"><span>🎙️ جارٍ الاستماع... تكلّم الآن</span><button type="button" onclick="event.stopPropagation(); stopShadowSpeechAttempt(true)" class="px-2 py-0.5 rounded-lg bg-rose-500 text-white text-[10px]">⏹ إيقاف</button></div>`;
+  if (isListening) {
+    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-500"><span>🎙️ جارٍ الاستماع... تكلّم الآن</span><button type="button" onclick="event.stopPropagation(); finishShadowSpeechAttempt()" class="px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-[10px]">⏹ إيقاف وتقييم</button></div>`;
+  }
+  if (isRecording) {
+    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-500"><span>● جارٍ تسجيل صوتك للمقارنة...</span><button type="button" onclick="event.stopPropagation(); stopShadowSpeechAttempt(true)" class="px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-[10px]">⏹ حفظ التسجيل</button></div>`;
   }
   const abBtn = (!hideInlineReplay && hasAudio && abMeta && abMeta.dlgId)
     ? `<button type="button" data-dlg-id="${escapeAttr(abMeta.dlgId)}" data-line-idx="${abMeta.lineIdx}" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); playDialogueABFromBtn(this)" class="qabas-ab-btn en-text px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold shrink-0" title="مقارنة الصوت الأصلي مع صوتك">A/B</button>`
     : '';
+  const recTriggerBtn = (!hideInlineReplay && typeof isRecorderSupported === 'function' && isRecorderSupported())
+    ? `<button type="button" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); toggleDialogueABRecordFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300 text-[10px] font-extrabold shrink-0" title="تسجيل صوتك منفصلاً للمقارنة">● تسجيل A/B</button>`
+    : '';
   const replayBtn = (!hideInlineReplay && hasAudio)
     ? `<div class="inline-flex items-center gap-1 shrink-0"><button type="button" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); playShadowRecordingFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">● سماع صوتي</button>${abBtn}</div>`
-    : '';
+    : recTriggerBtn;
   if (res && Array.isArray(res.words) && res.words.length) {
     const score = Number(res.score) || 0;
     const badgeCls = score >= 80
@@ -3028,9 +3075,10 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
     `;
   }
   if (res && res.error) {
-    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-bold text-amber-600 dark:text-amber-300"><span>${escapeHtml(res.error)}</span>${replayBtn}</div>`;
+    const codeHtml = res.errorCode ? ` <span class="en-text qabas-err-code">(${escapeHtml(res.errorCode)})</span>` : '';
+    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-bold text-amber-600 dark:text-amber-300"><span>${escapeHtml(res.error)}${codeHtml}</span>${replayBtn}</div>`;
   }
-  if (replayBtn) {
+  if (hasAudio && !hideInlineReplay) {
     return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400"><span>تم حفظ تسجيلك محلياً</span>${replayBtn}</div>`;
   }
   return '';
@@ -3638,7 +3686,9 @@ function renderDialogueDetail(id) {
           const isRoleTurnNow = isWaitingRoleplay && dialogueSeqState.lineIdx === idx;
           const lineCardId = `${d.id}_L${idx}`;
           const roleMicKey = `dlg_${d.id}_${idx}`;
-          const isRoleMicActive = speechEvalState.activeKey === roleMicKey && (speechEvalState.listening || speechEvalState.recording);
+          const isRoleMicListening = speechEvalState.activeKey === roleMicKey && speechEvalState.listening;
+          const isRoleRecActive = speechEvalState.activeKey === roleMicKey && speechEvalState.recording;
+          const canRecAudio = typeof isRecorderSupported === 'function' && isRecorderSupported();
           const roleEvalRes = speechEvalState.results[roleMicKey] || null;
           const rolePassed = !!(roleEvalRes && typeof roleEvalRes.score === 'number' && roleEvalRes.score >= 80);
           const roleHasAudio = typeof hasLastRecording === 'function' && hasLastRecording(roleMicKey);
@@ -3670,7 +3720,8 @@ function renderDialogueDetail(id) {
                   <div class="pt-1 flex items-center justify-between gap-1.5 flex-wrap">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-[11px] font-extrabold text-amber-600 dark:text-amber-300">🎤 دورك الآن</span>
-                      ${canUseShadowMic() ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); toggleDialogueRoleMicFromBtn(this)" class="qabas-mic-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-[#24324a] bg-white dark:bg-[#131c2e] text-slate-800 dark:text-slate-100 ${isRoleMicActive ? 'is-listening' : ''}">${isRoleMicActive ? '⏹ إيقاف' : '🎤 انطق'}</button>` : ''}
+                      ${canUseShadowMic() ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); toggleDialogueRoleMicFromBtn(this)" class="qabas-mic-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-[#24324a] bg-white dark:bg-[#131c2e] text-slate-800 dark:text-slate-100 ${isRoleMicListening ? 'is-listening' : ''}">${isRoleMicListening ? '⏹ إيقاف وتقييم' : '🎤 انطق'}</button>` : ''}
+                      ${canRecAudio ? `<button type="button" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); toggleDialogueABRecordFromBtn(this)" class="qabas-mic-btn px-2 py-1 rounded-lg text-[10px] font-extrabold border border-slate-200 dark:border-[#24324a] bg-white dark:bg-[#131c2e] text-slate-700 dark:text-slate-200 ${isRoleRecActive ? 'is-listening' : ''}">${isRoleRecActive ? '⏹ حفظ التسجيل' : '● تسجيل A/B'}</button>` : ''}
                       ${roleHasAudio ? `<button type="button" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); playShadowRecordingFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">● سماع صوتي</button>` : ''}
                       ${roleHasAudio ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); playDialogueABFromBtn(this)" class="qabas-ab-btn en-text px-2 py-1 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold" title="مقارنة الصوت الأصلي مع صوتك">A/B</button>` : ''}
                     </div>
