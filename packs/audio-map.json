@@ -1,10 +1,10 @@
 {
   "app": "قبس",
-  "generatedAt": "2026-12-24T01:06:32Z",
+  "generatedAt": "2026-12-24T01:07:10Z",
   "totalClips": 470,
   "accents": {
     "en-GB": {
-      "version": "1.0.2",
+      "version": "1.0.4",
       "count": 470,
       "basePath": "packs/audio/en-GB/",
       "items": {

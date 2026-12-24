@@ -2,9 +2,9 @@
   "type": "qabas-content-pack",
   "app": "قبس",
   "packId": "public-pack",
-  "version": "1.0.0",
-  "contentVersion": 1,
-  "exportedAt": "2026-12-24T01:04:34Z",
+  "version": "1.0.1",
+  "contentVersion": 2,
+  "exportedAt": "2026-12-24T01:06:56Z",
   "topics": {
     "sentences": [
       "التحيات",
