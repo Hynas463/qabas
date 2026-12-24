@@ -28,9 +28,9 @@
   ],
   "audioPacks": {
     "en-GB": {
-      "version": "1.0.5",
+      "version": "1.0.6",
       "accent": "en-GB",
-      "count": 449,
+      "count": 432,
       "mapUrl": "packs/audio-map.json",
       "basePath": "packs/audio/en-GB/"
     },
