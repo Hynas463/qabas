@@ -34,3 +34,4 @@ archive/
 Thumbs.db
 *.swp
 *~
+sync_state.backup.json
