@@ -204,6 +204,7 @@ function openUserProfileModal() {
     </div>
   `;
   overlay.classList.remove('hidden');
+  pushNavOverlayHistory();
 }
 
 function handleProfileAvatarChange(event) {
@@ -367,6 +368,7 @@ function openDevPinModal() {
     </div>
   `;
   overlay.classList.remove('hidden');
+  pushNavOverlayHistory();
   setTimeout(() => {
     const inp = document.getElementById('devPinUnlockInput');
     if (inp) {
@@ -984,7 +986,7 @@ function renderAccountView() {
 }
 
 function openDrawer() {
-  pushNavHistoryStep();
+  pushNavOverlayHistory();
   const dr = document.getElementById('sideDrawer');
   const bd = document.getElementById('drawerBackdrop');
   if (dr) dr.classList.remove('translate-x-full');
@@ -1036,9 +1038,13 @@ function updateFavBadges() {
   if (df) df.textContent = countAllFavorites();
 }
 
+const MAX_NAV_STACK = 40;
+let navStack = [{ view: 'home', params: {} }];
 let navHistoryDepth = 0;
 let navHistorySeq = 0;
-let suppressPopState = false;
+let isPoppingState = false;
+let pendingSilentHistoryBacks = 0;
+let pendingNavSync = false;
 let lastBackExitToastAt = 0;
 let openedSubPageFromDrawer = false;
 
@@ -1052,15 +1058,105 @@ function isDrawerOpen() {
   return !!(dr && !dr.classList.contains('translate-x-full'));
 }
 
-function pushNavHistoryStep() {
-  lastBackExitToastAt = 0;
+function captureCurrentNavEntry() {
+  const view = currentView || 'home';
+  if (view === 'section') {
+    const isGrammar = currentSection === 'tenses' && typeof grammarUiState !== 'undefined';
+    return {
+      view: 'section',
+      params: {
+        section: currentSection || 'sentences',
+        sectionTab: currentSectionTab || 'study',
+        studyModeView: studyModeView || 'topics',
+        sentenceGroup: activeSentenceGroup || null,
+        wordGroup: activeWordGroup || null,
+        wordLevel: activeWordLevel || null,
+        dialogueGroup: activeDialogueGroup || null,
+        dialogueId: activeDialogueId || null,
+        studySessionActive: !!(studySession && studySession.active),
+        studySessionSec: (studySession && studySession.active) ? (studySession.sec || currentSection) : null,
+        studySessionGroup: (studySession && studySession.active) ? (studySession.group || '') : '',
+        studySessionTopic: (studySession && studySession.active) ? (studySession.topic || '') : '',
+        grammarLessonId: isGrammar ? (grammarUiState.activeLessonId || null) : null,
+        grammarGroupQuizCatId: (isGrammar && grammarUiState.groupQuiz) ? (grammarUiState.groupQuiz.catId || null) : null,
+        grammarDrillMode: (isGrammar && grammarUiState.drillRunner) ? (grammarUiState.drillRunner.mode || null) : null
+      }
+    };
+  }
+  if (view === 'globalReview') {
+    return {
+      view: 'globalReview',
+      params: { reviewSessionActive: !!reviewSessionActive }
+    };
+  }
+  if (view === 'settings') {
+    return {
+      view: 'settings',
+      params: { subPage: settingsSubPage || null }
+    };
+  }
+  if (view === 'stats' || view === 'archive') {
+    return {
+      view,
+      params: { returnToSettings: !!returnToSettings }
+    };
+  }
+  return { view, params: {} };
+}
+
+function navEntryKey(entry) {
+  if (!entry) return '';
+  return JSON.stringify({ view: entry.view || 'home', params: entry.params || {} });
+}
+
+function pushBrowserHistoryEntry(stateObj) {
   try {
     if (typeof history === 'undefined' || !history.pushState) return;
-    if (navHistoryDepth < 8) {
-      history.pushState({ qabasStep: ++navHistorySeq }, '');
-      navHistoryDepth += 1;
-    }
+    history.pushState(stateObj, '');
+    navHistoryDepth += 1;
   } catch {}
+}
+
+function pushNavState(entryOverride = null) {
+  if (isPoppingState) return false;
+  lastBackExitToastAt = 0;
+  const entry = entryOverride || captureCurrentNavEntry();
+  const top = navStack[navStack.length - 1];
+  if (top && navEntryKey(top) === navEntryKey(entry)) {
+    return false;
+  }
+  navStack.push(entry);
+  if (navStack.length > MAX_NAV_STACK) {
+    navStack.splice(1, navStack.length - MAX_NAV_STACK);
+  }
+  pushBrowserHistoryEntry({ qabasNav: true, seq: ++navHistorySeq });
+  return true;
+}
+
+function pushNavOverlayHistory() {
+  if (isPoppingState) return;
+  lastBackExitToastAt = 0;
+  pushBrowserHistoryEntry({ qabasOverlay: true, seq: ++navHistorySeq });
+}
+
+// Backward-compatible hook for callers (e.g. security.js / imports.js) invoked before state/DOM update
+function pushNavHistoryStep() {
+  if (isPoppingState) return;
+  lastBackExitToastAt = 0;
+  pendingNavSync = true;
+  Promise.resolve().then(() => {
+    if (!pendingNavSync) return;
+    pendingNavSync = false;
+    if (
+      isModalOpen() ||
+      isDrawerOpen() ||
+      (typeof grammarUiState !== 'undefined' && grammarUiState.placementModalOpen)
+    ) {
+      pushNavOverlayHistory();
+    } else {
+      pushNavState();
+    }
+  });
 }
 
 function ensureBackGuardArmed() {
@@ -1073,99 +1169,212 @@ function ensureBackGuardArmed() {
   } catch {}
 }
 
-function handleBrowserPopState() {
-  if (suppressPopState) {
-    suppressPopState = false;
-    return;
-  }
-  navHistoryDepth = Math.max(0, navHistoryDepth - 1);
+function silentHistoryBack() {
+  try {
+    if (typeof history === 'undefined' || !history.back) return;
+    if (navHistoryDepth <= 1) return;
+    navHistoryDepth -= 1;
+    pendingSilentHistoryBacks += 1;
+    const token = pendingSilentHistoryBacks;
+    setTimeout(() => {
+      if (pendingSilentHistoryBacks >= token && pendingSilentHistoryBacks > 0) {
+        pendingSilentHistoryBacks -= 1;
+      }
+    }, 350);
+    history.back();
+  } catch {}
+}
 
-  // 1) Close open modal or side drawer first
+function closeTopOverlay() {
   if (isModalOpen()) {
-    lastBackExitToastAt = 0;
-    closeModal();
-    ensureBackGuardArmed();
-    return;
+    if (typeof closeModal === 'function') closeModal();
+    else {
+      const ov = document.getElementById('modalOverlay');
+      if (ov) ov.classList.add('hidden');
+    }
+    return true;
+  }
+  if (typeof grammarUiState !== 'undefined' && grammarUiState.placementModalOpen) {
+    if (typeof closePlacementModal === 'function') closePlacementModal();
+    else {
+      grammarUiState.placementModalOpen = false;
+      render();
+    }
+    return true;
   }
   if (isDrawerOpen()) {
-    lastBackExitToastAt = 0;
     closeDrawer();
-    ensureBackGuardArmed();
-    return;
+    return true;
+  }
+  if (currentView === 'section' && searchOpen) {
+    searchOpen = false;
+    searchQuery = '';
+    render();
+    return true;
+  }
+  if (currentView === 'section' && currentSection === 'words' && typeof wordFiltersOpen !== 'undefined' && wordFiltersOpen) {
+    wordFiltersOpen = false;
+    render();
+    return true;
+  }
+  return false;
+}
+
+function applyNavEntry(entry) {
+  const safeEntry = (entry && entry.view) ? entry : { view: 'home', params: {} };
+  const view = safeEntry.view;
+  const p = safeEntry.params || {};
+
+  stopAutoListen();
+  stopDialogueSequence(false);
+  if (typeof TTSEngine !== 'undefined' && TTSEngine && typeof TTSEngine.stop === 'function') {
+    TTSEngine.stop();
   }
 
-  // 2) From Section -> Topics / Home
-  if (currentView === 'section') {
-    lastBackExitToastAt = 0;
-    if (activeDialogueId) {
-      stopDialogueSequence(false);
-      activeDialogueId = null;
-      render();
-    } else if (currentSectionTab === 'study' && studySession.active) {
-      exitStudySession();
-    } else if (currentSectionTab === 'study' && currentSection !== 'dialogues' && studyModeView === 'list') {
-      studyModeView = 'topics';
-      render();
-    } else if (currentSectionTab === 'study' && currentSection === 'sentences' && studyModeView === 'topics' && activeSentenceGroup) {
-      activeSentenceGroup = null;
-      render();
-    } else if (currentSectionTab === 'study' && currentSection === 'words' && studyModeView === 'topics' && activeWordGroup) {
-      activeWordGroup = null;
-      render();
-    } else if (currentSectionTab === 'fav') {
-      currentSectionTab = 'study';
-      render();
-    } else {
-      navigate('home', null, true);
-    }
-    ensureBackGuardArmed();
-    return;
-  }
+  currentView = view;
+  searchOpen = false;
+  searchQuery = '';
+  if (typeof wordFiltersOpen !== 'undefined') wordFiltersOpen = false;
 
-  // 3) Active review session / Settings sub-pages / Settings child routes
-  if (currentView === 'globalReview' && reviewSessionActive) {
-    lastBackExitToastAt = 0;
-    exitReviewSession();
-    ensureBackGuardArmed();
-    return;
-  }
-  if (currentView === 'settings' && settingsSubPage) {
-    lastBackExitToastAt = 0;
+  if (view === 'section') {
+    currentSection = p.section || 'sentences';
+    currentSectionTab = p.sectionTab || 'study';
+    studyModeView = p.studyModeView || 'topics';
+    activeSentenceGroup = p.sentenceGroup || null;
+    activeWordGroup = p.wordGroup || null;
+    activeWordLevel = p.wordLevel || null;
+    activeDialogueGroup = p.dialogueGroup || null;
+    activeDialogueId = p.dialogueId || null;
     settingsSubPage = null;
-    if (openedSubPageFromDrawer) {
-      openedSubPageFromDrawer = false;
-      navigate('home', null, true);
-    } else {
-      render();
-    }
-    ensureBackGuardArmed();
-    return;
-  }
-  if ((currentView === 'stats' || currentView === 'archive') && returnToSettings) {
-    lastBackExitToastAt = 0;
     returnToSettings = false;
+
+    if (
+      p.studySessionActive &&
+      studySession &&
+      studySession.sec === currentSection &&
+      Array.isArray(studySession.queueIds) &&
+      studySession.queueIds.length
+    ) {
+      studySession.active = true;
+    } else {
+      studySession = { active: false, sec: currentSection, group: '', topic: '', order: studyOrder, queueIds: [], idx: 0 };
+    }
+
+    if (currentSection === 'tenses' && typeof grammarUiState !== 'undefined') {
+      grammarUiState.placementModalOpen = false;
+      grammarUiState.activeLessonId = p.grammarLessonId || null;
+      grammarUiState.groupQuiz = p.grammarGroupQuizCatId ? { catId: p.grammarGroupQuizCatId } : null;
+      if (p.grammarDrillMode) {
+        if (!grammarUiState.drillRunner || grammarUiState.drillRunner.mode !== p.grammarDrillMode) {
+          if (
+            p.grammarDrillMode === 'lesson' &&
+            p.grammarLessonId &&
+            typeof getGrammarLessonById === 'function' &&
+            typeof buildLessonRunnerSteps === 'function' &&
+            typeof createRunnerState === 'function'
+          ) {
+            const lesson = getGrammarLessonById(p.grammarLessonId);
+            const steps = lesson ? buildLessonRunnerSteps(lesson) : [];
+            grammarUiState.drillRunner = steps.length ? createRunnerState('lesson', p.grammarLessonId, steps) : null;
+          } else if (
+            p.grammarDrillMode === 'group' &&
+            p.grammarGroupQuizCatId &&
+            typeof buildGroupQuizSteps === 'function' &&
+            typeof createRunnerState === 'function'
+          ) {
+            const steps = buildGroupQuizSteps(p.grammarGroupQuizCatId);
+            grammarUiState.drillRunner = steps.length ? createRunnerState('group', p.grammarGroupQuizCatId, steps) : null;
+          } else {
+            grammarUiState.drillRunner = null;
+          }
+        }
+      } else {
+        grammarUiState.drillRunner = null;
+      }
+    }
+  } else if (view === 'globalReview') {
     settingsSubPage = null;
-    navigate('settings', null, true);
-    ensureBackGuardArmed();
-    return;
+    returnToSettings = false;
+    if (!p.reviewSessionActive) {
+      reviewSessionActive = false;
+      reviewQueue = [];
+      reviewIdx = 0;
+      reviewFlipped = false;
+    }
+  } else if (view === 'settings') {
+    settingsSubPage = p.subPage || null;
+    returnToSettings = false;
+    checkStorageStatus(false);
+  } else if (view === 'stats' || view === 'archive') {
+    returnToSettings = !!p.returnToSettings;
+    if (view === 'archive') archiveRenderLimit = PAGE_SIZE;
+  } else if (view === 'offline') {
+    settingsSubPage = null;
+    returnToSettings = false;
+    checkStorageStatus(false);
+  } else if (view === 'dictation') {
+    settingsSubPage = null;
+    returnToSettings = false;
+    if (!dictState.initialized) startDictationSession(dictState.filter, dictState.level, false);
+  } else {
+    settingsSubPage = null;
+    returnToSettings = false;
   }
 
-  // 4) From Review / Dictation / secondary views -> back to Study (Home)
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function navBack(opts = {}) {
+  const fromPopState = !!opts.fromPopState;
+
+  // 1) Close top open modal / filter / drawer first
+  if (closeTopOverlay()) {
+    lastBackExitToastAt = 0;
+    if (fromPopState) ensureBackGuardArmed();
+    return true;
+  }
+
+  // 2) Pop one logical step from navStack
+  if (navStack.length > 1) {
+    lastBackExitToastAt = 0;
+    navStack.pop();
+    const target = navStack[navStack.length - 1];
+    const prevPopping = isPoppingState;
+    isPoppingState = true;
+    try {
+      applyNavEntry(target);
+    } finally {
+      isPoppingState = prevPopping;
+    }
+    if (fromPopState) ensureBackGuardArmed();
+    else silentHistoryBack();
+    return true;
+  }
+
+  // 3) Defensive fallback: if stack has 1 item but currentView is not home, go to home first
   if (currentView !== 'home') {
     lastBackExitToastAt = 0;
-    returnToSettings = false;
-    settingsSubPage = null;
-    navigate('home', null, true);
-    ensureBackGuardArmed();
-    return;
+    navStack = [{ view: 'home', params: {} }];
+    const prevPopping = isPoppingState;
+    isPoppingState = true;
+    try {
+      applyNavEntry(navStack[0]);
+    } finally {
+      isPoppingState = prevPopping;
+    }
+    if (fromPopState) ensureBackGuardArmed();
+    return true;
   }
 
-  // 5) At Home: show toast for 2 seconds; second press exits app
+  if (!fromPopState) return false;
+
+  // 4) At Home root: show toast for 2 seconds; second press exits app
   const now = Date.now();
   if (lastBackExitToastAt && (now - lastBackExitToastAt) < 2000) {
     lastBackExitToastAt = 0;
     try {
-      suppressPopState = true;
+      isPoppingState = true;
       if (navHistoryDepth > 0) {
         const drop = navHistoryDepth + 1;
         navHistoryDepth = 0;
@@ -1174,15 +1383,30 @@ function handleBrowserPopState() {
         history.back();
       }
     } catch {}
-    return;
+    return true;
   }
 
   lastBackExitToastAt = now;
   showToast('اضغط مرة أخرى للخروج', 2000);
   ensureBackGuardArmed();
+  return true;
+}
+
+function handleBrowserPopState() {
+  if (pendingSilentHistoryBacks > 0) {
+    pendingSilentHistoryBacks -= 1;
+    return;
+  }
+  if (isPoppingState) {
+    isPoppingState = false;
+    return;
+  }
+  navHistoryDepth = Math.max(0, navHistoryDepth - 1);
+  navBack({ fromPopState: true });
 }
 
 function initBackHistoryGuard() {
+  navStack = [captureCurrentNavEntry()];
   try {
     if (typeof history === 'undefined' || !history.replaceState || !history.pushState) return;
     history.replaceState({ qabasRoot: true }, '');
@@ -1193,51 +1417,47 @@ function initBackHistoryGuard() {
 }
 
 function handleHeaderLeftAction() {
-  if (currentView === 'globalReview' && reviewSessionActive) {
-    exitReviewSession();
-  } else if (currentView === 'home' || currentView === 'globalReview' || currentView === 'dictation') {
+  const isMain = (
+    currentView === 'home' ||
+    (currentView === 'globalReview' && !reviewSessionActive) ||
+    currentView === 'dictation'
+  );
+  if (isMain) {
     openDrawer();
-  } else if (currentView === 'section' && activeDialogueId) {
-    stopDialogueSequence(false);
-    activeDialogueId = null;
-    render();
-  } else if (currentView === 'section' && currentSectionTab === 'study' && studySession.active) {
-    exitStudySession();
-  } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection !== 'dialogues' && studyModeView === 'list') {
-    studyModeView = 'topics';
-    render();
-  } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection === 'sentences' && studyModeView === 'topics' && activeSentenceGroup) {
-    activeSentenceGroup = null;
-    render();
-  } else if (currentView === 'section' && currentSectionTab === 'study' && currentSection === 'words' && studyModeView === 'topics' && activeWordGroup) {
-    activeWordGroup = null;
-    render();
-  } else if (currentView === 'settings' && settingsSubPage) {
-    settingsSubPage = null;
-    if (openedSubPageFromDrawer) {
-      openedSubPageFromDrawer = false;
-      navigate('home');
-    } else {
-      render();
-    }
-  } else if ((currentView === 'stats' || currentView === 'archive') && returnToSettings) {
-    returnToSettings = false;
-    settingsSubPage = null;
-    navigate('settings');
-  } else {
-    returnToSettings = false;
-    settingsSubPage = null;
-    navigate('home');
+    return;
   }
+  navBack();
+}
+
+function toggleSectionSearch() {
+  searchOpen = !searchOpen;
+  if (searchOpen) pushNavOverlayHistory();
+  else searchQuery = '';
+  render();
+}
+
+function setSectionSubTab(tab) {
+  const nextTab = tab === 'fav' ? 'fav' : 'study';
+  if (currentSectionTab === nextTab && !(nextTab === 'study' && studySession.active)) return;
+  currentSectionTab = nextTab;
+  if (nextTab === 'study') {
+    studySession.active = false;
+    studyRenderLimit = PAGE_SIZE;
+  }
+  pushNavState();
+  render();
+}
+
+function openStudyListView() {
+  if (studyModeView === 'list') return;
+  studyModeView = 'list';
+  pushNavState();
+  render();
 }
 
 function navigate(view, param = null, fromHistory = false) {
   stopAutoListen();
   stopDialogueSequence(false);
-  if (!fromHistory && (view !== 'home' || currentView !== 'home')) {
-    if (view !== 'home') pushNavHistoryStep();
-    else lastBackExitToastAt = 0;
-  }
   currentView = view;
   if (view === 'section') {
     currentSection = param || 'sentences';
@@ -1252,9 +1472,11 @@ function navigate(view, param = null, fromHistory = false) {
     activeSentenceGroup = null;
     sentenceGroupSearch = '';
     activeWordGroup = null;
+    activeWordLevel = null;
     wordGroupSearch = '';
     wordLevelFilter = 'ALL';
     wordPosFilter = 'ALL';
+    activeDialogueGroup = null;
     if (typeof grammarUiState !== 'undefined') grammarUiState.category = 'ALL';
     studySession = { active: false, sec: currentSection, group: '', topic: '', order: studyOrder, queueIds: [], idx: 0 };
     activeDialogueId = null;
@@ -1272,6 +1494,9 @@ function navigate(view, param = null, fromHistory = false) {
     reviewFlipped = false;
   } else if (view === 'dictation') {
     if (!dictState.initialized) startDictationSession(dictState.filter, dictState.level, false);
+  }
+  if (!fromHistory) {
+    pushNavState();
   }
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1568,6 +1793,10 @@ function tryUpdateDictationInPlace() {
 }
 
 function render() {
+  if (pendingNavSync) {
+    pendingNavSync = false;
+    pushNavState();
+  }
   updateHeaderAndNav();
   renderSwUpdateBanner();
   renderPwaInstallBanner();
@@ -1651,6 +1880,10 @@ function initHorizontalScrollStrips() {
 }
 
 function exitReviewSession() {
+  if (!isPoppingState && navStack.length > 1 && navStack[navStack.length - 1]?.params?.reviewSessionActive) {
+    navBack();
+    return;
+  }
   stopAutoListen();
   reviewSessionActive = false;
   reviewQueue = [];
@@ -1661,8 +1894,8 @@ function exitReviewSession() {
 }
 
 function startAllReview() {
-  pushNavHistoryStep();
   startReview('all');
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -1673,8 +1906,8 @@ function startSectionReview(sec) {
     return;
   }
   if (!REVIEW_SECS.includes(sec)) return;
-  pushNavHistoryStep();
   startReview(sec);
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -1690,8 +1923,8 @@ function customSessionScope(s) {
 function startCustomSession(id) {
   const s = customSessions.find(x => x.id === id);
   if (!s) { showToast('الجلسة غير موجودة.'); return; }
-  pushNavHistoryStep();
   startReview(customSessionScope(s));
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -1714,7 +1947,7 @@ function openRenameCustomSessionModal(id) {
   const defaultLabel = `جلسة مخصصة ${idx + 1}`;
   const box = document.getElementById('modalBox');
   if (!box) return;
-  pushNavHistoryStep();
+  pushNavOverlayHistory();
   box.innerHTML = `
     <div id="renameCustomSessionModal" class="space-y-4">
       <div class="flex items-center justify-between gap-2">
@@ -1875,7 +2108,7 @@ function openCustomSessionModal() {
       </div>
     </div>`;
   document.getElementById('modalOverlay').classList.remove('hidden');
-  pushNavHistoryStep();
+  pushNavOverlayHistory();
 }
 
 function saveCustomSessionModal() {
@@ -2094,8 +2327,8 @@ function renderSectionSubTabs() {
   const favCount = (items[currentSection] || []).filter(x => x.favorite).length;
   return `
     <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
-      <button type="button" onclick="currentSectionTab='study'; studySession.active=false; studyRenderLimit=PAGE_SIZE; render()" class="py-2 rounded-xl transition ${currentSectionTab==='study'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📖 بطاقات الدراسة</button>
-      <button type="button" onclick="currentSectionTab='fav'; render()" class="py-2 rounded-xl transition ${currentSectionTab==='fav'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">⭐ المفضّلة (${favCount})</button>
+      <button type="button" onclick="setSectionSubTab('study')" class="py-2 rounded-xl transition ${currentSectionTab==='study'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📖 بطاقات الدراسة</button>
+      <button type="button" onclick="setSectionSubTab('fav')" class="py-2 rounded-xl transition ${currentSectionTab==='fav'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">⭐ المفضّلة (${favCount})</button>
     </div>
   `;
 }
@@ -2131,8 +2364,8 @@ function renderSection() {
       ${renderSectionSubTabs()}
       <div id="inlineAudioNoticeSlot"></div>
       <div class="flex items-center gap-2 flex-wrap">
-        <button onclick="studyModeView='topics'; render()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">📂 المواضيع</button>
-        <button onclick="searchOpen=!searchOpen; render()" class="px-3 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold">🔍 بحث</button>
+        <button onclick="navBack()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">📂 المواضيع</button>
+        <button onclick="toggleSectionSearch()" class="px-3 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold">🔍 بحث</button>
         <button onclick="toggleStudyShuffle()" class="px-3 py-2 rounded-xl text-xs font-bold border ${isShuffled ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">🔀 خلط عشوائي</button>
         ${currentSection === 'words' ? renderWordFilterToggleBtnHtml() : ''}
         <span id="studyCountBadge" class="mr-auto text-[11px] text-slate-400 font-bold">${filtered.length} عنصر</span>
@@ -2218,7 +2451,7 @@ function openSentenceGroupFromBtn(el) {
   const grp = el.getAttribute('data-sentence-group') || '';
   if (!grp) return;
   activeSentenceGroup = grp;
-  pushNavHistoryStep();
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -2382,7 +2615,7 @@ function openWordLevelFromBtn(el) {
   const lv = el.getAttribute('data-word-level') || '';
   if (!lv) return;
   activeWordLevel = lv;
-  pushNavHistoryStep();
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -2429,7 +2662,7 @@ function openWordGroupFromBtn(el) {
   const grp = el.getAttribute('data-word-group') || '';
   if (!grp) return;
   activeWordGroup = grp;
-  pushNavHistoryStep();
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -2532,12 +2765,16 @@ function startStudySession(sec, topic, group = '', level = '') {
     queueIds: ids,
     idx: 0
   };
-  pushNavHistoryStep();
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function exitStudySession() {
+  if (!isPoppingState && navStack.length > 1 && navStack[navStack.length - 1]?.params?.studySessionActive) {
+    navBack();
+    return;
+  }
   TTSEngine.stop();
   studySession.active = false;
   render();
@@ -2675,7 +2912,7 @@ function renderStudyTopicsView() {
       mainBodyHtml = `
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" onclick="activeSentenceGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+            <button type="button" onclick="navBack()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
             <button type="button" data-study-group="${escapeAttr(activeSentenceGroup)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'sentences')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${grpMeta.total})</button>
           </div>
           <div class="flex items-center justify-between gap-2">
@@ -2724,7 +2961,7 @@ function renderStudyTopicsView() {
             <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
             <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
           </div>
-          <button onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
+          <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
         </div>
 
         <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="🔍 ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
@@ -2784,7 +3021,7 @@ function renderStudyTopicsView() {
         mainBodyHtml = `
           <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-              <button type="button" onclick="activeWordLevel=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ المستويات</button>
+              <button type="button" onclick="navBack()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ المستويات</button>
               <button type="button" data-study-level="${escapeAttr(activeWordLevel)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'words')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${lvMeta.total})</button>
             </div>
             <div class="flex items-center justify-between gap-2">
@@ -2833,7 +3070,7 @@ function renderStudyTopicsView() {
         mainBodyHtml = `
           <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-              <button type="button" onclick="activeWordGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+              <button type="button" onclick="navBack()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
               <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'words')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">بدء الكل (${grpMeta.total})</button>
             </div>
             <div class="flex items-center justify-between gap-2">
@@ -2888,7 +3125,7 @@ function renderStudyTopicsView() {
             <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
             <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
           </div>
-          <button onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
+          <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
         </div>
 
         <div class="flex items-center gap-2">
@@ -2918,7 +3155,7 @@ function renderStudyTopicsView() {
           <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
           <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
         </div>
-        <button onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
+        <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
       </div>
 
       ${!allList.length ? `
@@ -3468,7 +3705,7 @@ function openDialogueGroupFromBtn(el) {
   const grp = el.getAttribute('data-dlg-group') || '';
   if (!grp) return;
   activeDialogueGroup = grp;
-  pushNavHistoryStep();
+  pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -3499,7 +3736,7 @@ function renderDialoguesSection() {
     const grpMeta = groupsSummary.find(g => g.id === activeDialogueGroup) || { id: activeDialogueGroup, label: activeDialogueGroup, icon: '🗣️', total: 0, items: [] };
     bodyHtml = `
       <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 flex items-center justify-between gap-2">
-        <button type="button" onclick="activeDialogueGroup=null; render()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+        <button type="button" onclick="navBack()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
         <div class="font-extrabold text-sm truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
         <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.total}</span>
       </div>
@@ -4039,8 +4276,8 @@ function addDialogueWordToVocab(dlgId, wordIdx) {
  *************************************************************************/
 function openSettingsSubPage(sub) {
   openedSubPageFromDrawer = false;
-  pushNavHistoryStep();
   settingsSubPage = sub;
+  pushNavState();
   if (sub === 'audio') checkStorageStatus(false);
   if (sub === 'updates' && !updatesState.checking && !updatesState.lastCheckedAt) {
     checkUpdatesAndPacks(true);
@@ -5238,7 +5475,7 @@ function openResetConfirmModal(mode) {
     </div>
   `;
   document.getElementById('modalOverlay').classList.remove('hidden');
-  pushNavHistoryStep();
+  pushNavOverlayHistory();
 }
 
 function resetStudyCardsOnly() {
@@ -5547,7 +5784,7 @@ function openIosInstallHintModal() {
     showToast('اضغط زر المشاركة (Share) ثم اختر إضافة إلى الشاشة الرئيسية', 4500);
     return;
   }
-  pushNavHistoryStep();
+  pushNavOverlayHistory();
   box.innerHTML = `
     <div id="iosInstallHintModal" class="space-y-4">
       <div class="flex items-center justify-between gap-2">

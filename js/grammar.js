@@ -238,6 +238,7 @@ function dismissPlacementBanner(ev) {
 
 function openPlacementModal() {
   grammarUiState.placementModalOpen = true;
+  if (typeof pushNavOverlayHistory === 'function') pushNavOverlayHistory();
   if (typeof render === 'function') render();
 }
 
@@ -313,10 +314,15 @@ function openGrammarLesson(lessonId) {
   grammarUiState.activeLessonId = lessonId;
   grammarUiState.groupQuiz = null;
   grammarUiState.drillRunner = null;
+  if (typeof pushNavState === 'function') pushNavState();
   if (typeof render === 'function') render();
 }
 
 function closeGrammarLessonView() {
+  if (typeof navBack === 'function') {
+    navBack();
+    return;
+  }
   grammarUiState.activeLessonId = null;
   grammarUiState.groupQuiz = null;
   grammarUiState.drillRunner = null;
@@ -379,6 +385,7 @@ function startGrammarLessonDrills(lessonId) {
   const steps = buildLessonRunnerSteps(lesson);
   if (!steps.length) return;
   grammarUiState.drillRunner = createRunnerState('lesson', lessonId, steps);
+  if (typeof pushNavState === 'function') pushNavState();
   updateGrammarCardContainer();
 }
 
@@ -393,6 +400,7 @@ function startGrammarGroupQuiz(catId) {
   grammarUiState.activeLessonId = null;
   grammarUiState.groupQuiz = { catId };
   grammarUiState.drillRunner = createRunnerState('group', catId, steps);
+  if (typeof pushNavState === 'function') pushNavState();
   if (typeof render === 'function') render();
 }
 

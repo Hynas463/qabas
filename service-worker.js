@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v22';
+const CACHE_NAME = 'qabas-shell-v23';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -104,7 +104,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE_NAME && k !== SHARE_CACHE_NAME).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k.startsWith('qabas-shell-') && k !== CACHE_NAME)
+          .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
   );
