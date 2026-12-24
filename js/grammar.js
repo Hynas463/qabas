@@ -160,14 +160,102 @@ const GRAMMAR_ROLE_CLASSES = {
   neg: 'qabas-g-role-neg'
 };
 
+const GRAMMAR_PROGRESS_KEY = 'qabas_grammar_progress';
+const GRAMMAR_PLACEMENT_DISMISSED_KEY = 'qabas_placement_banner_dismissed';
+
+const GRAMMAR_LEVEL_FILTERS = [
+  { id: 'ALL', label: 'الكل' },
+  { id: 'A1-A2', label: 'A1-A2' },
+  { id: 'B1-B2', label: 'B1-B2' },
+  { id: 'C1', label: 'C1' }
+];
+
 const grammarUiState = {
-  category: 'ALL',
-  openDrills: {},
-  activeTab: {},
-  cloze: {},
-  order: {},
-  spot: {}
+  _category: 'ALL',
+  get category() { return this._category; },
+  set category(val) {
+    this._category = val || 'ALL';
+    this.activeLessonId = null;
+    this.groupQuiz = null;
+    this.drillRunner = null;
+    this.placementModalOpen = false;
+  },
+  search: '',
+  levelFilter: 'ALL',
+  openGroups: null,
+  activeLessonId: null,
+  drillRunner: null,
+  groupQuiz: null,
+  placementModalOpen: false,
+  lastLegacyCount: 0
 };
+
+function loadGrammarProgress() {
+  try {
+    const raw = localStorage.getItem(GRAMMAR_PROGRESS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveGrammarLessonProgress(lessonId, score, total) {
+  const prog = loadGrammarProgress();
+  prog[lessonId] = {
+    status: score >= 2 ? 'mastered' : 'needs_practice',
+    score,
+    total,
+    updatedAt: Date.now()
+  };
+  try {
+    localStorage.setItem(GRAMMAR_PROGRESS_KEY, JSON.stringify(prog));
+  } catch (_) {}
+  return prog;
+}
+
+function isGrammarLessonMastered(lessonId, progressMap) {
+  const map = progressMap || loadGrammarProgress();
+  return map[lessonId]?.status === 'mastered';
+}
+
+function isPlacementBannerDismissed() {
+  try {
+    return localStorage.getItem(GRAMMAR_PLACEMENT_DISMISSED_KEY) === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function dismissPlacementBanner(ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+  try {
+    localStorage.setItem(GRAMMAR_PLACEMENT_DISMISSED_KEY, '1');
+  } catch (_) {}
+  if (typeof render === 'function') render();
+}
+
+function openPlacementModal() {
+  grammarUiState.placementModalOpen = true;
+  if (typeof render === 'function') render();
+}
+
+function closePlacementModal() {
+  grammarUiState.placementModalOpen = false;
+  if (typeof render === 'function') render();
+}
+
+function ensureGrammarOpenGroups() {
+  if (grammarUiState.openGroups) return grammarUiState.openGroups;
+  const open = {};
+  const hasLessons = new Set(GRAMMAR_LESSONS.map(l => l.category));
+  GRAMMAR_CATEGORIES.forEach((c, idx) => {
+    open[c.id] = hasLessons.has(c.id) || idx === 0;
+  });
+  grammarUiState.openGroups = open;
+  return open;
+}
 
 function getGrammarLessonById(lessonId) {
   return GRAMMAR_LESSONS.find(l => l.id === lessonId) || null;
@@ -177,124 +265,281 @@ function getGrammarCategoryMeta(catId) {
   return GRAMMAR_CATEGORIES.find(c => c.id === catId) || { id: catId, label: catId, icon: '🧩', subtitle: '' };
 }
 
-function selectGrammarCategory(catId) {
-  grammarUiState.category = catId || 'ALL';
+function matchesGrammarLevelFilter(level, filterId) {
+  if (!filterId || filterId === 'ALL') return true;
+  const lv = String(level || '').toUpperCase();
+  if (filterId === 'A1-A2') return lv === 'A1' || lv === 'A2';
+  if (filterId === 'B1-B2') return lv === 'B1' || lv === 'B2';
+  if (filterId === 'C1') return lv === 'C1' || lv === 'C2';
+  return lv === filterId;
+}
+
+function matchesGrammarSearch(lesson, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  const en = String(lesson.title || '').toLowerCase();
+  const ar = String(lesson.titleAr || '').toLowerCase();
+  return en.includes(q) || ar.includes(q);
+}
+
+function setGrammarSearch(val) {
+  grammarUiState.search = String(val || '');
+  updateGrammarIndexBody();
+}
+
+function clearGrammarSearch() {
+  grammarUiState.search = '';
+  const input = document.getElementById('gQuickSearchInput');
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
+  updateGrammarIndexBody();
+}
+
+function selectGrammarLevelFilter(levelId) {
+  grammarUiState.levelFilter = levelId || 'ALL';
   if (typeof render === 'function') render();
 }
 
-function toggleGrammarDrills(lessonId) {
-  grammarUiState.openDrills[lessonId] = !grammarUiState.openDrills[lessonId];
-  if (!grammarUiState.activeTab[lessonId]) grammarUiState.activeTab[lessonId] = 'cloze';
-  updateGrammarDrillBox(lessonId);
+function toggleGrammarGroupAccordion(catId) {
+  const open = ensureGrammarOpenGroups();
+  open[catId] = !open[catId];
+  updateGrammarIndexBody();
 }
 
-function selectGrammarDrillTab(lessonId, tabType) {
-  grammarUiState.openDrills[lessonId] = true;
-  grammarUiState.activeTab[lessonId] = tabType;
-  updateGrammarDrillBox(lessonId);
+function openGrammarLesson(lessonId) {
+  if (!getGrammarLessonById(lessonId)) return;
+  grammarUiState.activeLessonId = lessonId;
+  grammarUiState.groupQuiz = null;
+  grammarUiState.drillRunner = null;
+  if (typeof render === 'function') render();
 }
 
-function answerGrammarCloze(lessonId, choiceIdx) {
+function closeGrammarLessonView() {
+  grammarUiState.activeLessonId = null;
+  grammarUiState.groupQuiz = null;
+  grammarUiState.drillRunner = null;
+  if (typeof render === 'function') render();
+}
+
+function buildLessonRunnerSteps(lesson) {
+  const drills = Array.isArray(lesson.drills) ? lesson.drills : [];
+  const preferredOrder = ['cloze', 'order', 'spot_error'];
+  const ordered = [];
+  preferredOrder.forEach(type => {
+    const found = drills.find(d => d.type === type);
+    if (found) ordered.push({ lessonId: lesson.id, lessonTitle: lesson.title, drill: found });
+  });
+  drills.forEach(d => {
+    if (ordered.length < 3 && !ordered.some(x => x.drill === d)) {
+      ordered.push({ lessonId: lesson.id, lessonTitle: lesson.title, drill: d });
+    }
+  });
+  return ordered.slice(0, 3);
+}
+
+function buildGroupQuizSteps(catId) {
+  const groupLessons = GRAMMAR_LESSONS.filter(l => l.category === catId);
+  if (!groupLessons.length) return [];
+  const preferredTypes = ['cloze', 'order', 'spot_error'];
+  const steps = [];
+  const used = new Set();
+
+  for (let i = 0; i < 3; i++) {
+    const lesson = groupLessons[i % groupLessons.length];
+    const targetType = preferredTypes[i % preferredTypes.length];
+    const drills = Array.isArray(lesson.drills) ? lesson.drills : [];
+    let drill = drills.find(d => d.type === targetType && !used.has(`${lesson.id}:${d.type}`));
+    if (!drill) drill = drills.find(d => !used.has(`${lesson.id}:${d.type}`));
+    if (!drill) drill = drills[i % Math.max(1, drills.length)];
+    if (drill) {
+      used.add(`${lesson.id}:${drill.type}`);
+      steps.push({ lessonId: lesson.id, lessonTitle: lesson.title, drill });
+    }
+  }
+  return steps.slice(0, 3);
+}
+
+function createRunnerState(mode, targetId, steps) {
+  return {
+    mode,
+    targetId,
+    steps,
+    stepIdx: 0,
+    answers: steps.map(() => ({ answered: false, correct: false, selected: null, picked: [] })),
+    finished: false,
+    score: 0
+  };
+}
+
+function startGrammarLessonDrills(lessonId) {
   const lesson = getGrammarLessonById(lessonId);
   if (!lesson) return;
-  const drill = (lesson.drills || []).find(d => d.type === 'cloze');
-  if (!drill || !Array.isArray(drill.choices)) return;
-  const chosen = drill.choices[choiceIdx];
+  const steps = buildLessonRunnerSteps(lesson);
+  if (!steps.length) return;
+  grammarUiState.drillRunner = createRunnerState('lesson', lessonId, steps);
+  updateGrammarCardContainer();
+}
+
+function startGrammarGroupQuiz(catId) {
+  const steps = buildGroupQuizSteps(catId);
+  if (!steps.length) {
+    if (typeof showToast === 'function') {
+      showToast('لا توجد دروس في هذه المجموعة بعد للاختبار', 'info');
+    }
+    return;
+  }
+  grammarUiState.activeLessonId = null;
+  grammarUiState.groupQuiz = { catId };
+  grammarUiState.drillRunner = createRunnerState('group', catId, steps);
+  if (typeof render === 'function') render();
+}
+
+function restartGrammarRunner() {
+  const r = grammarUiState.drillRunner;
+  if (!r) return;
+  if (r.mode === 'lesson') {
+    startGrammarLessonDrills(r.targetId);
+  } else {
+    const steps = buildGroupQuizSteps(r.targetId);
+    grammarUiState.drillRunner = createRunnerState('group', r.targetId, steps);
+    updateGrammarCardContainer();
+  }
+}
+
+function answerRunnerCloze(choiceIdx) {
+  const r = grammarUiState.drillRunner;
+  if (!r || r.finished) return;
+  const step = r.steps[r.stepIdx];
+  const ans = r.answers[r.stepIdx];
+  if (!step || !ans || ans.answered) return;
+  const chosen = step.drill.choices[choiceIdx];
   if (chosen === undefined) return;
-  grammarUiState.cloze[lessonId] = {
-    selected: chosen,
-    correct: chosen === drill.answer
-  };
-  updateGrammarDrillBox(lessonId);
+  ans.selected = chosen;
+  ans.correct = chosen === step.drill.answer;
+  ans.answered = true;
+  updateGrammarCardContainer();
 }
 
-function pickGrammarOrderWord(lessonId, wordIdx) {
-  const st = grammarUiState.order[lessonId] || { picked: [], checked: false, correct: false };
-  if (st.picked.includes(wordIdx)) return;
-  st.picked = st.picked.concat(wordIdx);
-  st.checked = false;
-  st.correct = false;
-  grammarUiState.order[lessonId] = st;
-  updateGrammarDrillBox(lessonId);
+function pickRunnerOrderWord(wordIdx) {
+  const r = grammarUiState.drillRunner;
+  if (!r || r.finished) return;
+  const ans = r.answers[r.stepIdx];
+  if (!ans || ans.answered || ans.picked.includes(wordIdx)) return;
+  ans.picked = ans.picked.concat(wordIdx);
+  updateGrammarCardContainer();
 }
 
-function removeGrammarOrderWord(lessonId, posIdx) {
-  const st = grammarUiState.order[lessonId];
-  if (!st || !Array.isArray(st.picked)) return;
-  st.picked = st.picked.filter((_, i) => i !== posIdx);
-  st.checked = false;
-  st.correct = false;
-  grammarUiState.order[lessonId] = st;
-  updateGrammarDrillBox(lessonId);
+function removeRunnerOrderWord(posIdx) {
+  const r = grammarUiState.drillRunner;
+  if (!r || r.finished) return;
+  const ans = r.answers[r.stepIdx];
+  if (!ans || ans.answered) return;
+  ans.picked = ans.picked.filter((_, i) => i !== posIdx);
+  updateGrammarCardContainer();
 }
 
-function checkGrammarOrder(lessonId) {
-  const lesson = getGrammarLessonById(lessonId);
-  if (!lesson) return;
-  const drill = (lesson.drills || []).find(d => d.type === 'order');
-  if (!drill) return;
-  const st = grammarUiState.order[lessonId] || { picked: [], checked: false, correct: false };
-  const built = st.picked.map(i => drill.words[i]);
-  const isOk = built.length === drill.answerWords.length &&
-    built.every((w, i) => w === drill.answerWords[i]);
-  st.checked = true;
-  st.correct = isOk;
-  grammarUiState.order[lessonId] = st;
-  updateGrammarDrillBox(lessonId);
+function resetRunnerOrder() {
+  const r = grammarUiState.drillRunner;
+  if (!r || r.finished) return;
+  const ans = r.answers[r.stepIdx];
+  if (!ans || ans.answered) return;
+  ans.picked = [];
+  updateGrammarCardContainer();
 }
 
-function resetGrammarOrder(lessonId) {
-  grammarUiState.order[lessonId] = { picked: [], checked: false, correct: false };
-  updateGrammarDrillBox(lessonId);
+function checkRunnerOrder() {
+  const r = grammarUiState.drillRunner;
+  if (!r || r.finished) return;
+  const step = r.steps[r.stepIdx];
+  const ans = r.answers[r.stepIdx];
+  if (!step || !ans || ans.answered || !ans.picked.length) return;
+  const built = ans.picked.map(i => step.drill.words[i]);
+  ans.correct = built.length === step.drill.answerWords.length &&
+    built.every((w, i) => w === step.drill.answerWords[i]);
+  ans.answered = true;
+  updateGrammarCardContainer();
 }
 
-function answerGrammarSpotError(lessonId, tokenIdx) {
-  const lesson = getGrammarLessonById(lessonId);
-  if (!lesson) return;
-  const drill = (lesson.drills || []).find(d => d.type === 'spot_error');
-  if (!drill) return;
-  grammarUiState.spot[lessonId] = {
-    selectedIndex: tokenIdx,
-    correct: tokenIdx === drill.errorIndex
-  };
-  updateGrammarDrillBox(lessonId);
+function answerRunnerSpotError(tokenIdx) {
+  const r = grammarUiState.drillRunner;
+  if (!r || r.finished) return;
+  const step = r.steps[r.stepIdx];
+  const ans = r.answers[r.stepIdx];
+  if (!step || !ans || ans.answered) return;
+  ans.selected = tokenIdx;
+  ans.correct = tokenIdx === step.drill.errorIndex;
+  ans.answered = true;
+  updateGrammarCardContainer();
 }
 
-function updateGrammarDrillBox(lessonId) {
-  const lesson = getGrammarLessonById(lessonId);
-  const el = document.getElementById(`gDrillBox_${lessonId}`);
-  if (!lesson || !el) return;
-  el.innerHTML = renderGrammarDrillsInner(lesson);
+function advanceGrammarRunner() {
+  const r = grammarUiState.drillRunner;
+  if (!r || r.finished) return;
+  if (r.stepIdx < r.steps.length - 1) {
+    r.stepIdx += 1;
+  } else {
+    r.score = r.answers.filter(a => a.correct).length;
+    r.finished = true;
+    if (r.mode === 'lesson') {
+      saveGrammarLessonProgress(r.targetId, r.score, r.steps.length);
+    }
+  }
+  updateGrammarCardContainer();
 }
 
-function renderGrammarDrillBody(lesson, activeTab) {
-  const drills = lesson.drills || [];
-  const drill = drills.find(d => d.type === activeTab) || drills[0];
+function updateGrammarCardContainer() {
+  const el = document.getElementById('gSingleFlowCard');
+  if (!el) {
+    if (typeof render === 'function') render();
+    return;
+  }
+  if (grammarUiState.drillRunner) {
+    el.innerHTML = renderGrammarRunnerInner(grammarUiState.drillRunner);
+  } else if (grammarUiState.activeLessonId) {
+    const lesson = getGrammarLessonById(grammarUiState.activeLessonId);
+    if (lesson) el.innerHTML = renderGrammarLessonCardInner(lesson);
+  }
+}
+
+function updateGrammarIndexBody() {
+  const el = document.getElementById('gIndexBody');
+  const clearBtn = document.getElementById('gQuickSearchClear');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !grammarUiState.search.trim());
+  if (!el) {
+    if (typeof render === 'function') render();
+    return;
+  }
+  el.innerHTML = renderGrammarAccordionList();
+}
+
+function renderGrammarRunnerStep(step, ans) {
+  const drill = step.drill;
   if (!drill) return '';
 
   if (drill.type === 'cloze') {
-    const st = grammarUiState.cloze[lesson.id] || null;
-    const displaySentence = st && st.selected
-      ? escapeHtml(drill.sentence).replace('___', `<span class="qabas-g-gap ${st.correct ? 'is-ok' : 'is-bad'}">${escapeHtml(st.selected)}</span>`)
+    const displaySentence = ans.answered && ans.selected
+      ? escapeHtml(drill.sentence).replace('___', `<span class="qabas-g-gap ${ans.correct ? 'is-ok' : 'is-bad'}">${escapeHtml(ans.selected)}</span>`)
       : escapeHtml(drill.sentence).replace('___', '<span class="qabas-g-gap">___</span>');
 
     return `
-      <div class="space-y-2.5">
+      <div class="space-y-3">
         <div class="text-xs font-bold text-slate-600 dark:text-slate-300">${escapeHtml(drill.promptAr)}</div>
         <div dir="ltr" class="en-text p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-semibold text-slate-800 dark:text-slate-100 leading-relaxed">${displaySentence}</div>
         <div class="grid grid-cols-2 gap-2" dir="ltr">
           ${drill.choices.map((ch, idx) => {
             let cls = 'qabas-g-opt';
-            if (st) {
+            if (ans.answered) {
               if (ch === drill.answer) cls += ' is-correct';
-              else if (ch === st.selected && !st.correct) cls += ' is-wrong';
+              else if (ch === ans.selected && !ans.correct) cls += ' is-wrong';
             }
-            return `<button type="button" onclick="answerGrammarCloze('${escapeAttr(lesson.id)}', ${idx})" class="${cls} en-text">${escapeHtml(ch)}</button>`;
+            return `<button type="button" ${ans.answered ? 'disabled' : ''} onclick="answerRunnerCloze(${idx})" class="${cls} en-text">${escapeHtml(ch)}</button>`;
           }).join('')}
         </div>
-        ${st ? `
-          <div class="qabas-g-feedback ${st.correct ? 'is-ok' : 'is-bad'}">
-            <span class="font-extrabold">${st.correct ? '✓ أحسنت!' : `✕ الإجابة الصحيحة: ${escapeHtml(drill.answer)}`}</span>
+        ${ans.answered ? `
+          <div class="qabas-g-feedback ${ans.correct ? 'is-ok' : 'is-bad'}">
+            <span class="font-extrabold">${ans.correct ? '✓ أحسنت!' : `✕ الإجابة الصحيحة: ${escapeHtml(drill.answer)}`}</span>
             <span>${escapeHtml(drill.explainAr)}</span>
           </div>
         ` : ''}
@@ -303,57 +548,55 @@ function renderGrammarDrillBody(lesson, activeTab) {
   }
 
   if (drill.type === 'order') {
-    const st = grammarUiState.order[lesson.id] || { picked: [], checked: false, correct: false };
-    const pickedSet = new Set(st.picked);
-    const allPicked = st.picked.length === drill.words.length;
-
+    const pickedSet = new Set(ans.picked);
+    const allPicked = ans.picked.length === drill.words.length;
     return `
-      <div class="space-y-2.5">
+      <div class="space-y-3">
         <div class="text-xs font-bold text-slate-600 dark:text-slate-300">${escapeHtml(drill.promptAr)}</div>
-        <div dir="ltr" class="qabas-g-answer-row ${st.checked ? (st.correct ? 'is-ok' : 'is-bad') : ''}" aria-label="صف الإجابة">
-          ${st.picked.length ? st.picked.map((wIdx, pos) => `
-            <button type="button" onclick="removeGrammarOrderWord('${escapeAttr(lesson.id)}', ${pos})" class="qabas-g-word-chip is-picked en-text" title="اضغط لإرجاع الكلمة">${escapeHtml(drill.words[wIdx])}</button>
+        <div dir="ltr" class="qabas-g-answer-row ${ans.answered ? (ans.correct ? 'is-ok' : 'is-bad') : ''}" aria-label="صف الإجابة">
+          ${ans.picked.length ? ans.picked.map((wIdx, pos) => `
+            <button type="button" ${ans.answered ? 'disabled' : ''} onclick="removeRunnerOrderWord(${pos})" class="qabas-g-word-chip is-picked en-text" title="اضغط لإرجاع الكلمة">${escapeHtml(drill.words[wIdx])}</button>
           `).join('') : '<span class="text-xs text-slate-400 font-semibold" dir="rtl">اضغط على الكلمات أدناه لبناء الجملة...</span>'}
         </div>
         <div dir="ltr" class="flex flex-wrap gap-1.5">
           ${drill.words.map((w, idx) => {
             const used = pickedSet.has(idx);
-            return `<button type="button" ${used ? 'disabled' : ''} onclick="pickGrammarOrderWord('${escapeAttr(lesson.id)}', ${idx})" class="qabas-g-word-chip en-text ${used ? 'is-used' : ''}">${escapeHtml(w)}</button>`;
+            return `<button type="button" ${used || ans.answered ? 'disabled' : ''} onclick="pickRunnerOrderWord(${idx})" class="qabas-g-word-chip en-text ${used ? 'is-used' : ''}">${escapeHtml(w)}</button>`;
           }).join('')}
         </div>
-        <div class="flex items-center gap-2">
-          <button type="button" ${!st.picked.length ? 'disabled' : ''} onclick="checkGrammarOrder('${escapeAttr(lesson.id)}')" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold disabled:opacity-40 active:scale-95 transition">تحقق</button>
-          <button type="button" ${!st.picked.length ? 'disabled' : ''} onclick="resetGrammarOrder('${escapeAttr(lesson.id)}')" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 text-xs font-bold disabled:opacity-40">إعادة</button>
-          ${allPicked && !st.checked ? '<span class="text-[11px] text-teal-600 dark:text-teal-400 font-bold">جاهز للتحقق</span>' : ''}
-        </div>
-        ${st.checked ? `
-          <div class="qabas-g-feedback ${st.correct ? 'is-ok' : 'is-bad'}">
-            <span class="font-extrabold">${st.correct ? '✓ ترتيب صحيح!' : `✕ الترتيب الصحيح: <span dir="ltr" class="en-text">${escapeHtml(drill.answerWords.join(' '))}</span>`}</span>
+        ${!ans.answered ? `
+          <div class="flex items-center gap-2">
+            <button type="button" ${!ans.picked.length ? 'disabled' : ''} onclick="checkRunnerOrder()" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold disabled:opacity-40 active:scale-95 transition">تحقق</button>
+            <button type="button" ${!ans.picked.length ? 'disabled' : ''} onclick="resetRunnerOrder()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 text-xs font-bold disabled:opacity-40">إعادة</button>
+            ${allPicked ? '<span class="text-[11px] text-teal-600 dark:text-teal-400 font-bold">جاهز للتحقق</span>' : ''}
+          </div>
+        ` : `
+          <div class="qabas-g-feedback ${ans.correct ? 'is-ok' : 'is-bad'}">
+            <span class="font-extrabold">${ans.correct ? '✓ ترتيب صحيح!' : `✕ الترتيب الصحيح: <span dir="ltr" class="en-text">${escapeHtml(drill.answerWords.join(' '))}</span>`}</span>
             <span>${escapeHtml(drill.explainAr)}</span>
           </div>
-        ` : ''}
+        `}
       </div>
     `;
   }
 
   if (drill.type === 'spot_error') {
-    const st = grammarUiState.spot[lesson.id] || null;
     return `
-      <div class="space-y-2.5">
+      <div class="space-y-3">
         <div class="text-xs font-bold text-slate-600 dark:text-slate-300">${escapeHtml(drill.promptAr)}</div>
         <div dir="ltr" class="flex flex-wrap gap-1.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">
           ${drill.tokens.map((tok, idx) => {
             let cls = 'qabas-g-token en-text';
-            if (st) {
+            if (ans.answered) {
               if (idx === drill.errorIndex) cls += ' is-error-target';
-              else if (idx === st.selectedIndex && !st.correct) cls += ' is-wrong-pick';
+              else if (idx === ans.selected && !ans.correct) cls += ' is-wrong-pick';
             }
-            return `<button type="button" data-index="${idx}" onclick="answerGrammarSpotError('${escapeAttr(lesson.id)}', ${idx})" class="${cls}">${escapeHtml(tok)}</button>`;
+            return `<button type="button" ${ans.answered ? 'disabled' : ''} onclick="answerRunnerSpotError(${idx})" class="${cls}">${escapeHtml(tok)}</button>`;
           }).join('')}
         </div>
-        ${st ? `
-          <div class="qabas-g-feedback ${st.correct ? 'is-ok' : 'is-bad'}">
-            <span class="font-extrabold">${st.correct ? '✓ اكتشفت الخطأ!' : '✕ ليس هذا الموضع — انظر للكلمة المظلّلة.'} • التصحيح: <span dir="ltr" class="en-text">${escapeHtml(drill.correction)}</span></span>
+        ${ans.answered ? `
+          <div class="qabas-g-feedback ${ans.correct ? 'is-ok' : 'is-bad'}">
+            <span class="font-extrabold">${ans.correct ? '✓ اكتشفت الخطأ!' : '✕ ليس هذا الموضع — انظر للكلمة المظلّلة.'} • التصحيح: <span dir="ltr" class="en-text">${escapeHtml(drill.correction)}</span></span>
             <span>${escapeHtml(drill.explainAr)}</span>
           </div>
         ` : ''}
@@ -364,66 +607,79 @@ function renderGrammarDrillBody(lesson, activeTab) {
   return '';
 }
 
-function renderGrammarDrillsInner(lesson) {
-  const isOpen = !!grammarUiState.openDrills[lesson.id];
-  const activeTab = grammarUiState.activeTab[lesson.id] || 'cloze';
-  const doneCloze = !!grammarUiState.cloze[lesson.id]?.correct;
-  const doneOrder = !!grammarUiState.order[lesson.id]?.correct;
-  const doneSpot = !!grammarUiState.spot[lesson.id]?.correct;
-  const solvedCount = (doneCloze ? 1 : 0) + (doneOrder ? 1 : 0) + (doneSpot ? 1 : 0);
+function renderGrammarRunnerInner(runner) {
+  const total = runner.steps.length;
+  if (runner.finished) {
+    const mastered = runner.score >= 2;
+    return `
+      <div class="py-4 text-center space-y-4 animate-fade">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl ${mastered ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'} text-2xl font-extrabold">
+          ${mastered ? '✓' : '★'}
+        </div>
+        <div class="space-y-1">
+          <div class="en-text text-2xl font-extrabold text-slate-900 dark:text-white">${runner.score}/${total}</div>
+          <div class="text-sm font-extrabold ${mastered ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">
+            ${runner.mode === 'lesson'
+              ? (mastered ? 'متقَن — تم حفظ تقدّمك' : 'يحتاج تدريب — جرّب مرة أخرى')
+              : (mastered ? 'أداء ممتاز في اختبار المجموعة!' : 'نتيجة جيدة — راجع دروس المجموعة ثم أعد المحاولة')}
+          </div>
+        </div>
+        <div class="flex items-center justify-center gap-2.5 pt-1">
+          <button type="button" onclick="closeGrammarLessonView()" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">العودة للقائمة</button>
+          <button type="button" onclick="restartGrammarRunner()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-xs font-extrabold active:scale-95 transition">إعادة التمرين</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const step = runner.steps[runner.stepIdx];
+  const ans = runner.answers[runner.stepIdx];
+  const pct = Math.round(((runner.stepIdx + (ans.answered ? 1 : 0)) / total) * 100);
+  const typeLabels = { cloze: 'إكمال الفراغ', order: 'ترتيب الكلمات', spot_error: 'اكتشف الخطأ' };
+  const typeLabel = typeLabels[step.drill?.type] || 'تمرين';
 
   return `
-    <button type="button" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="toggleGrammarDrills('${escapeAttr(lesson.id)}')" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 text-xs font-extrabold transition">
-      <span class="flex items-center gap-2">
-        <span>⚡ تمارين سريعة</span>
-        <span class="en-text px-2 py-0.5 rounded-full text-[10px] ${solvedCount === 3 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-teal-500/15 text-teal-600 dark:text-teal-400'}">${solvedCount} / 3</span>
-      </span>
-      <span class="text-slate-400">${isOpen ? '▴ إخفاء' : '▾ ابدأ'}</span>
-    </button>
-    ${isOpen ? `
-      <div class="mt-2.5 p-3 rounded-xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <div class="grid grid-cols-3 gap-1.5" role="tablist">
-          <button type="button" role="tab" aria-selected="${activeTab === 'cloze'}" onclick="selectGrammarDrillTab('${escapeAttr(lesson.id)}','cloze')" class="qabas-g-drill-tab ${activeTab === 'cloze' ? 'is-active' : ''}">إكمال${doneCloze ? ' ✓' : ''}</button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'order'}" onclick="selectGrammarDrillTab('${escapeAttr(lesson.id)}','order')" class="qabas-g-drill-tab ${activeTab === 'order' ? 'is-active' : ''}">ترتيب${doneOrder ? ' ✓' : ''}</button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'spot_error'}" onclick="selectGrammarDrillTab('${escapeAttr(lesson.id)}','spot_error')" class="qabas-g-drill-tab ${activeTab === 'spot_error' ? 'is-active' : ''}">اكتشف الخطأ${doneSpot ? ' ✓' : ''}</button>
-        </div>
-        ${renderGrammarDrillBody(lesson, activeTab)}
+    <div class="space-y-3.5 animate-fade">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(typeLabel)}${runner.mode === 'group' && step.lessonTitle ? ` • <span dir="ltr" class="en-text text-slate-500 dark:text-slate-400">${escapeHtml(step.lessonTitle)}</span>` : ''}</span>
+        <span class="en-text px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">${runner.stepIdx + 1}/${total}</span>
       </div>
-    ` : ''}
+      <div class="qabas-g-progress-track">
+        <div class="qabas-g-progress-fill" style="width:${pct}%"></div>
+      </div>
+
+      ${renderGrammarRunnerStep(step, ans)}
+
+      ${ans.answered ? `
+        <button type="button" onclick="advanceGrammarRunner()" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-xs sm:text-sm font-extrabold active:scale-[0.99] transition">
+          ${runner.stepIdx < total - 1 ? 'السؤال التالي ←' : 'عرض النتيجة'}
+        </button>
+      ` : ''}
+    </div>
   `;
 }
 
-function renderMicroGrammarCard(lesson) {
-  const cat = getGrammarCategoryMeta(lesson.category);
+function renderGrammarLessonCardInner(lesson) {
   const exRows = [
-    { key: 'positive', label: 'إثبات', cls: 'is-pos', data: lesson.examples?.positive },
-    { key: 'negative', label: 'نفي', cls: 'is-neg', data: lesson.examples?.negative },
-    { key: 'question', label: 'سؤال', cls: 'is-q', data: lesson.examples?.question }
+    { key: 'positive', label: '✓ إثبات', cls: 'is-pos', data: lesson.examples?.positive },
+    { key: 'negative', label: '✗ نفي', cls: 'is-neg', data: lesson.examples?.negative },
+    { key: 'question', label: '? سؤال', cls: 'is-q', data: lesson.examples?.question }
   ].filter(r => r.data && r.data.en);
 
   return `
-    <article class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-      <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0 space-y-0.5">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="en-text px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-extrabold">${escapeHtml(lesson.level)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 text-[10px] font-bold">${cat.icon} ${escapeHtml(cat.label)}</span>
-          </div>
-          <h3 dir="ltr" class="en-text text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-snug pt-0.5 text-left">${escapeHtml(lesson.title)}</h3>
-          <div class="text-xs font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(lesson.titleAr)}</div>
-        </div>
-      </div>
-
-      <div dir="ltr" class="flex items-center flex-wrap gap-1.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" aria-label="القاعدة">
+    <div class="space-y-3.5 animate-fade">
+      <div dir="ltr" class="flex items-center flex-wrap gap-1.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" aria-label="Formula">
         ${(lesson.formula || []).map((part, idx) => {
           const roleCls = GRAMMAR_ROLE_CLASSES[part.role] || 'qabas-g-role-object';
           return `${idx > 0 ? '<span class="text-slate-400 text-xs font-extrabold select-none">+</span>' : ''}<span class="qabas-g-chip ${roleCls} en-text">${escapeHtml(part.text)}</span>`;
         }).join('')}
       </div>
 
-      <p class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">${escapeHtml(lesson.summaryAr)}</p>
+      <p class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">
+        <span class="font-extrabold text-teal-600 dark:text-teal-400">شرح:</span> ${escapeHtml(lesson.summaryAr)}
+      </p>
 
-      <div class="space-y-1.5">
+      <div class="space-y-2">
         ${exRows.map(r => {
           const ttsId = `${lesson.id}_${r.key}`;
           return `
@@ -439,61 +695,180 @@ function renderMicroGrammarCard(lesson) {
         }).join('')}
       </div>
 
-      ${lesson.noteAr ? `<div class="text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] pt-2 border-t border-slate-100 dark:border-[#24324a]">💡 ${escapeHtml(lesson.noteAr)}</div>` : ''}
+      ${lesson.noteAr ? `
+        <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
+          ⚠ <span class="font-extrabold">تنبيه:</span> ${escapeHtml(lesson.noteAr)}
+        </div>
+      ` : ''}
 
-      <div id="gDrillBox_${escapeAttr(lesson.id)}" class="pt-1">
-        ${renderGrammarDrillsInner(lesson)}
+      <button type="button" onclick="startGrammarLessonDrills('${escapeAttr(lesson.id)}')" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-sm font-extrabold shadow-sm active:scale-[0.99] transition">
+        ابدأ تمرين سريع (3 أسئلة)
+      </button>
+    </div>
+  `;
+}
+
+function renderGrammarSingleFlowView() {
+  const isGroupQuiz = !!grammarUiState.groupQuiz;
+  const lesson = !isGroupQuiz ? getGrammarLessonById(grammarUiState.activeLessonId) : null;
+  const cat = isGroupQuiz ? getGrammarCategoryMeta(grammarUiState.groupQuiz.catId) : null;
+
+  const headerTitle = isGroupQuiz
+    ? `اختبار نهاية المجموعة: ${cat.label}`
+    : (lesson ? `${lesson.titleAr} — ${lesson.title}` : '');
+  const badgeText = isGroupQuiz ? '3 أسئلة' : (lesson ? lesson.level : '');
+
+  return `
+    <div class="space-y-3 animate-fade">
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
+        <button type="button" onclick="closeGrammarLessonView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-xs font-extrabold shrink-0 active:scale-95 transition">← رجوع</button>
+        <div class="min-w-0 flex-1 text-center px-1">
+          <div class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(headerTitle)}</div>
+        </div>
+        <span class="en-text px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-extrabold shrink-0">${escapeHtml(badgeText)}</span>
       </div>
-    </article>
+
+      <article id="gSingleFlowCard" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
+        ${grammarUiState.drillRunner
+          ? renderGrammarRunnerInner(grammarUiState.drillRunner)
+          : (lesson ? renderGrammarLessonCardInner(lesson) : '')}
+      </article>
+    </div>
+  `;
+}
+
+function renderGrammarAccordionList() {
+  const progress = loadGrammarProgress();
+  const openGroups = ensureGrammarOpenGroups();
+  const q = grammarUiState.search.trim();
+  const levelFilter = grammarUiState.levelFilter || 'ALL';
+  const hasFilter = !!q || levelFilter !== 'ALL';
+
+  return GRAMMAR_CATEGORIES.map((cat, idx) => {
+    const allInCat = GRAMMAR_LESSONS.filter(l => l.category === cat.id);
+    const visibleLessons = allInCat.filter(l => matchesGrammarLevelFilter(l.level, levelFilter) && matchesGrammarSearch(l, q));
+    const masteredCount = allInCat.filter(l => isGrammarLessonMastered(l.id, progress)).length;
+    const totalCount = allInCat.length;
+    const pct = totalCount > 0 ? Math.round((masteredCount / totalCount) * 100) : 0;
+    const isOpen = hasFilter ? visibleLessons.length > 0 : !!openGroups[cat.id];
+
+    return `
+      <section class="qabas-g-acc ${isOpen ? 'is-open' : ''}">
+        <button type="button" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="toggleGrammarGroupAccordion('${escapeAttr(cat.id)}')" class="qabas-g-acc-head">
+          <div class="flex items-center justify-between gap-2 w-full">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="qabas-g-acc-num en-text">${idx + 1}</span>
+              <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">${cat.icon} ${escapeHtml(cat.label)}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">${masteredCount}/${totalCount} متقَنة</span>
+              <span class="text-xs text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}">▾</span>
+            </div>
+          </div>
+          <div class="qabas-g-progress-track mt-2">
+            <div class="qabas-g-progress-fill" style="width:${pct}%"></div>
+          </div>
+        </button>
+
+        ${isOpen ? `
+          <div class="qabas-g-acc-body">
+            ${visibleLessons.length ? visibleLessons.map(lesson => {
+              const mastered = isGrammarLessonMastered(lesson.id, progress);
+              return `
+                <button type="button" onclick="openGrammarLesson('${escapeAttr(lesson.id)}')" class="qabas-g-lesson-row">
+                  <div class="min-w-0 flex-1 flex items-center gap-2">
+                    <span class="qabas-g-status-dot ${mastered ? 'is-mastered' : 'is-practice'}" title="${mastered ? 'متقَن' : 'يحتاج تدريب'}"></span>
+                    <span class="text-xs sm:text-[13px] font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(lesson.titleAr)}</span>
+                    <span dir="ltr" class="en-text text-[11px] font-semibold text-slate-400 truncate hidden sm:inline">${escapeHtml(lesson.title)}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[10px] font-bold ${mastered ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${mastered ? 'متقَن' : 'يحتاج تدريب'}</span>
+                    <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">${escapeHtml(lesson.level)}</span>
+                  </div>
+                </button>
+              `;
+            }).join('') : `
+              <div class="px-3 py-2.5 text-[11px] font-semibold text-slate-400 text-center">
+                ${totalCount === 0 ? 'ستُضاف دروس هذه المجموعة قريباً.' : 'لا توجد دروس مطابقة للتصفية الحالية.'}
+              </div>
+            `}
+
+            <button type="button" onclick="startGrammarGroupQuiz('${escapeAttr(cat.id)}')" class="qabas-g-quiz-row ${totalCount === 0 ? 'opacity-60' : ''}">
+              <span class="font-extrabold text-teal-700 dark:text-teal-300">اختبار نهاية المجموعة ★</span>
+              <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">${totalCount > 0 ? '3 أسئلة سريعة' : 'قريباً'}</span>
+            </button>
+          </div>
+        ` : ''}
+      </section>
+    `;
+  }).join('');
+}
+
+function renderPlacementModal() {
+  if (!grammarUiState.placementModalOpen) return '';
+  return `
+    <div class="qabas-g-modal-backdrop" onclick="closePlacementModal()" role="dialog" aria-modal="true" aria-label="اختبار تحديد المستوى">
+      <div class="qabas-g-modal-card" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-sm font-extrabold text-slate-900 dark:text-white">🎯 اختبار تحديد المستوى (دقيقتان)</div>
+          <button type="button" onclick="closePlacementModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-500 font-extrabold">×</button>
+        </div>
+        <p class="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+          اختبار تحديد المستوى السريع قادم قريباً! سيساعدك في معرفة مستواك (A1–C1) واقتراح نقطة البداية المناسبة لك تلقائياً.
+        </p>
+        <button type="button" onclick="closePlacementModal()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">حسناً</button>
+      </div>
+    </div>
   `;
 }
 
 function renderGrammarSection(legacyList) {
   const list = Array.isArray(legacyList) ? legacyList : [];
-  const activeCat = grammarUiState.category || 'ALL';
-  const filteredLessons = activeCat === 'ALL'
-    ? GRAMMAR_LESSONS
-    : GRAMMAR_LESSONS.filter(l => l.category === activeCat);
+  grammarUiState.lastLegacyCount = list.length;
 
-  const countByCat = {};
-  GRAMMAR_LESSONS.forEach(l => {
-    countByCat[l.category] = (countByCat[l.category] || 0) + 1;
-  });
+  if (grammarUiState.activeLessonId || grammarUiState.groupQuiz) {
+    return renderGrammarSingleFlowView();
+  }
+
+  const levelFilter = grammarUiState.levelFilter || 'ALL';
+  const showPlacementBanner = !isPlacementBannerDismissed();
+  const hasSearch = !!grammarUiState.search.trim();
 
   return `
-    <div class="space-y-3.5 animate-fade">
-      <div class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap">
-        <div class="space-y-0.5 min-w-0">
-          <div class="text-xs sm:text-sm font-extrabold">🧩 قواعد مصغّرة + تمارين سريعة</div>
-          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-semibold">6 تصنيفات ثابتة • ${GRAMMAR_LESSONS.length} دروس تأسيسية</div>
+    <div class="space-y-3 animate-fade">
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <input id="gQuickSearchInput" type="search" value="${escapeAttr(grammarUiState.search)}" oninput="setGrammarSearch(this.value)" placeholder="بحث سريع..." aria-label="بحث سريع في دروس القواعد" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-teal-500">
+          <button id="gQuickSearchClear" type="button" onclick="clearGrammarSearch()" class="${hasSearch ? '' : 'hidden'} absolute left-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500 text-xs font-extrabold" aria-label="مسح البحث">×</button>
         </div>
-        ${list.length ? `<button type="button" onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold shrink-0">📋 بطاقات الحفظ (${list.length})</button>` : ''}
+        ${list.length ? `<button type="button" onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold shrink-0" title="بطاقات الحفظ">📋 ${list.length}</button>` : ''}
       </div>
 
-      <div data-hscroll-wrap="1" class="qabas-hscroll-wrap">
-        <button type="button" data-hscroll-dir="prev" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليمين">›</button>
-        <div class="qabas-hscroll-track flex items-center gap-2 no-scrollbar pb-1">
-          <button type="button" onclick="selectGrammarCategory('ALL')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold border transition ${activeCat === 'ALL' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (${GRAMMAR_LESSONS.length})</button>
-          ${GRAMMAR_CATEGORIES.map(c => {
-            const cnt = countByCat[c.id] || 0;
-            const isAct = activeCat === c.id;
-            return `<button type="button" onclick="selectGrammarCategory('${escapeAttr(c.id)}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border transition ${isAct ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${c.icon} ${escapeHtml(c.label)} <span class="opacity-70">(${cnt})</span></button>`;
-          }).join('')}
-        </div>
-        <button type="button" data-hscroll-dir="next" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليسار">‹</button>
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" role="group" aria-label="تصفية حسب المستوى">
+        ${GRAMMAR_LEVEL_FILTERS.map(f => {
+          const active = levelFilter === f.id;
+          return `<button type="button" onclick="selectGrammarLevelFilter('${escapeAttr(f.id)}')" class="qabas-g-level-pill ${active ? 'is-active' : ''}">${escapeHtml(f.label)}</button>`;
+        }).join('')}
       </div>
 
-      ${filteredLessons.length ? `
-        <div class="space-y-3">
-          ${filteredLessons.map(renderMicroGrammarCard).join('')}
+      ${showPlacementBanner ? `
+        <div role="button" tabindex="0" onclick="openPlacementModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPlacementModal();}" class="qabas-g-banner">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-lg shrink-0">🎯</span>
+            <div class="min-w-0">
+              <div class="text-xs sm:text-sm font-extrabold text-teal-900 dark:text-teal-200 truncate">اختبر مستواك (دقيقتان)</div>
+              <div class="text-[11px] font-semibold text-teal-700/80 dark:text-teal-300/75 truncate">حدّد نقطة البداية المناسبة لمستواك بسرعة</div>
+            </div>
+          </div>
+          <button type="button" onclick="dismissPlacementBanner(event)" class="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-700 dark:text-teal-300 text-sm font-extrabold shrink-0" aria-label="إغلاق التنبيه">×</button>
         </div>
-      ` : `
-        <div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-1.5">
-          <div class="text-2xl">${getGrammarCategoryMeta(activeCat).icon}</div>
-          <div class="text-sm font-extrabold">${escapeHtml(getGrammarCategoryMeta(activeCat).label)}</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-semibold">ستُضاف دروس هذا التصنيف قريباً ضمن خطة القواعد.</div>
-        </div>
-      `}
+      ` : ''}
+
+      <div id="gIndexBody" class="space-y-2.5">
+        ${renderGrammarAccordionList()}
+      </div>
+
+      ${renderPlacementModal()}
     </div>
   `;
 }
