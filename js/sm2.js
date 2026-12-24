@@ -14,7 +14,33 @@ const FSRS_DECAY = -0.5;
 const FSRS_FACTOR = 19 / 81;
 const FSRS_RETENTION = 0.9;
 const FSRS_MAX_INTERVAL = 36500;
+const LEECH_THRESHOLD = 5;
 let dueRefreshTimer = null;
+let reviewLeechOnly = false;
+
+function getFsrsRetention() {
+  const val = Number(typeof settings !== 'undefined' ? settings?.fsrsRetention : FSRS_RETENTION);
+  if (Number.isFinite(val) && val >= 0.7 && val <= 0.99) return val;
+  return FSRS_RETENTION;
+}
+
+function setFsrsRetention(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0.7 || num > 0.99) return;
+  settings.fsrsRetention = num;
+  persistSettings();
+  render();
+  const pct = Math.round(num * 100);
+  showToast(`ثبات المراجعة (FSRS): ${pct}% ✓`);
+}
+
+function setDailyGoal(val) {
+  const num = Math.max(1, Math.min(200, Math.round(Number(val) || 10)));
+  settings.dailyGoal = num;
+  persistSettings();
+  render();
+  showToast(`الهدف اليومي: ${num} بطاقة ✓`);
+}
 
 let reviewDirection = (() => {
   try {
@@ -89,7 +115,7 @@ function fsrsNextForgetStability(d, s, r) {
 }
 
 function fsrsNextInterval(stability) {
-  const raw = (stability / FSRS_FACTOR) * (Math.pow(FSRS_RETENTION, 1 / FSRS_DECAY) - 1);
+  const raw = (stability / FSRS_FACTOR) * (Math.pow(getFsrsRetention(), 1 / FSRS_DECAY) - 1);
   return Math.min(FSRS_MAX_INTERVAL, Math.max(1, Math.round(raw)));
 }
 
@@ -124,7 +150,7 @@ function getProgress(cardId) {
 function computeSm2Options(p, nowMs = Date.now()) {
   const isExisting = hasFsrsState(p);
   const prevReps = isExisting ? Math.max(0, Math.floor(p.reps)) : 0;
-  const prevLapses = isExisting ? Math.max(0, Math.floor(p.lapses)) : 0;
+  const prevLapses = Math.max(0, Math.floor(Number(p?.lapses) || 0));
   const prevEase = clampEase(Number(p?.ease) || 2.5);
 
   const elapsedDays = isExisting
@@ -154,7 +180,7 @@ function computeSm2Options(p, nowMs = Date.now()) {
   const opt1 = {
     quality: 1,
     reps: isExisting ? prevReps + 1 : 0,
-    lapses: isExisting ? prevLapses + 1 : 0,
+    lapses: prevLapses + 1,
     stability: sd1.s,
     difficulty: sd1.d,
     state: isExisting ? 'relearning' : 'learning',
@@ -343,9 +369,86 @@ function itemMatchesScope(scope, sec, it) {
   return true;
 }
 
+function isCardLeech(itemOrId) {
+  const id = typeof itemOrId === 'string' ? itemOrId : itemOrId?.id;
+  if (!id) return false;
+  const p = progressMap[id];
+  return !!(p && !p.suspended && (Number(p.lapses) || 0) >= LEECH_THRESHOLD);
+}
+
+function getLeechItems(scope = 'all') {
+  const list = [];
+  REVIEW_SECS.forEach(s => {
+    (items[s] || []).forEach(it => {
+      if (itemMatchesScope(scope, s, it) && isCardLeech(it.id)) list.push({ sec: s, item: it });
+    });
+  });
+  return list;
+}
+
+function toggleReviewLeechFilter(forceVal) {
+  reviewLeechOnly = typeof forceVal === 'boolean' ? forceVal : !reviewLeechOnly;
+  render();
+}
+
+function slowReplayLeechBtn(el) {
+  if (typeof setSpeechRate === 'function') setSpeechRate(0.75);
+  if (el && typeof speakFromBtn === 'function') speakFromBtn(el);
+}
+
+function getWeeklyReviewForecast() {
+  const nowMs = Date.now();
+  const base = new Date(nowMs);
+  base.setHours(0, 0, 0, 0);
+  const arDays = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+  const days = [];
+  const idxByIso = {};
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    const iso = localDateIso(d);
+    const label = i === 0 ? 'اليوم' : (i === 1 ? 'غداً' : arDays[d.getDay()]);
+    days.push({ dateIso: iso, label, count: 0 });
+    idxByIso[iso] = i;
+  }
+  const todayStr = days[0].dateIso;
+  const lastStr = days[6].dateIso;
+  REVIEW_SECS.forEach(s => {
+    (items[s] || []).forEach(it => {
+      if (!it || isCardNew(it)) return;
+      const p = progressMap[it.id];
+      if (!p || p.suspended) return;
+      if (typeof p.dueAt === 'number' && p.dueAt > 0) {
+        const iso = localDateIso(new Date(p.dueAt));
+        if (p.dueAt <= nowMs || iso <= todayStr) days[0].count += 1;
+        else if (idxByIso[iso] !== undefined) days[idxByIso[iso]].count += 1;
+        return;
+      }
+      const dueStr = String(p.due || todayStr);
+      if (dueStr <= todayStr) days[0].count += 1;
+      else if (dueStr <= lastStr && idxByIso[dueStr] !== undefined) days[idxByIso[dueStr]].count += 1;
+    });
+  });
+  const total = days.reduce((s, d) => s + d.count, 0);
+  const max = Math.max(1, ...days.map(d => d.count));
+  return { days, total, max };
+}
+
 function getDueItems(scope) {
   const nowMs = Date.now();
   const t = todayIso();
+  if (reviewLeechOnly) {
+    const dueLeeches = [];
+    const otherLeeches = [];
+    REVIEW_SECS.forEach(s => {
+      (items[s] || []).forEach(it => {
+        if (!itemMatchesScope(scope, s, it) || !isCardLeech(it.id)) return;
+        if (isCardDue(it, nowMs, t)) dueLeeches.push({ sec: s, item: it });
+        else otherLeeches.push({ sec: s, item: it });
+      });
+    });
+    return dueLeeches.concat(otherLeeches);
+  }
   const list = [];
   REVIEW_SECS.forEach(s => {
     (items[s] || []).forEach(it => {
@@ -484,6 +587,8 @@ function renderReviewUI(scope) {
   }
   const { sec, item } = reviewQueue[reviewIdx];
   const p = getProgress(item.id);
+  const isLeech = isCardLeech(item.id);
+  const isSlow = speechRate === 0.75;
   const kindLabel = getCardKindLabel(item);
   const isArEn = reviewDirection === 'ar-en';
   let reviewCtx = {};
@@ -519,7 +624,15 @@ function renderReviewUI(scope) {
             <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500">${SECTION_META[sec]?.label || sec}</span>
             ${isArEn && topicHint ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(topicHint)}</span>` : ''}
             ${kindLabel ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span>` : ''}
+            ${isLeech ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-500 border border-rose-500/30">صعبة</span>` : ''}
           </div>
+          ${isLeech ? `
+            <div class="flex items-center justify-center gap-1.5 flex-wrap text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300">
+              <span>إخفاق متكرر (${p.lapses || LEECH_THRESHOLD})</span>
+              <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="slowReplayLeechBtn(this)" class="en-text px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold">🐢 0.75x</button>
+              <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 font-extrabold">⏸ تعليق</button>
+            </div>
+          ` : ''}
           ${isArEn ? `
             <div class="space-y-1.5">
               <div class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(primary.msa)}</div>
@@ -529,14 +642,20 @@ function renderReviewUI(scope) {
             <div class="en-text text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(item.en)}</div>
           `}
         </div>
-        ${!isArEn ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>` : ''}
+        ${!isArEn ? `
+          <div class="flex items-center justify-center gap-1.5">
+            <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+            <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text px-2.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+          </div>
+        ` : ''}
         <div class="w-full">
         ${reviewFlipped ? `
           <div class="w-full pt-4 mt-2 border-t border-slate-200 dark:border-[#24324a] space-y-2">
             ${isArEn ? `
               <div class="en-text text-2xl sm:text-3xl font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(item.en)}</div>
-              <div>
+              <div class="flex items-center justify-center gap-1.5">
                 <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
               </div>
             ` : `
               <div class="text-lg font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(primary.msa)}</div>

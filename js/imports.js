@@ -390,6 +390,7 @@ function renderArchive() {
             <label class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold text-center cursor-pointer">📤 رفع JSON / CSV / TXT<input type="file" accept=".json,.csv,.txt" onchange="handleImportFile(event,'${archiveSection === 'dialogues' ? 'sentences' : archiveSection}')" class="hidden" /></label>
             <button onclick="downloadSampleJson()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📥 نموذج JSON جاهز</button>
           </div>
+          <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-semibold">على أندرويد: لاستيراد ملف JSON اضغط مشاركة (Share) ← قبس (وليس «فتح باستخدام»).</div>
           ${lastImportReport ? `
             <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-xs font-bold space-y-1">
               <div class="text-teal-600 dark:text-teal-400">نتيجة الاستيراد (${escapeHtml(lastImportReport.fileName)}):</div>

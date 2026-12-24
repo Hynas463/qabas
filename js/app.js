@@ -653,13 +653,23 @@ function setSpeechRate(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return;
   speechRate = num;
+  try { localStorage.setItem(LS_KEYS.speechRate, String(speechRate)); } catch {}
   document.querySelectorAll('.speed-cycle-btn').forEach(b => { b.textContent = `${speechRate}x`; });
+  const isSlow = speechRate === 0.75;
+  document.querySelectorAll('.qabas-speed-toggle').forEach(b => {
+    b.textContent = isSlow ? '0.75x' : '1x';
+    b.classList.toggle('is-slow', isSlow);
+  });
   const gAudio = document.getElementById('globalAudioEl');
   if (gAudio) gAudio.playbackRate = speechRate;
   const tAudio = document.getElementById('ttsAudioEl');
   if (tAudio) tAudio.playbackRate = speechRate;
   showToast(`سرعة النطق: ${speechRate}x`);
   if (currentView === 'settings' && settingsSubPage === 'audio') render();
+}
+
+function toggleShadowSpeed() {
+  setSpeechRate(speechRate === 0.75 ? 1 : 0.75);
 }
 
 function renderAccountView() {
@@ -1632,8 +1642,52 @@ function saveCustomSessionModal() {
   showToast('تم حفظ الجلسة المخصصة ✓');
 }
 
+function renderReviewTopBarHtml() {
+  const goal = Math.max(1, Number(settings.dailyGoal) || 10);
+  const doneToday = stats.lastStudyDate === todayIso() ? (Number(stats.reviewedToday) || 0) : 0;
+  const pct = Math.min(100, Math.round((doneToday / goal) * 100));
+  const streak = Math.max(0, Number(stats.streak) || 0);
+  const goalDone = doneToday >= goal;
+  return `
+    <div id="reviewDailyTopBar" class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2">
+      <div class="flex items-center justify-between gap-2 text-xs font-extrabold">
+        <div class="flex items-center gap-1.5">
+          <span>${goalDone ? '🎯' : '📈'} هدف اليوم:</span>
+          <span class="${goalDone ? 'text-emerald-500' : 'text-teal-500'} en-text">${doneToday} / ${goal}</span>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 text-[11px] font-extrabold">🔥 ${streak} يوم</span>
+      </div>
+      <div class="qabas-progress-track"><div class="qabas-progress-fill" style="width:${pct}%"></div></div>
+    </div>`;
+}
+
+function renderWeeklyForecastHtml() {
+  const fc = typeof getWeeklyReviewForecast === 'function' ? getWeeklyReviewForecast() : null;
+  if (!fc) return '';
+  return `
+    <details id="reviewWeeklyForecast" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs">
+      <summary class="font-extrabold cursor-pointer flex items-center justify-between gap-2">
+        <span>📅 توقّع المراجعات (7 أيام)</span>
+        <span class="text-[11px] font-bold text-teal-600 dark:text-teal-400">${fc.total} بطاقة</span>
+      </summary>
+      <div class="grid grid-cols-7 gap-1.5 pt-3 text-center">
+        ${fc.days.map(d => {
+          const h = d.count > 0 ? Math.max(16, Math.round((d.count / fc.max) * 100)) : 12;
+          return `
+            <div class="space-y-1">
+              <div class="text-[10px] font-extrabold ${d.count > 0 ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400'}">${d.count}</div>
+              <div class="qabas-forecast-bar-wrap"><div class="qabas-forecast-bar ${d.count === 0 ? 'is-zero' : ''}" style="height:${h}%"></div></div>
+              <div class="text-[10px] font-bold text-slate-500 dark:text-[#94a3b8] truncate">${escapeHtml(d.label)}</div>
+            </div>`;
+        }).join('')}
+      </div>
+    </details>`;
+}
+
 function renderReviewSessionPicker() {
   const dueAll = getDueItems('all').length;
+  const leechCount = typeof getLeechItems === 'function' ? getLeechItems('all').length : 0;
+  const isLeechFilter = !!(typeof reviewLeechOnly !== 'undefined' && reviewLeechOnly);
   const quick = ['sentences', 'words', 'dialogues', 'tenses'].map(sec => {
     const m = SECTION_META[sec];
     const cnt = sec === 'dialogues' ? 0 : getDueItems(sec).length;
@@ -1665,13 +1719,22 @@ function renderReviewSessionPicker() {
   }).join('');
   return `
     <div id="reviewSessionPicker" class="space-y-4 animate-fade">
-      <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl bg-teal-500 text-slate-950 flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
+      ${renderReviewTopBarHtml()}
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" onclick="toggleReviewLeechFilter(false)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
+        <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (${leechCount})</button>
+      </div>
+
+      <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl ${isLeechFilter ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'} flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
         <div class="space-y-0.5">
-          <div class="font-extrabold text-sm sm:text-base">🧠 مراجعة شاملة (عشوائي من الكل)</div>
+          <div class="font-extrabold text-sm sm:text-base">${isLeechFilter ? '🔴 مراجعة البطاقات الصعبة فقط' : '🧠 مراجعة شاملة (عشوائي من الكل)'}</div>
           <div class="text-[11px] font-bold opacity-80">راجعت اليوم: ${stats.reviewedToday || 0}</div>
         </div>
-        <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0">${dueAll} مستحقة</span>
+        <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0">${dueAll} ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
       </button>
+
+      ${renderWeeklyForecastHtml()}
 
       <section class="space-y-2">
         <h2 class="font-extrabold text-xs text-slate-500 dark:text-[#94a3b8]">حسب القسم</h2>
@@ -1696,6 +1759,7 @@ function renderGlobalReviewTab() {
   return `
     <div id="globalReviewRoot" data-active-review-key="${escapeAttr(activeKey)}" class="space-y-4">
       <div id="inlineAudioNoticeSlot"></div>
+      ${renderReviewTopBarHtml()}
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
         <div class="space-y-0.5 min-w-0">
           <div id="reviewScopeTitle" class="font-extrabold text-sm sm:text-base truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</div>
@@ -2365,6 +2429,7 @@ function renderStudyCard(sec, item, inSession = false) {
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="w-9 h-9 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold" title="استماع">🔊</button>
+          <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text h-9 px-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate === 0.75 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${speechRate === 0.75 ? '0.75x' : '1x'}</button>
           <button type="button" data-copy-text="${escapeAttr(item.en)}" onclick="copyEnFromBtn(this)" class="btn-copy-en w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 active:scale-95 transition flex items-center justify-center" title="نسخ النص الإنجليزي" aria-label="نسخ النص الإنجليزي"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
           <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="toggleFavFromBtn(this)" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-sm" title="مفضّلة">${item.favorite ? '⭐' : '☆'}</button>
         </div>
@@ -3423,6 +3488,7 @@ function renderContentPackSettingsCard() {
         <button type="button" id="btnUnifiedExportJson" onclick="handleUnifiedExportJson()" class="py-3 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition">تصدير</button>
         <label id="btnUnifiedImportJson" class="py-3 px-3 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer active:scale-[0.99] transition">استيراد<input id="inputUnifiedImportJson" type="file" accept=".json,application/json" onchange="handleImportBackupJson(event)" class="hidden" /></label>
       </div>
+      <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-semibold">على أندرويد: لاستيراد ملف JSON اضغط مشاركة (Share) ← قبس (وليس «فتح باستخدام»).</div>
 
       ${rpt ? `
         <div id="lastImportResultLine" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-[11px] font-bold truncate">
@@ -3435,16 +3501,25 @@ function renderContentPackSettingsCard() {
 
 function copyCustomCardsPrompt() {
   const promptText = [
-    'حوّل الصور أو النص التالي إلى ملف JSON خام فقط (بدون أي شرح أو نص خارج كود JSON) متوافق مع تطبيق «قبس»:',
+    'أنتج ملف JSON خام فقط (بدون أي شرح أو نص أو علامات Markdown خارج JSON) متوافق مع تطبيق «قبس» بالبنية التالية:',
+    '{"type":"qabas_content_pack","sentences":[],"words":[],"dialogues":[],"tenses":[]}',
     '',
-    '1) للبطاقات الإنجليزية (sentences / words / tenses):',
-    '[{"section":"sentences","en":"...","msa":"...","iraqi":"...","pronAr":"...","topic":"...","note":""}]',
-    '2) للمحادثات (dialogues) أضف speaker و gender ("male" أو "female") لكل سطر:',
-    '{"type":"qabas_content_pack","dialogues":[{"title":"...","setting":"...","topic":"...","lines":[{"speaker":"...","gender":"male","en":"...","msa":"...","iraqi":"...","pronAr":"..."}]}]}',
-    '3) للمواد الدراسية أو التعريفات (مثل الكيمياء أو الأحياء): ضع المصطلح/السؤال في "en" والشرح/التعريف في "msa" واترك "iraqi": "" و "pronAr": "" فارغين.',
+    '1) الجمل (sentences):',
+    '- الحقول: en, msa, iraqi, pronAr, group (من الـ 10 الثابتة), topic (مفتوح), level ("A1".."C1"), register ("formal"|"neutral"|"informal"), note, اختياري meanings:[{"msa":"","iraqi":"","topic":"","group":""}]',
+    '- فئات group الـ 10 الثابتة للجمل والمحادثات: التعارف والتواصل الأساسي | الحياة اليومية والمنزل | السفر والمواصلات | الطعام والمطاعم والتسوّق | العمل والدراسة والمال | الصحة والطوارئ والسلامة | المشاعر والعلاقات والمجتمع | التقنية والإنترنت والإعلام | الترفيه والرياضة والهوايات | الآراء والنقاش والمواقف',
     '',
-    'نوع المحتوى: [اكتب هنا: جمل / كلمات / قواعد / محادثات / مادة دراسية مثل الكيمياء]',
-    'التصنيف (topic): [اكتب هنا اسم التصنيف المطلوب]'
+    '2) الكلمات (words):',
+    '- الحقول: en, msa, iraqi, pronAr, group (من الـ 10 الثابتة), topic (مفتوح), pos ("noun"|"verb"|"adj"|"adv"|...), level ("A1".."C1"), example, note',
+    '- فئات group الـ 10 الثابتة للكلمات: الأشخاص والعائلة والمجتمع | الجسم والصحة والملابس | المنزل والأثاث والأدوات | الطعام والشراب والمطاعم | الطبيعة والحيوانات والطقس | الجغرافيا والأماكن والسفر | العمل والدراسة والمال | التقنية والإعلام والأشياء اليومية | الوقت والأرقام والقياس | المشاعر والأفعال والصفات المجردة',
+    '',
+    '3) المحادثات (dialogues):',
+    '- الحقول: title, group (نفس فئات الجمل الـ 10), topic, level ("A1".."C1"), lines:[{"speaker":"","gender":"M"|"F"|"unknown","en":"","msa":"","iraqi":"","pronAr":""}]',
+    '',
+    '4) القواعد (tenses):',
+    '- الحقول: title, en, msa, group (من الـ 6 الثابتة), level ("A1".."C1"), formula, explanation, examples:[""], note, drill',
+    '- فئات group الـ 6 الثابتة للقواعد: الأزمنة | تكوين الجملة والنفي والسؤال | أقسام الكلام | الأفعال الناقصة والمشروطة | حروف الجر وأدوات الربط | التراكيب المتقدمة',
+    '',
+    'المطلوب: [اكتب القسم والموضوع والعدد أو أرفق النص/الصورة هنا]'
   ].join('\n');
 
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -3713,6 +3788,35 @@ function renderSettings() {
         ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف', String(totalItems), "openSettingsSubPage('backup')")}
         ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت', audioBadge, "openSettingsSubPage('audio')")}
         ${renderSettingsRow('settingsRowAbout', 'ℹ️', 'حول التطبيق', aboutBadge, "openSettingsSubPage('about')", hasSwWaiting ? 'warn' : 'neutral')}
+      </div>
+
+      <!-- FSRS Retention Presets & Daily Goal -->
+      <div id="settingsFsrsCard" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3.5 text-xs font-bold">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-sm">🧠 كثافة المراجعة (FSRS)</span>
+            <span class="en-text text-[11px] font-extrabold text-teal-500">${Math.round((typeof getFsrsRetention === 'function' ? getFsrsRetention() : 0.90) * 100)}%</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            ${[
+              { val: 0.85, label: 'خفيف (85%)' },
+              { val: 0.90, label: 'متوازن (90%)' },
+              { val: 0.95, label: 'مكثّف (95%)' }
+            ].map(pr => {
+              const active = Math.abs((typeof getFsrsRetention === 'function' ? getFsrsRetention() : 0.90) - pr.val) < 0.005;
+              return `<button type="button" onclick="setFsrsRetention(${pr.val})" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${pr.label}</button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-[#24324a]">
+          <span>🎯 هدف المراجعة اليومي</span>
+          <div class="flex gap-1">
+            ${[10, 20, 30, 50].map(g => {
+              const active = (Number(settings.dailyGoal) || 10) === g;
+              return `<button type="button" onclick="setDailyGoal(${g})" class="en-text px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${g}</button>`;
+            }).join('')}
+          </div>
+        </div>
       </div>
     </div>
   `;

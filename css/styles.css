@@ -311,3 +311,30 @@ html.dark .qabas-progress-track {
 .qabas-other-meanings summary::-webkit-details-marker {
   color: #14b8a6;
 }
+
+/* Weekly review forecast mini bars */
+.qabas-forecast-bar-wrap {
+  height: 36px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.qabas-forecast-bar {
+  width: 100%;
+  max-width: 22px;
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  background-color: #14b8a6;
+  transition: height var(--qabas-dur-view) var(--qabas-ease-out);
+}
+.qabas-forecast-bar.is-zero {
+  background-color: rgba(148, 163, 184, 0.25);
+}
+.qabas-speed-toggle.is-slow {
+  background-color: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+html.dark .qabas-speed-toggle.is-slow {
+  color: #fbbf24;
+}

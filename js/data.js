@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.5.1';
+const APP_VERSION = 'v1.6.0';
 const PAGE_SIZE = 25;
 
 // Optional Supabase Cloud Sync (Email OTP — 6 digits).
@@ -27,10 +27,12 @@ const LS_KEYS = {
   wifiSync: 'qabas_wifi_sync_v1',
   supabaseSync: 'qabas_supabase_sync_v1',
   migration122: 'qabas_migration_v122_done',
-  reviewDirection: 'qabas_review_direction_v1'
+  reviewDirection: 'qabas_review_direction_v1',
+  speechRate: 'qabas_speech_rate_v1'
 };
 
 const DEFAULT_RELEASE_NOTES = [
+  'v1.6.0 — إعادة تسمية فئة «الآراء والنقاش والمواقف»، تحديث برومبت JSON الشامل، زر سرعة 0.75x/1x للتظليل، إعدادات ثبات FSRS (85%/90%/95%)، هدف يومي وتوقّع أسبوعي وإدارة البطاقات الصعبة.',
   'v1.5.1 — ربط المواضيع المتبقية بالفئات الكبرى، توحيد فئات الجمل في تخصيص الجلسة وإضافة/تعديل العناصر، تحسين أزرار شريط المراجعة، وتنعيم الحركات مع دعم تقليل الحركة.',
   'v1.5.0 — ترقية خوارزمية المراجعة المتباعدة إلى FSRS، وتنظيم الجمل في 10 تصنيفات رئيسية مع بحث وأشرطة تقدّم، ودعم المعاني المتعددة للبطاقة الواحدة، وتبديل اتجاه المراجعة (AR ← EN).',
   'v1.4.0 — المزامنة السحابية الاختيارية عبر الإيميل (Supabase Email OTP بـ 6 أرقام) للبطاقات المخصصة وتقدّم SM-2 مع بقاء الصوتيات محلية.',
@@ -60,9 +62,16 @@ const SENTENCE_GROUPS = [
   { id: 'المشاعر والعلاقات والمجتمع', label: 'المشاعر والعلاقات والمجتمع', icon: '🤝' },
   { id: 'التقنية والإنترنت والإعلام', label: 'التقنية والإنترنت والإعلام', icon: '💻' },
   { id: 'الترفيه والرياضة والهوايات', label: 'الترفيه والرياضة والهوايات', icon: '⚽' },
-  { id: 'الآراء والنقاش والقواعد', label: 'الآراء والنقاش والقواعد', icon: '💭' }
+  { id: 'الآراء والنقاش والمواقف', label: 'الآراء والنقاش والمواقف', icon: '💭' }
 ];
 const SENTENCE_GROUP_SET = new Set(SENTENCE_GROUPS.map(g => g.id));
+const LEGACY_SENTENCE_GROUP_MAP = {
+  'الآراء والنقاش والقواعد': 'الآراء والنقاش والمواقف'
+};
+function normalizeSentenceGroup(name) {
+  const s = String(name || '').trim();
+  return LEGACY_SENTENCE_GROUP_MAP[s] || s;
+}
 const SENTENCE_FALLBACK_GROUP = 'متنوع';
 const SENTENCE_TOPIC_GROUP_FALLBACK = {
   'التحيات': 'التعارف والتواصل الأساسي',
@@ -91,20 +100,22 @@ const SENTENCE_TOPIC_GROUP_FALLBACK = {
   'الإنترنت': 'التقنية والإنترنت والإعلام',
   'الترفيه': 'الترفيه والرياضة والهوايات',
   'الرياضة': 'الترفيه والرياضة والهوايات',
-  'الآراء': 'الآراء والنقاش والقواعد',
-  'النقاش': 'الآراء والنقاش والقواعد',
-  'القواعد': 'الآراء والنقاش والقواعد'
+  'الآراء': 'الآراء والنقاش والمواقف',
+  'النقاش': 'الآراء والنقاش والمواقف',
+  'المواقف': 'الآراء والنقاش والمواقف',
+  'القواعد': 'الآراء والنقاش والمواقف',
+  'الآراء والنقاش والقواعد': 'الآراء والنقاش والمواقف'
 };
 
 function getCardGroup(item) {
   if (!item) return SENTENCE_FALLBACK_GROUP;
-  const direct = String(item.group || '').trim();
+  const direct = normalizeSentenceGroup(item.group);
   if (direct) return direct;
   if (Array.isArray(item.meanings) && item.meanings.length) {
-    const firstG = String(item.meanings[0]?.group || '').trim();
+    const firstG = normalizeSentenceGroup(item.meanings[0]?.group);
     if (firstG) return firstG;
   }
-  const t = String(item.topic || '').trim();
+  const t = normalizeSentenceGroup(item.topic);
   if (t && SENTENCE_TOPIC_GROUP_FALLBACK[t]) return SENTENCE_TOPIC_GROUP_FALLBACK[t];
   if (t && SENTENCE_GROUP_SET.has(t)) return t;
   return SENTENCE_FALLBACK_GROUP;
@@ -117,7 +128,7 @@ function getCardGroups(item) {
   if (primary) out.add(primary);
   if (Array.isArray(item.meanings)) {
     item.meanings.forEach(m => {
-      const g = String(m?.group || '').trim();
+      const g = normalizeSentenceGroup(m?.group);
       if (g) out.add(g);
     });
   }
@@ -126,18 +137,19 @@ function getCardGroups(item) {
 
 function getCardTopicsInGroup(item, groupName) {
   if (!item) return [];
+  const normTarget = normalizeSentenceGroup(groupName);
   const topics = new Set();
   if (Array.isArray(item.meanings) && item.meanings.length) {
     item.meanings.forEach(m => {
       if (!m) return;
-      const g = String(m.group || '').trim() || getCardGroup(item);
-      if (g === groupName) {
+      const g = normalizeSentenceGroup(m.group) || getCardGroup(item);
+      if (g === normTarget) {
         const t = String(m.topic || item.topic || 'عام').trim() || 'عام';
         topics.add(t);
       }
     });
   }
-  if (!topics.size && getCardGroup(item) === groupName) {
+  if (!topics.size && getCardGroup(item) === normTarget) {
     topics.add(String(item.topic || 'عام').trim() || 'عام');
   }
   return Array.from(topics);
@@ -659,6 +671,8 @@ let settings = Object.assign({
   showPronAr: true,
   dailyReviewCap: 40,
   dailyNewCap: 15,
+  dailyGoal: 10,
+  fsrsRetention: 0.90,
   autoListenDelaySec: 2,
   silentFallback: true,
   voicePref: { 'en-US': '', 'en-GB': '' },
@@ -728,7 +742,13 @@ let statsResetFilter = '';
 let statsSelectedCards = new Set();
 let settingsSubPage = null; // null | 'updates' | 'wifiSync' | 'backup' | 'share' | 'dictation' | 'audio' | 'appearance' | 'about'
 let returnToSettings = false;
-let speechRate = 1;
+let speechRate = (() => {
+  try {
+    const saved = Number(localStorage.getItem(LS_KEYS.speechRate));
+    if (Number.isFinite(saved) && saved >= 0.5 && saved <= 2) return saved;
+  } catch {}
+  return 1;
+})();
 
 // Review & SM-2 state
 let reviewQueue = [];
