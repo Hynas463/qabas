@@ -1,5 +1,7 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v11';
+const CACHE_NAME = 'qabas-shell-v12';
+const SHARE_CACHE_NAME = 'qabas-share-target-v1';
+const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
 const CORE_ASSETS = [
   './',
@@ -100,7 +102,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys.filter((k) => k !== CACHE_NAME && k !== SHARE_CACHE_NAME).map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
   );
@@ -111,6 +113,45 @@ self.addEventListener('fetch', (event) => {
   try {
     url = new URL(event.request.url);
   } catch {
+    return;
+  }
+
+  // Handle Android Web Share Target POST (multipart/form-data JSON file)
+  if (
+    event.request.method === 'POST' &&
+    url.origin === self.location.origin &&
+    (url.pathname === '/share-target' || url.pathname.endsWith('/share-target'))
+  ) {
+    event.respondWith((async () => {
+      try {
+        const formData = await event.request.formData();
+        const file = formData.get('file') || formData.get('files');
+        let payloadText = '';
+        let fileName = 'shared.json';
+        if (file && typeof file.text === 'function') {
+          payloadText = await file.text();
+          if (file.name) fileName = String(file.name);
+        } else {
+          const sharedText = formData.get('text');
+          if (typeof sharedText === 'string' && sharedText.trim()) {
+            payloadText = sharedText.trim();
+          }
+        }
+        if (payloadText) {
+          const cache = await caches.open(SHARE_CACHE_NAME);
+          await cache.put(
+            SHARE_CACHE_KEY,
+            new Response(payloadText, {
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'X-Qabas-Share-Filename': encodeURIComponent(fileName)
+              }
+            })
+          );
+        }
+      } catch {}
+      return Response.redirect('./?shared=1', 303);
+    })());
     return;
   }
 

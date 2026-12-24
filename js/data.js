@@ -2,8 +2,15 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.3.2';
+const APP_VERSION = 'v1.4.0';
 const PAGE_SIZE = 25;
+
+// Optional Supabase Cloud Sync (Email OTP — 6 digits).
+// Leave empty to keep Qabas in 100% offline-only safe mode without errors.
+// Note: SUPABASE_PUBLISHABLE_KEY was previously known as SUPABASE_ANON_KEY.
+const SUPABASE_URL = 'https://aiclwzpqthxgdkviuqyt.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_e01rp7R-Fgi_7V1sBCWZ2Q_DfU13cgJ';
+const SUPABASE_SYNC_TABLE = 'qabas_user_sync';
 
 const LS_KEYS = {
   items: 'qabas_items_v3',
@@ -18,14 +25,15 @@ const LS_KEYS = {
   audioMapCache: 'qabas_audio_map_v1',
   installBannerDismissed: 'qabas_install_banner_dismissed',
   wifiSync: 'qabas_wifi_sync_v1',
+  supabaseSync: 'qabas_supabase_sync_v1',
   migration122: 'qabas_migration_v122_done'
 };
 
 const DEFAULT_RELEASE_NOTES = [
-  'إعادة ترتيب الإعدادات (المظهر ← الأرشيف ← الصوت ← حول التطبيق) وتبسيط شاشة الصوت إلى اللهجة والسرعة فقط.',
-  'نقل المزامنة المحلية وأدوات الخادم إلى «خيارات المطور» المقفلة بـ 7 نقرات على رقم الإصدار ورمز PIN داخل حول التطبيق.',
-  'تحديث القائمة الجانبية بملف مستخدم شخصي (صورة دائرية واسم قابلين للتعديل) وشارة حالة مدمجة وتبويب «الحساب (الإيميل)».',
-  'دعم اللهجتين (en-GB و en-US) مع زر «تنزيل اللهجة» ودليل إنشاء بطاقات JSON الخاصة بالتصنيف التلقائي.'
+  'v1.4.0 — المزامنة السحابية الاختيارية عبر الإيميل (Supabase Email OTP بـ 6 أرقام) للبطاقات المخصصة وتقدّم SM-2 مع بقاء الصوتيات محلية.',
+  'v1.4.0 — مشاركة وتصدير أي قسم أو تصنيف مخصّص كملف JSON نظيف، مع إظهار قبس في قائمة «مشاركة» على أندرويد للاستيراد المباشر.',
+  'v1.3.2 — إعادة ترتيب الإعدادات ونقل خيارات المطور خلف 7 نقرات ورمز PIN، مع ملف شخصي مدمج وتبويب الحساب في القائمة الجانبية.',
+  'v1.3.2 — دعم اللهجتين (en-GB و en-US) مع زر «تنزيل اللهجة» ودليل إنشاء بطاقات JSON الخاصة بالتصنيف التلقائي.'
 ];
 
 const IDB_NAME = 'qabas_audio_db_v3';
@@ -647,11 +655,28 @@ let wifiSyncRuntime = {
   statusOk: null,
   errorMsg: ''
 };
+let supabaseSyncState = Object.assign({
+  email: '',
+  userId: '',
+  accessToken: '',
+  refreshToken: '',
+  expiresAt: 0,
+  lastSyncAt: '',
+  lastSummary: ''
+}, safeJsonGet(LS_KEYS.supabaseSync, {}));
+let supabaseSyncRuntime = {
+  step: 'email', // 'email' | 'otp'
+  pendingEmail: '',
+  busy: false,
+  errorMsg: '',
+  infoMsg: ''
+};
 let reviewSessionActive = false;
 let activeReviewScope = 'all';
 function persistCustomSessions() { safeJsonSet(LS_KEYS.customSessions, customSessions); }
 function persistInstalledPacks() { safeJsonSet(LS_KEYS.installedPacks, installedPacks); }
 function persistWifiSyncConfig() { safeJsonSet(LS_KEYS.wifiSync, wifiSyncConfig); }
+function persistSupabaseSyncState() { safeJsonSet(LS_KEYS.supabaseSync, supabaseSyncState); }
 
 function persistItems() { safeJsonSet(LS_KEYS.items, items); }
 function persistProgress() { safeJsonSet(LS_KEYS.progress, progressMap); }

@@ -1963,3 +1963,368 @@ function runStartupAutoWifiSync() {
   }, 150);
 }
 
+/*************************************************************************
+ * OPTIONAL SUPABASE CLOUD SYNC (Email OTP — 6 digits, Cards & SM-2 only)
+ * Safe offline-first fallback when SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY are empty.
+ *************************************************************************/
+function getSupabaseConfig() {
+  const url = String(typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '').trim().replace(/\/+$/, '');
+  const key = String(typeof SUPABASE_PUBLISHABLE_KEY !== 'undefined' ? SUPABASE_PUBLISHABLE_KEY : '').trim();
+  const valid = !!(url && /^https?:\/\//i.test(url) && key);
+  return { url, key, valid };
+}
+
+function isSupabaseConfigured() {
+  return getSupabaseConfig().valid;
+}
+
+function isSupabaseSignedIn() {
+  return !!(
+    isSupabaseConfigured() &&
+    supabaseSyncState &&
+    supabaseSyncState.accessToken &&
+    supabaseSyncState.userId &&
+    supabaseSyncState.email
+  );
+}
+
+function buildCloudSyncPayload() {
+  const cleanItems = { sentences: [], words: [], dialogues: [], tenses: [] };
+  ['sentences', 'words', 'tenses'].forEach(sec => {
+    cleanItems[sec] = (Array.isArray(items[sec]) ? items[sec] : [])
+      .map(it => {
+        const card = (typeof sanitizePackCard === 'function') ? sanitizePackCard(it, sec) : null;
+        if (!card) return null;
+        card.favorite = !!it.favorite;
+        card.updatedAt = getItemUpdatedAt(it);
+        return card;
+      })
+      .filter(Boolean);
+  });
+  cleanItems.dialogues = (Array.isArray(items.dialogues) ? items.dialogues : [])
+    .map(d => {
+      const cleanD = (typeof sanitizePackDialogue === 'function') ? sanitizePackDialogue(d) : null;
+      if (!cleanD) return null;
+      cleanD.favorite = !!d.favorite;
+      cleanD.audioId = null; // MP3 audio always remains local in IndexedDB
+      cleanD.updatedAt = getItemUpdatedAt(d);
+      return cleanD;
+    })
+    .filter(Boolean);
+
+  const customTopics = (settings && settings.customTopics && typeof settings.customTopics === 'object' && !Array.isArray(settings.customTopics))
+    ? JSON.parse(JSON.stringify(settings.customTopics))
+    : {};
+
+  return {
+    app: APP_NAME,
+    version: APP_VERSION,
+    syncedAt: Date.now(),
+    items: cleanItems,
+    customTopics,
+    progressMap: JSON.parse(JSON.stringify(progressMap || {}))
+  };
+}
+
+function mergeRemoteCustomTopics(remoteTopics) {
+  if (!remoteTopics || typeof remoteTopics !== 'object' || Array.isArray(remoteTopics)) return;
+  if (!settings.customTopics || typeof settings.customTopics !== 'object' || Array.isArray(settings.customTopics)) {
+    settings.customTopics = {};
+  }
+  let changed = false;
+  ['sentences', 'words', 'dialogues', 'tenses'].forEach(sec => {
+    const incoming = Array.isArray(remoteTopics[sec]) ? remoteTopics[sec] : [];
+    if (!incoming.length) return;
+    const cur = Array.isArray(settings.customTopics[sec]) ? settings.customTopics[sec] : [];
+    const seen = new Set(cur.map(t => String(t || '').trim().toLowerCase()).filter(Boolean));
+    incoming.forEach(raw => {
+      const clean = String(raw || '').trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        cur.push(clean);
+        changed = true;
+      }
+    });
+    if (cur.length) settings.customTopics[sec] = cur;
+  });
+  if (changed) persistSettings();
+}
+
+async function supabaseFetchJson(path, opts = {}) {
+  const cfg = getSupabaseConfig();
+  if (!cfg.valid) throw new Error('المزامنة السحابية غير مُعدّة بعد — التطبيق يعمل محلياً أوفلاين.');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('أنت غير متصل بالإنترنت حالياً — بياناتك محفوظة محلياً.');
+  }
+  const headers = Object.assign({
+    'apikey': cfg.key,
+    'Content-Type': 'application/json'
+  }, opts.headers || {});
+  if (opts.token) headers['Authorization'] = `Bearer ${opts.token}`;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Number(opts.timeoutMs) || 12000);
+  try {
+    const res = await fetch(`${cfg.url}${path}`, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: ctrl.signal
+    });
+    const text = await res.text();
+    let data = null;
+    if (text) {
+      try { data = JSON.parse(text); } catch { data = { raw: text }; }
+    }
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالخادم — حاول مجدداً.');
+    throw new Error('تعذّر الاتصال بخادم المزامنة — تحقق من الإنترنت.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function ensureValidSupabaseAccessToken() {
+  if (!isSupabaseSignedIn()) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (supabaseSyncState.expiresAt && nowSec < (supabaseSyncState.expiresAt - 60)) {
+    return supabaseSyncState.accessToken;
+  }
+  if (!supabaseSyncState.refreshToken) return supabaseSyncState.accessToken;
+  const res = await supabaseFetchJson('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST',
+    body: { refresh_token: supabaseSyncState.refreshToken }
+  });
+  if (!res.ok || !res.data || !res.data.access_token) {
+    supabaseSyncState.accessToken = '';
+    supabaseSyncState.refreshToken = '';
+    supabaseSyncState.expiresAt = 0;
+    persistSupabaseSyncState();
+    if (typeof updateDrawerProfileUi === 'function') updateDrawerProfileUi();
+    throw new Error('انتهت جلسة الحساب — سجّل الدخول مجدداً برمز التحقق.');
+  }
+  supabaseSyncState.accessToken = String(res.data.access_token);
+  if (res.data.refresh_token) supabaseSyncState.refreshToken = String(res.data.refresh_token);
+  const expIn = Number(res.data.expires_in) || 3600;
+  supabaseSyncState.expiresAt = Math.floor(Date.now() / 1000) + expIn;
+  if (res.data.user?.id) supabaseSyncState.userId = String(res.data.user.id);
+  if (res.data.user?.email) supabaseSyncState.email = String(res.data.user.email);
+  persistSupabaseSyncState();
+  return supabaseSyncState.accessToken;
+}
+
+async function requestSupabaseEmailOtp() {
+  if (!isSupabaseConfigured()) {
+    showToast('المزامنة السحابية غير مفعّلة في هذا الإصدار — التطبيق يعمل محلياً بأمان.');
+    return false;
+  }
+  if (supabaseSyncRuntime.busy) return false;
+  const inp = document.getElementById('accountEmailInput');
+  const email = String(inp ? inp.value : supabaseSyncRuntime.pendingEmail || '').trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    supabaseSyncRuntime.errorMsg = 'يرجى إدخال بريد إلكتروني صحيح.';
+    supabaseSyncRuntime.infoMsg = '';
+    if (currentView === 'account') render();
+    return false;
+  }
+  supabaseSyncRuntime.busy = true;
+  supabaseSyncRuntime.errorMsg = '';
+  supabaseSyncRuntime.infoMsg = '';
+  supabaseSyncRuntime.pendingEmail = email;
+  if (currentView === 'account') render();
+
+  try {
+    const res = await supabaseFetchJson('/auth/v1/otp', {
+      method: 'POST',
+      body: { email, create_user: true }
+    });
+    if (!res.ok) {
+      const msg = res.data?.msg || res.data?.error_description || res.data?.message || `تعذّر إرسال الرمز (${res.status})`;
+      throw new Error(String(msg));
+    }
+    supabaseSyncRuntime.step = 'otp';
+    supabaseSyncRuntime.infoMsg = 'تم إرسال رمز التحقق المكوّن من 6 أرقام إلى بريدك الإلكتروني.';
+    showToast('تم إرسال رمز OTP إلى بريدك ✓');
+    return true;
+  } catch (err) {
+    supabaseSyncRuntime.errorMsg = String(err?.message || 'تعذّر إرسال رمز التحقق.');
+    showToast(supabaseSyncRuntime.errorMsg, 3800);
+    return false;
+  } finally {
+    supabaseSyncRuntime.busy = false;
+    if (currentView === 'account') render();
+  }
+}
+
+async function verifySupabaseEmailOtp() {
+  if (!isSupabaseConfigured() || supabaseSyncRuntime.busy) return false;
+  const email = String(supabaseSyncRuntime.pendingEmail || '').trim().toLowerCase();
+  const otpInp = document.getElementById('accountOtpInput');
+  const token = String(otpInp ? otpInp.value : '').replace(/\D+/g, '').slice(0, 6);
+  if (!email) {
+    supabaseSyncRuntime.step = 'email';
+    if (currentView === 'account') render();
+    return false;
+  }
+  if (token.length !== 6) {
+    supabaseSyncRuntime.errorMsg = 'أدخل رمز التحقق المكوّن من 6 أرقام بالضبط.';
+    if (currentView === 'account') render();
+    return false;
+  }
+
+  supabaseSyncRuntime.busy = true;
+  supabaseSyncRuntime.errorMsg = '';
+  supabaseSyncRuntime.infoMsg = '';
+  if (currentView === 'account') render();
+
+  try {
+    const res = await supabaseFetchJson('/auth/v1/verify', {
+      method: 'POST',
+      body: { email, token, type: 'email' }
+    });
+    if (!res.ok || !res.data || !res.data.access_token || !res.data.user?.id) {
+      const msg = res.data?.msg || res.data?.error_description || res.data?.message || 'رمز التحقق غير صحيح أو منتهي الصلاحية.';
+      throw new Error(String(msg));
+    }
+    const expIn = Number(res.data.expires_in) || 3600;
+    supabaseSyncState.email = String(res.data.user.email || email);
+    supabaseSyncState.userId = String(res.data.user.id);
+    supabaseSyncState.accessToken = String(res.data.access_token);
+    supabaseSyncState.refreshToken = String(res.data.refresh_token || '');
+    supabaseSyncState.expiresAt = Math.floor(Date.now() / 1000) + expIn;
+    persistSupabaseSyncState();
+    supabaseSyncRuntime.step = 'email';
+    supabaseSyncRuntime.pendingEmail = '';
+    supabaseSyncRuntime.infoMsg = 'تم تسجيل الدخول بنجاح — جاري مزامنة بياناتك...';
+    if (typeof updateDrawerProfileUi === 'function') updateDrawerProfileUi();
+    supabaseSyncRuntime.busy = false;
+    await runSupabaseCloudSync({ silent: false });
+    return true;
+  } catch (err) {
+    supabaseSyncRuntime.busy = false;
+    supabaseSyncRuntime.errorMsg = String(err?.message || 'فشل التحقق من الرمز.');
+    showToast(supabaseSyncRuntime.errorMsg, 3800);
+    if (currentView === 'account') render();
+    return false;
+  }
+}
+
+async function runSupabaseCloudSync(opts = {}) {
+  const silent = !!opts.silent;
+  if (!isSupabaseSignedIn()) return false;
+  if (supabaseSyncRuntime.busy) return false;
+
+  supabaseSyncRuntime.busy = true;
+  if (!silent) {
+    supabaseSyncRuntime.errorMsg = '';
+    if (currentView === 'account') render();
+  }
+
+  try {
+    const token = await ensureValidSupabaseAccessToken();
+    const table = (typeof SUPABASE_SYNC_TABLE !== 'undefined' && SUPABASE_SYNC_TABLE) ? SUPABASE_SYNC_TABLE : 'qabas_user_sync';
+    const uid = encodeURIComponent(supabaseSyncState.userId);
+
+    // 1. Pull remote snapshot & merge into local (Cards + customTopics + SM-2 progress only)
+    const pullRes = await supabaseFetchJson(`/rest/v1/${table}?user_id=eq.${uid}&select=payload,updated_at`, {
+      method: 'GET',
+      token
+    });
+    if (!pullRes.ok) {
+      const msg = pullRes.data?.message || pullRes.data?.hint || `تعذّر قراءة بيانات المزامنة (${pullRes.status})`;
+      throw new Error(String(msg));
+    }
+
+    let mergeStats = null;
+    const remoteRow = Array.isArray(pullRes.data) ? pullRes.data[0] : null;
+    if (remoteRow && remoteRow.payload && typeof remoteRow.payload === 'object') {
+      const rp = remoteRow.payload;
+      if (rp.items && typeof rp.items === 'object') {
+        mergeStats = mergeSyncResponseIntoLocal({
+          ok: true,
+          items: rp.items,
+          progressMap: rp.progressMap || {}
+        });
+      }
+      if (rp.customTopics) mergeRemoteCustomTopics(rp.customTopics);
+    }
+
+    // 2. Push merged clean payload back to Supabase (no MP3 blobs)
+    const cleanPayload = buildCloudSyncPayload();
+    const pushRes = await supabaseFetchJson(`/rest/v1/${table}?on_conflict=user_id`, {
+      method: 'POST',
+      token,
+      headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+      body: {
+        user_id: supabaseSyncState.userId,
+        payload: cleanPayload,
+        updated_at: new Date().toISOString()
+      }
+    });
+    if (!pushRes.ok) {
+      const msg = pushRes.data?.message || pushRes.data?.hint || `تعذّر حفظ بيانات المزامنة (${pushRes.status})`;
+      throw new Error(String(msg));
+    }
+
+    const stamp = new Date().toLocaleString('ar', {
+      hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'
+    });
+    const totalCards = Object.values(cleanPayload.items).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
+    const totalProg = Object.keys(cleanPayload.progressMap || {}).length;
+    supabaseSyncState.lastSyncAt = stamp;
+    supabaseSyncState.lastSummary = `${totalCards} بطاقة • ${totalProg} تقدّم SM-2`;
+    persistSupabaseSyncState();
+
+    supabaseSyncRuntime.errorMsg = '';
+    supabaseSyncRuntime.infoMsg = mergeStats
+      ? `تمت المزامنة السحابية ✓ (أُضيف ${mergeStats.localAdded} • حُدِّث ${mergeStats.localUpdated})`
+      : 'تمت المزامنة السحابية بنجاح ✓';
+
+    if (typeof updateDrawerProfileUi === 'function') updateDrawerProfileUi();
+    if (!silent) showToast('تمت المزامنة السحابية بنجاح ✓', 3200);
+    return true;
+  } catch (err) {
+    if (!silent) {
+      supabaseSyncRuntime.errorMsg = String(err?.message || 'تعذّرت المزامنة السحابية.');
+      showToast(supabaseSyncRuntime.errorMsg, 3800);
+    }
+    return false;
+  } finally {
+    supabaseSyncRuntime.busy = false;
+    if (currentView === 'account' || !silent) render();
+  }
+}
+
+async function signOutSupabaseAccount() {
+  if (supabaseSyncRuntime.busy) return;
+  const token = supabaseSyncState.accessToken;
+  supabaseSyncState.email = '';
+  supabaseSyncState.userId = '';
+  supabaseSyncState.accessToken = '';
+  supabaseSyncState.refreshToken = '';
+  supabaseSyncState.expiresAt = 0;
+  supabaseSyncState.lastSyncAt = '';
+  supabaseSyncState.lastSummary = '';
+  persistSupabaseSyncState();
+  supabaseSyncRuntime.step = 'email';
+  supabaseSyncRuntime.pendingEmail = '';
+  supabaseSyncRuntime.errorMsg = '';
+  supabaseSyncRuntime.infoMsg = 'تم تسجيل الخروج. بياناتك لا تزال محفوظة محلياً على جهازك.';
+  if (typeof updateDrawerProfileUi === 'function') updateDrawerProfileUi();
+  if (currentView === 'account') render();
+  showToast('تم تسجيل الخروج ✓');
+  if (token && isSupabaseConfigured()) {
+    supabaseFetchJson('/auth/v1/logout', { method: 'POST', token, timeoutMs: 4000 }).catch(() => {});
+  }
+}
+
+function resetSupabaseOtpStep() {
+  supabaseSyncRuntime.step = 'email';
+  supabaseSyncRuntime.errorMsg = '';
+  supabaseSyncRuntime.infoMsg = '';
+  if (currentView === 'account') render();
+}
+
+

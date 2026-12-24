@@ -330,6 +330,7 @@ function renderArchiveTopicsManagerHtml() {
                   <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8] shrink-0">${cnt}</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="shareOrExportSectionJsonFromBtn(this)" class="px-2 py-1 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-[11px] font-bold" title="مشاركة / تصدير القسم">📤</button>
                   <button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="openRenameTopicModalFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-[#1c2840] text-[11px] font-bold">تعديل</button>
                   ${!isDefault ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="deleteTopicFromBtn(this)" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-[11px] font-bold">حذف</button>` : ''}
                 </div>
@@ -359,6 +360,11 @@ function renderArchive() {
         <div id="archiveSearchBar" class="flex gap-2">
           <input id="archiveSearchInput" type="text" value="${escapeAttr(archiveSearchQuery)}" oninput="onArchiveSearchInput(this.value)" placeholder="ابحث داخل القسم..." class="flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
           <button type="button" data-sec="${escapeAttr(archiveSection)}" onclick="openItemModalFromBtn(this)" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0">+ إضافة عنصر</button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 px-1">
+          <span class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">بطاقات ${escapeHtml(SECTION_META[archiveSection]?.label || '')} (${(items[archiveSection] || []).length})</span>
+          <button type="button" id="btnShareExportSection" data-sec="${escapeAttr(archiveSection)}" onclick="shareOrExportSectionJsonFromBtn(this)" class="px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-[11px] font-extrabold shrink-0">📤 مشاركة / تصدير القسم</button>
         </div>
 
         ${renderArchiveTopicsManagerHtml()}
@@ -1713,7 +1719,12 @@ function handleImportFile(event, sec) {
       const now = Date.now();
       const looksLikeJson = f.name.toLowerCase().endsWith('.json') || text.startsWith('[') || text.startsWith('{');
       if (looksLikeJson) {
-        const rows = normalizeAutoImportPayload(JSON.parse(text), defSec);
+        const parsedJson = JSON.parse(text);
+        if (isContentPackPayload(parsedJson)) {
+          mergeContentPackPayload(parsedJson, f.name);
+          return;
+        }
+        const rows = normalizeAutoImportPayload(parsedJson, defSec);
         (rows || []).forEach(({ sec: tSec, row: r, forceTopic }, i) => {
           if (!r || !r.en || !r.msa) return;
           const cleanEn = String(r.en).trim();
@@ -1902,6 +1913,94 @@ function exportContentPackJson() {
   };
   if (currentView === 'settings') render();
   showToast(`تم تصدير حزمة المحتوى (v${nextVer} • ${payload.counts.total} عنصر — بدون التقدّم الشخصي) ✓`, 4200);
+}
+
+function buildSectionSharePayload(sec, topic = null) {
+  const validSec = SECTION_META[sec] ? sec : 'sentences';
+  const topicFilter = topic ? String(topic).trim().toLowerCase() : '';
+  const sourceList = Array.isArray(items[validSec]) ? items[validSec] : [];
+  const filtered = topicFilter
+    ? sourceList.filter(it => String(it?.topic || 'عام').trim().toLowerCase() === topicFilter)
+    : sourceList;
+
+  const cleanList = filtered
+    .map(it => {
+      if (validSec === 'dialogues') {
+        const d = sanitizePackDialogue(it);
+        if (!d) return null;
+        if (Array.isArray(d.lines)) d.lines.forEach(l => { delete l.audioUrl; });
+        return d;
+      }
+      const c = sanitizePackCard(it, validSec);
+      if (!c) return null;
+      delete c.audioUrl;
+      delete c.exampleAudioUrls;
+      return c;
+    })
+    .filter(Boolean);
+
+  const topicsList = [...new Set(cleanList.map(x => x.topic).filter(Boolean))];
+  const cleanItems = { [validSec]: cleanList };
+  return {
+    type: 'qabas-content-pack',
+    app: APP_NAME,
+    contentVersion: getStoredContentVersion(),
+    exportedAt: new Date().toISOString(),
+    section: validSec,
+    topic: topic ? String(topic).trim() : null,
+    topics: { [validSec]: topicsList },
+    counts: { [validSec]: cleanList.length, total: cleanList.length },
+    items: cleanItems
+  };
+}
+
+function shareOrExportSectionJsonFromBtn(btn) {
+  if (!btn) return;
+  const sec = btn.getAttribute('data-sec') || archiveSection;
+  const topic = btn.getAttribute('data-topic') || null;
+  shareOrExportSectionJson(sec, topic);
+}
+
+async function shareOrExportSectionJson(sec, topic = null) {
+  const validSec = SECTION_META[sec] ? sec : 'sentences';
+  const payload = buildSectionSharePayload(validSec, topic);
+  const count = payload.counts.total || 0;
+  if (!count) {
+    showToast('لا توجد بطاقات في هذا القسم للمشاركة.');
+    return false;
+  }
+
+  const secLabel = SECTION_META[validSec]?.label || validSec;
+  const topicClean = topic ? String(topic).trim() : '';
+  const safeSlug = (topicClean ? `${validSec}_${topicClean}` : validSec)
+    .replace(/[^\p{L}\p{N}_-]+/gu, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48) || validSec;
+  const fileName = `qabas_${safeSlug}_${todayIso()}.json`;
+  const jsonStr = JSON.stringify(payload, null, 2);
+  const shareTitle = topicClean ? `${APP_NAME} — ${secLabel} (${topicClean})` : `${APP_NAME} — ${secLabel}`;
+
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+      const file = new File([jsonStr], fileName, { type: 'application/json' });
+      const canShareFiles = (typeof navigator.canShare === 'function') ? navigator.canShare({ files: [file] }) : false;
+      if (canShareFiles) {
+        await navigator.share({
+          title: shareTitle,
+          text: `${shareTitle} (${count} بطاقة)`,
+          files: [file]
+        });
+        showToast(`تمت مشاركة القسم (${count} بطاقة) ✓`, 3200);
+        return true;
+      }
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return false;
+  }
+
+  downloadTextFile(fileName, jsonStr, 'application/json');
+  showToast(`تم تصدير القسم (${count} بطاقة — بدون التقدّم أو الصوتيات) ✓`, 3800);
+  return true;
 }
 
 function isContentPackPayload(p) {

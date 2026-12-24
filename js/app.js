@@ -148,7 +148,9 @@ function updateDrawerProfileUi() {
     }
   }
   if (syncDot) {
-    const isSynced = !!(typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig && wifiSyncConfig.lastSyncAt);
+    const isCloudSynced = !!(typeof supabaseSyncState !== 'undefined' && supabaseSyncState && supabaseSyncState.lastSyncAt && supabaseSyncState.accessToken);
+    const isWifiSynced = !!(typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig && wifiSyncConfig.lastSyncAt);
+    const isSynced = isCloudSynced || isWifiSynced;
     syncDot.textContent = isSynced ? '● متزامن' : '● محفوظ محلياً';
     syncDot.className = isSynced
       ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400'
@@ -662,21 +664,89 @@ function setSpeechRate(val) {
 
 function renderAccountView() {
   const prof = loadUserProfile();
+  const configured = (typeof isSupabaseConfigured === 'function') && isSupabaseConfigured();
+  const signedIn = (typeof isSupabaseSignedIn === 'function') && isSupabaseSignedIn();
+  const busy = !!(typeof supabaseSyncRuntime !== 'undefined' && supabaseSyncRuntime.busy);
+  const step = (typeof supabaseSyncRuntime !== 'undefined' && supabaseSyncRuntime.step === 'otp') ? 'otp' : 'email';
+  const pendingEmail = (typeof supabaseSyncRuntime !== 'undefined' && supabaseSyncRuntime.pendingEmail) || '';
+  const errMsg = (typeof supabaseSyncRuntime !== 'undefined' && supabaseSyncRuntime.errorMsg) || '';
+  const infoMsg = (typeof supabaseSyncRuntime !== 'undefined' && supabaseSyncRuntime.infoMsg) || '';
+  const lastSync = (typeof supabaseSyncState !== 'undefined' && supabaseSyncState.lastSyncAt) || '';
+  const lastSum = (typeof supabaseSyncState !== 'undefined' && supabaseSyncState.lastSummary) || '';
+
+  let badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200/80 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">● وضع محلي</span>`;
+  if (signedIn && lastSync) {
+    badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400">● متزامن</span>`;
+  } else if (signedIn) {
+    badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">● مسجّل الدخول</span>`;
+  } else if (configured) {
+    badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400">اختياري</span>`;
+  }
+
+  let bodyHtml = '';
+  if (!configured) {
+    bodyHtml = `
+      <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+        ☁️ المزامنة السحابية عبر الإيميل (<span class="en-text">Supabase Email OTP</span>) جاهزة للربط وتعمل حالياً في <b>الوضع الآمن أوفلاين</b> لعدم تعبئة مفاتيح <span class="en-text">Supabase</span> في <span class="en-text">js/data.js</span>. بياناتك محفوظة محلياً بأمان.
+      </div>
+      <div class="space-y-2 text-xs font-bold opacity-65">
+        <label for="accountEmailInput" class="block text-slate-600 dark:text-slate-300">البريد الإلكتروني</label>
+        <input id="accountEmailInput" type="email" dir="ltr" disabled placeholder="name@example.com" class="en-text w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold cursor-not-allowed" />
+        <button type="button" disabled class="w-full py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-slate-500 dark:text-slate-400 text-xs font-extrabold cursor-not-allowed">إرسال رمز التحقق (6 أرقام)</button>
+      </div>
+    `;
+  } else if (signedIn) {
+    bodyHtml = `
+      <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 space-y-1 text-xs">
+        <div class="font-extrabold text-teal-600 dark:text-teal-400 en-text truncate" dir="ltr">${escapeHtml(supabaseSyncState.email)}</div>
+        <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+          ${lastSync ? `آخر مزامنة: ${escapeHtml(lastSync)}${lastSum ? ` (${escapeHtml(lastSum)})` : ''}` : 'لم تتم المزامنة بعد — اضغط «مزامنة الآن».'}
+        </div>
+        <div class="text-[10px] text-slate-500 dark:text-[#94a3b8]">تُزامن البطاقات المخصصة وتقدّم <span class="en-text">SM-2</span> فقط؛ تبقى ملفات الصوت <span class="en-text">MP3</span> محلية في جهازك.</div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="runSupabaseCloudSync({silent:false})" ${busy ? 'disabled' : ''} class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold ${busy ? 'opacity-60 cursor-wait' : ''}">${busy ? '⏳ جاري المزامنة...' : '☁️ مزامنة الآن'}</button>
+        <button type="button" onclick="signOutSupabaseAccount()" ${busy ? 'disabled' : ''} class="py-2.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-extrabold">تسجيل الخروج</button>
+      </div>
+    `;
+  } else if (step === 'otp') {
+    bodyHtml = `
+      <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+        أدخل الرمز المكوّن من <b>6 أرقام</b> المُرسل إلى <span class="en-text text-teal-600 dark:text-teal-400" dir="ltr">${escapeHtml(pendingEmail)}</span> (متوافق مع <span class="en-text">iPhone / iPad PWA</span>).
+      </div>
+      <div class="space-y-2.5 text-xs font-bold">
+        <label for="accountOtpInput" class="block text-slate-600 dark:text-slate-300">رمز التحقق (6 أرقام)</label>
+        <input id="accountOtpInput" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" dir="ltr" placeholder="123456" onkeydown="if(event.key==='Enter'){event.preventDefault();verifySupabaseEmailOtp();}" class="en-text text-center tracking-[0.35em] text-base w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] font-extrabold focus:outline-none focus:border-teal-400" />
+        <button type="button" onclick="verifySupabaseEmailOtp()" ${busy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold ${busy ? 'opacity-60 cursor-wait' : ''}">${busy ? '⏳ جاري التحقق...' : '✓ تأكيد الرمز والمزامنة'}</button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="requestSupabaseEmailOtp()" ${busy ? 'disabled' : ''} class="py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-[11px] font-bold">↻ إعادة إرسال الرمز</button>
+          <button type="button" onclick="resetSupabaseOtpStep()" ${busy ? 'disabled' : ''} class="py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-[11px] font-bold">تغيير البريد</button>
+        </div>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+        ☁️ سجّل دخولك اختيارياً برمز تحقق من <b>6 أرقام</b> لمزامنة البطاقات المخصصة وتقدّم <span class="en-text">SM-2</span> بين أجهزتك. ملفات الصوت <span class="en-text">MP3</span> تبقى محلية في جهازك.
+      </div>
+      <div class="space-y-2 text-xs font-bold">
+        <label for="accountEmailInput" class="block text-slate-600 dark:text-slate-300">البريد الإلكتروني</label>
+        <input id="accountEmailInput" type="email" dir="ltr" value="${escapeAttr(pendingEmail)}" placeholder="name@example.com" onkeydown="if(event.key==='Enter'){event.preventDefault();requestSupabaseEmailOtp();}" class="en-text w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
+        <button type="button" onclick="requestSupabaseEmailOtp()" ${busy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold ${busy ? 'opacity-60 cursor-wait' : ''}">${busy ? '⏳ جاري الإرسال...' : 'إرسال رمز التحقق (6 أرقام)'}</button>
+      </div>
+    `;
+  }
+
   return `
     <div id="accountView" class="space-y-4 animate-fade">
       <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div class="font-extrabold text-sm">👤 الحساب والمزامنة السحابية</div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400">قيد الإعداد</span>
+          ${badgeHtml}
         </div>
-        <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
-          ☁️ المزامنة السحابية عبر البريد الإلكتروني (<span class="en-text">Supabase OTP</span>) قيد الإعداد حالياً. بياناتك ومراجعاتك محفوظة محلياً بأمان على جهازك، ويمكنك نقلها عبر <b>تصدير/استيراد JSON</b>.
-        </div>
-        <div class="space-y-2 text-xs font-bold opacity-70">
-          <label for="accountEmailInput" class="block text-slate-600 dark:text-slate-300">البريد الإلكتروني</label>
-          <input id="accountEmailInput" type="email" dir="ltr" disabled placeholder="name@example.com" class="en-text w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold cursor-not-allowed" />
-          <button type="button" disabled class="w-full py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-slate-500 dark:text-slate-400 text-xs font-extrabold cursor-not-allowed">إرسال رمز التحقق (OTP) — قريباً</button>
-        </div>
+        ${bodyHtml}
+        ${errMsg ? `<div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] font-bold text-rose-500">${escapeHtml(errMsg)}</div>` : ''}
+        ${infoMsg ? `<div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">${escapeHtml(infoMsg)}</div>` : ''}
       </section>
 
       <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
@@ -4000,6 +4070,32 @@ function initFileLaunchHandler() {
   } catch {}
 }
 
+async function checkPendingSharedJson() {
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const isSharedFlag = params.get('shared') === '1';
+    if (!isSharedFlag || typeof caches === 'undefined') return;
+
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+    try { history.replaceState(null, '', cleanUrl); } catch {}
+
+    const cache = await caches.open('qabas-share-target-v1');
+    const cachedRes = await cache.match('./__qabas_shared_json__');
+    if (!cachedRes) return;
+    await cache.delete('./__qabas_shared_json__');
+
+    const rawName = cachedRes.headers.get('X-Qabas-Share-Filename') || 'shared.json';
+    let fileName = 'shared.json';
+    try { fileName = decodeURIComponent(rawName); } catch { fileName = rawName; }
+    const text = await cachedRes.text();
+    if (text && typeof importBackupJsonText === 'function') {
+      importBackupJsonText(text, fileName);
+    }
+  } catch {
+    showToast('تعذّر استيراد الملف المُشارك.');
+  }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   registerServiceWorker();
   initBackHistoryGuard();
@@ -4052,6 +4148,7 @@ window.addEventListener('DOMContentLoaded', () => {
   render();
   hideAppSplash();
   initFileLaunchHandler();
+  checkPendingSharedJson();
   checkAutoImports();
   runStartupAutoWifiSync();
 });
