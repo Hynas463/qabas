@@ -438,32 +438,49 @@ function getPublicArchiveCategories(sec) {
       : [];
   }
   if (sec === 'tenses') {
-    return (typeof GRAMMAR_CATEGORIES !== 'undefined' && Array.isArray(GRAMMAR_CATEGORIES))
+    const base = (typeof GRAMMAR_CATEGORIES !== 'undefined' && Array.isArray(GRAMMAR_CATEGORIES))
       ? GRAMMAR_CATEGORIES.map(c => ({ id: c.id, label: c.label, icon: c.icon || '' }))
       : [];
+    const seen = new Set(base.map(c => String(c.id).trim().toLowerCase()));
+    const list = Array.isArray(items?.tenses) ? items.tenses : [];
+    list.forEach(it => {
+      if (!it) return;
+      const ssotCat = resolvePublicArchiveGrammarCategory(it, true);
+      if (ssotCat) return;
+      const legacyId = String(it.category || it.group || it.topic || 'أخرى').trim() || 'أخرى';
+      const low = legacyId.toLowerCase();
+      if (!seen.has(low)) {
+        seen.add(low);
+        base.push({ id: legacyId, label: legacyId, icon: '🧩' });
+      }
+    });
+    return base;
   }
   return [];
 }
 
-function resolvePublicArchiveGrammarCategory(it) {
-  const cats = getPublicArchiveCategories('tenses');
-  if (!cats.length || !it) return '';
+function resolvePublicArchiveGrammarCategory(it, ssotOnly = false) {
+  const ssotCats = (typeof GRAMMAR_CATEGORIES !== 'undefined' && Array.isArray(GRAMMAR_CATEGORIES))
+    ? GRAMMAR_CATEGORIES
+    : [];
+  if (!it) return '';
   const candidates = [it.category, it.group, it.topic].map(v => String(v || '').trim()).filter(Boolean);
   for (const val of candidates) {
     const low = val.toLowerCase();
-    const byId = cats.find(c => c.id.toLowerCase() === low);
+    const byId = ssotCats.find(c => String(c.id).toLowerCase() === low);
     if (byId) return byId.id;
-    const byLabel = cats.find(c => c.label.toLowerCase() === low);
+    const byLabel = ssotCats.find(c => String(c.label).toLowerCase() === low);
     if (byLabel) return byLabel.id;
   }
   const joined = candidates.join(' ');
   if (/أزمن|زمن|مضارع|ماضي|مستقبل|tense/i.test(joined)) return 'tenses';
-  if (/تركيب|جمل|سؤال|نفي|إثبات|structure|question/i.test(joined)) return 'sentence_structure';
-  if (/ناقص|modal|can|should|must|might/i.test(joined)) return 'modals';
-  if (/أدوا|أسماء|معدود|article|noun/i.test(joined)) return 'articles_nouns';
+  if (/تركيب|تكوين|جمل|سؤال|نفي|إثبات|structure|question/i.test(joined)) return 'sentence_structure';
+  if (/ناقص|مشروط|modal|can|should|must|might/i.test(joined)) return 'modals';
+  if (/أدوا|أسماء|أقسام الكلام|معدود|article|noun/i.test(joined)) return 'articles_nouns';
   if (/جر|ربط|روابط|preposition|conjunction/i.test(joined)) return 'prepositions';
-  if (/شرط|مقارن|تفضيل|conditional|clause|compar/i.test(joined)) return 'conditionals_clauses';
-  return '';
+  if (/شرط|مقارن|تفضيل|متقدم|conditional|clause|compar/i.test(joined)) return 'conditionals_clauses';
+  if (ssotOnly) return '';
+  return candidates[0] || 'أخرى';
 }
 
 function resolvePublicArchiveItemCategories(sec, it) {
@@ -670,9 +687,14 @@ function renderPublicArchivePublisherInner() {
       <button type="button" onclick="setAllPublicArchiveTopics(false)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-bold">إلغاء الكل</button>
     </div>
     <div class="space-y-2 max-h-64 overflow-y-auto pr-0.5">${sectionsHtml}</div>
-    <button type="button" id="btnPublishPublicPack" onclick="publishPublicArchivePack()" ${publicPublishBusy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold disabled:opacity-60">
-      ${publicPublishBusy ? '⏳ جاري تجهيز ونشر الحزمة...' : `📦 تجهيز حزمة الأرشيف العام (${preview.counts.total})`}
-    </button>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <button type="button" id="btnPublishPublicPack" onclick="publishPublicArchivePack()" ${publicPublishBusy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold disabled:opacity-60">
+        ${publicPublishBusy ? '⏳ جاري التنفيذ...' : `📦 تجهيز حزمة الأرشيف العام (${preview.counts.total})`}
+      </button>
+      <button type="button" id="btnPublishAndPushGithub" onclick="publishAndPushCardsToGithub()" ${publicPublishBusy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold disabled:opacity-60">
+        ${publicPublishBusy ? '⏳ جاري التجهيز والرفع...' : '🚀 تجهيز ورفع إلى GitHub'}
+      </button>
+    </div>
     <div id="publicPublishStatus" class="${publicPublishMsg ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed">${escapeHtml(publicPublishMsg)}</div>
   `;
 }
@@ -789,15 +811,19 @@ async function handleOwnerReplaceImportPack(ev) {
     const okImport = (typeof mergeContentPackPayload === 'function')
       ? mergeContentPackPayload(parsed, file.name, { silentToast: true })
       : false;
-    if (!okImport) {
+    if (!okImport || !okImport.ok) {
       ownerArchiveToolsMsg = 'تعذّر استيراد الحزمة بعد التصفير — تأكد من بنية ملف JSON.';
       refreshPublicArchivePublisherBox();
       render();
       return;
     }
 
-    const newTotal = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
-    ownerArchiveToolsMsg = `تم الاستبدال الكامل واستيراد ${newTotal} عنصر من «${file.name}» ✓`;
+    const sCnt = (items?.sentences || []).length;
+    const wCnt = (items?.words || []).length;
+    const dCnt = (items?.dialogues || []).length;
+    const tCnt = (items?.tenses || []).length;
+    const newTotal = sCnt + wCnt + dCnt + tCnt;
+    ownerArchiveToolsMsg = `تم الاستبدال الكامل واستيراد ${newTotal} عنصر من «${file.name}» (جمل: ${sCnt} | كلمات: ${wCnt} | محادثات: ${dCnt} | قواعد: ${tCnt}) ✓`;
     refreshPublicArchivePublisherBox();
     render();
     showToast(`تم الاستبدال الكامل بنجاح (${newTotal} عنصر) ✓`, 4600);
@@ -854,6 +880,107 @@ async function publishPublicArchivePack() {
       }
       publicPublishMsg = `تم نشر حزمة الأرشيف العام ✓ (contentVersion: ${data.contentVersion} • ${data.counts?.total || payload.counts.total} بطاقة • ${data.audioIndexed || 0} ملف صوتي عام)`;
       showToast('تم تجهيز حزمة الأرشيف العام ✓', 3600);
+    }
+  } catch (err) {
+    publicPublishMsg = `تعذّر الاتصال بالخادم المحلي (${serverUrl})`;
+    showToast('تعذّر الاتصال بالخادم المحلي');
+  } finally {
+    publicPublishBusy = false;
+    refreshPublicArchivePublisherBox();
+  }
+}
+
+async function publishAndPushCardsToGithub() {
+  if (publicPublishBusy) return;
+  const payload = buildSelectivePublicPackPayload();
+  const c = payload.counts || { sentences: 0, words: 0, dialogues: 0, tenses: 0, total: 0 };
+  if (!c.total) {
+    showToast('اختر قسماً أو تصنيفاً واحداً على الأقل يحتوي على بطاقات');
+    return;
+  }
+  if ((c.tenses || 0) === 0) {
+    const warnMsg = '⛔ عدد بطاقات القواعد (tenses) يساوي 0 — تم منع الرفع إلى GitHub لمنع فقدان القواعد.';
+    publicPublishMsg = warnMsg;
+    refreshPublicArchivePublisherBox();
+    showToast(warnMsg, 4600);
+    return;
+  }
+
+  const okConfirm = confirm(
+    '🚀 تجهيز ورفع الحزمة إلى GitHub:\n' +
+    `جمل: ${c.sentences || 0} | كلمات: ${c.words || 0} | محادثات: ${c.dialogues || 0} | قواعد: ${c.tenses || 0} | المجموع: ${c.total}\n\n` +
+    'سيتم تحديث packs/ وفهرسة الصوتيات ثم تنفيذ commit & push لمجلد packs/ فقط. متابعة؟'
+  );
+  if (!okConfirm) return;
+
+  const serverUrl = (
+    (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined' && normalizeWifiServerUrl(wifiSyncConfig.serverUrl))
+    || String(settings?.localTtsUrl || settings?.ttsServerUrl || '').trim().replace(/\/+$/, '')
+    || ((location.protocol === 'http:' || location.protocol === 'https:') ? location.origin : '')
+  );
+  if (!serverUrl) {
+    showToast('حدّد عنوان الخادم المحلي أولاً في إعدادات المزامنة');
+    return;
+  }
+  const pin = (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig?.pin) ? String(wifiSyncConfig.pin).trim() : '';
+  if (!pin) {
+    showToast('أدخل رمز PIN للخادم المحلي في إعدادات المزامنة أولاً');
+    return;
+  }
+
+  publicPublishBusy = true;
+  publicPublishMsg = '1/2 جاري تجهيز حزمة الأرشيف العام داخل packs/...';
+  refreshPublicArchivePublisherBox();
+
+  try {
+    const pubRes = await fetch(`${serverUrl}/publish-pack`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Qabas-Pin': pin
+      },
+      body: JSON.stringify(payload)
+    });
+    const pubData = await pubRes.json().catch(() => ({}));
+    if (!pubRes.ok || !pubData.ok) {
+      const errMsg = pubData.message || pubData.error || `HTTP ${pubRes.status}`;
+      publicPublishMsg = `تعذّر تجهيز الحزمة: ${errMsg}`;
+      showToast(errMsg, 4200);
+      return;
+    }
+
+    if (typeof setStoredContentVersion === 'function' && Number.isFinite(Number(pubData.contentVersion))) {
+      setStoredContentVersion(Number(pubData.contentVersion));
+    }
+
+    publicPublishMsg = '2/2 جاري فهرسة الصوتيات ورفع packs/ إلى GitHub...';
+    refreshPublicArchivePublisherBox();
+
+    const gitRes = await fetch(`${serverUrl}/git-publish-cards`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Qabas-Pin': pin
+      },
+      body: JSON.stringify({})
+    });
+    const gitData = await gitRes.json().catch(() => ({}));
+    if (!gitRes.ok || !gitData.ok) {
+      const errMsg = gitData.message || gitData.error || `HTTP ${gitRes.status}`;
+      publicPublishMsg = `تم تجهيز الحزمة لكن تعذّر الرفع إلى GitHub: ${errMsg}`;
+      showToast(errMsg, 4800);
+      return;
+    }
+
+    const gbCnt = Number(gitData.enGBCount || 0);
+    const usCnt = Number(gitData.enUSCount || 0);
+    if (gitData.skipped) {
+      publicPublishMsg = `لا توجد تغييرات جديدة في packs/ للرفع إلى GitHub • en-GB: ${gbCnt} | en-US: ${usCnt}`;
+      showToast('لا توجد تغييرات جديدة للرفع ✓', 3600);
+    } else {
+      const hashLabel = gitData.commitHash ? `commit: ${gitData.commitHash} • ` : '';
+      publicPublishMsg = `تم التجهيز والرفع إلى GitHub ✓ (${hashLabel}en-GB: ${gbCnt} | en-US: ${usCnt} • ${pubData.counts?.total || c.total} بطاقة)`;
+      showToast('تم التجهيز والرفع إلى GitHub ✓', 4200);
     }
   } catch (err) {
     publicPublishMsg = `تعذّر الاتصال بالخادم المحلي (${serverUrl})`;

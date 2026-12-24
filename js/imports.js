@@ -1562,8 +1562,35 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
   if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
   if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
   if (r.pos !== undefined && String(r.pos).trim()) obj.pos = String(r.pos).trim();
-  if (r.formula !== undefined && String(r.formula).trim()) obj.formula = String(r.formula).trim();
-  if (Array.isArray(r.examples)) obj.examples = r.examples.map(x => String(x || '').trim()).filter(Boolean);
+  if (r.level !== undefined && String(r.level).trim()) obj.level = String(r.level).trim();
+  if (r.group !== undefined && String(r.group).trim()) obj.group = String(r.group).trim();
+  if (r.example !== undefined && r.example !== null) {
+    if (typeof r.example === 'string') {
+      if (r.example.trim()) obj.example = r.example.trim();
+    } else if (typeof r.example === 'object') {
+      obj.example = JSON.parse(JSON.stringify(r.example));
+    }
+  }
+  if (Array.isArray(r.meanings)) {
+    const ms = r.meanings.filter(Boolean);
+    if (ms.length) obj.meanings = JSON.parse(JSON.stringify(ms));
+  } else if (r.meanings !== undefined && String(r.meanings).trim()) {
+    obj.meanings = String(r.meanings).trim();
+  }
+  if (r.formula !== undefined && r.formula !== null) {
+    if (Array.isArray(r.formula)) {
+      if (r.formula.length) obj.formula = JSON.parse(JSON.stringify(r.formula));
+    } else if (String(r.formula).trim()) {
+      obj.formula = String(r.formula).trim();
+    }
+  }
+  if (Array.isArray(r.examples)) {
+    obj.examples = r.examples
+      .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+      .filter(Boolean);
+  } else if (r.examples && typeof r.examples === 'object' && Object.keys(r.examples).length) {
+    obj.examples = JSON.parse(JSON.stringify(r.examples));
+  }
   if (Array.isArray(r.exampleAudioUrls)) {
     const eau = r.exampleAudioUrls.map(x => String(x || '').trim());
     if (eau.some(Boolean)) obj.exampleAudioUrls = eau;
@@ -1576,7 +1603,7 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
 function fillMissingCardTextFields(prev, r, keepTimestamp = false) {
   if (!prev || !r || typeof r !== 'object') return false;
   let updated = false;
-  const textKeys = ['pronAr', 'audioUrl', 'iraqi', 'note', 'pos', 'kind', 'role', 'formula'];
+  const textKeys = ['pronAr', 'audioUrl', 'iraqi', 'note', 'pos', 'level', 'group', 'kind', 'role', 'category', 'title', 'titleAr', 'summaryAr', 'noteAr'];
   textKeys.forEach(k => {
     const cur = prev[k] !== undefined && prev[k] !== null ? String(prev[k]).trim() : '';
     const inc = r[k] !== undefined && r[k] !== null ? String(r[k]).trim() : '';
@@ -1585,12 +1612,50 @@ function fillMissingCardTextFields(prev, r, keepTimestamp = false) {
       updated = true;
     }
   });
-  if ((!Array.isArray(prev.examples) || !prev.examples.length) && Array.isArray(r.examples)) {
-    const ex = r.examples.map(x => String(x || '').trim()).filter(Boolean);
-    if (ex.length) {
-      prev.examples = ex;
+  if ((prev.example === undefined || prev.example === null || (typeof prev.example === 'string' && !prev.example.trim())) && r.example !== undefined && r.example !== null) {
+    if (typeof r.example === 'string') {
+      if (r.example.trim()) { prev.example = r.example.trim(); updated = true; }
+    } else if (typeof r.example === 'object') {
+      prev.example = JSON.parse(JSON.stringify(r.example));
       updated = true;
     }
+  }
+  if ((!Array.isArray(prev.meanings) || !prev.meanings.length) && Array.isArray(r.meanings) && r.meanings.length) {
+    prev.meanings = JSON.parse(JSON.stringify(r.meanings.filter(Boolean)));
+    updated = true;
+  }
+  if ((!prev.formula || (Array.isArray(prev.formula) && !prev.formula.length) || (typeof prev.formula === 'string' && !prev.formula.trim())) && r.formula !== undefined && r.formula !== null) {
+    if (Array.isArray(r.formula) && r.formula.length) {
+      prev.formula = JSON.parse(JSON.stringify(r.formula));
+      updated = true;
+    } else if (typeof r.formula === 'string' && r.formula.trim()) {
+      prev.formula = r.formula.trim();
+      updated = true;
+    }
+  }
+  const prevHasExamples = (Array.isArray(prev.examples) && prev.examples.length > 0)
+    || (prev.examples && typeof prev.examples === 'object' && !Array.isArray(prev.examples) && Object.keys(prev.examples).length > 0);
+  if (!prevHasExamples) {
+    if (Array.isArray(r.examples)) {
+      const ex = r.examples
+        .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+        .filter(Boolean);
+      if (ex.length) {
+        prev.examples = ex;
+        updated = true;
+      }
+    } else if (r.examples && typeof r.examples === 'object' && Object.keys(r.examples).length) {
+      prev.examples = JSON.parse(JSON.stringify(r.examples));
+      updated = true;
+    }
+  }
+  if ((!Array.isArray(prev.linkedIds) || !prev.linkedIds.length) && Array.isArray(r.linkedIds) && r.linkedIds.length) {
+    prev.linkedIds = JSON.parse(JSON.stringify(r.linkedIds));
+    updated = true;
+  }
+  if ((!Array.isArray(prev.drills) || !prev.drills.length) && Array.isArray(r.drills) && r.drills.length) {
+    prev.drills = JSON.parse(JSON.stringify(r.drills));
+    updated = true;
   }
   if ((!Array.isArray(prev.exampleAudioUrls) || !prev.exampleAudioUrls.some(Boolean)) && Array.isArray(r.exampleAudioUrls)) {
     const eau = r.exampleAudioUrls.map(x => String(x || '').trim());
@@ -1715,6 +1780,10 @@ function mergeImportedCardContext(prev, r, forceTopic = null) {
       pronAr: r.pronAr,
       audioUrl: r.audioUrl,
       pos: r.pos,
+      level: r.level,
+      group: r.group,
+      example: r.example,
+      meanings: r.meanings,
       kind: r.kind,
       role: r.role,
       formula: r.formula,
@@ -1882,7 +1951,63 @@ function setStoredContentVersion(ver) {
 }
 
 function sanitizePackCard(it, sec) {
-  if (!it || !it.en || !it.msa) return null;
+  if (!it || typeof it !== 'object') return null;
+
+  if (sec === 'tenses') {
+    const rawId = String(it.id || '').trim();
+    const hasExamples = (Array.isArray(it.examples) && it.examples.length > 0)
+      || (it.examples && typeof it.examples === 'object' && !Array.isArray(it.examples) && Object.keys(it.examples).length > 0);
+    const hasGrammarContent = !!(
+      String(it.title || '').trim()
+      || String(it.titleAr || '').trim()
+      || String(it.summaryAr || '').trim()
+      || String(it.en || '').trim()
+      || hasExamples
+    );
+    const hasLegacyFlat = !!(String(it.en || '').trim() && String(it.msa || '').trim());
+    if (!((rawId && hasGrammarContent) || hasLegacyFlat)) return null;
+
+    const card = {
+      id: sanitizeId(it.id, 't')
+    };
+    const strKeys = ['category', 'level', 'title', 'titleAr', 'summaryAr', 'noteAr', 'en', 'msa', 'iraqi', 'topic', 'group', 'note', 'pronAr', 'audioUrl', 'pos', 'kind', 'role'];
+    strKeys.forEach(k => {
+      if (it[k] !== undefined && it[k] !== null && String(it[k]).trim()) {
+        card[k] = String(it[k]).trim();
+      }
+    });
+    if (it.formula !== undefined && it.formula !== null) {
+      if (Array.isArray(it.formula)) {
+        if (it.formula.length) card.formula = JSON.parse(JSON.stringify(it.formula));
+      } else if (String(it.formula).trim()) {
+        card.formula = String(it.formula).trim();
+      }
+    }
+    if (Array.isArray(it.examples)) {
+      const ex = it.examples
+        .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+        .filter(Boolean);
+      if (ex.length) card.examples = ex;
+    } else if (it.examples && typeof it.examples === 'object' && Object.keys(it.examples).length) {
+      card.examples = JSON.parse(JSON.stringify(it.examples));
+    }
+    if (it.example !== undefined && it.example !== null) {
+      if (typeof it.example === 'string') {
+        if (it.example.trim()) card.example = it.example.trim();
+      } else if (typeof it.example === 'object') {
+        card.example = JSON.parse(JSON.stringify(it.example));
+      }
+    }
+    if (Array.isArray(it.linkedIds)) card.linkedIds = JSON.parse(JSON.stringify(it.linkedIds));
+    if (Array.isArray(it.drills)) card.drills = JSON.parse(JSON.stringify(it.drills));
+    if (Array.isArray(it.exampleAudioUrls)) {
+      const eau = it.exampleAudioUrls.map(x => String(x || '').trim());
+      if (eau.some(Boolean)) card.exampleAudioUrls = eau;
+    }
+    return card;
+  }
+
+  if (!it.en || !it.msa) return null;
   const card = {
     id: sanitizeId(it.id, sec[0]),
     en: String(it.en).trim(),
@@ -1895,12 +2020,31 @@ function sanitizePackCard(it, sec) {
   if (it.pronAr !== undefined && String(it.pronAr).trim()) card.pronAr = String(it.pronAr).trim();
   if (it.audioUrl !== undefined && String(it.audioUrl).trim()) card.audioUrl = String(it.audioUrl).trim();
   if (it.pos !== undefined && String(it.pos).trim()) card.pos = String(it.pos).trim();
+  if (it.level !== undefined && String(it.level).trim()) card.level = String(it.level).trim();
+  if (it.group !== undefined && String(it.group).trim()) card.group = String(it.group).trim();
+  if (it.example !== undefined && it.example !== null) {
+    if (typeof it.example === 'string') {
+      if (it.example.trim()) card.example = it.example.trim();
+    } else if (typeof it.example === 'object') {
+      card.example = JSON.parse(JSON.stringify(it.example));
+    }
+  }
+  if (Array.isArray(it.meanings)) {
+    const ms = it.meanings.filter(Boolean);
+    if (ms.length) card.meanings = JSON.parse(JSON.stringify(ms));
+  } else if (it.meanings !== undefined && String(it.meanings).trim()) {
+    card.meanings = String(it.meanings).trim();
+  }
   if (it.kind !== undefined && String(it.kind).trim()) card.kind = String(it.kind).trim();
   if (it.role !== undefined && String(it.role).trim()) card.role = String(it.role).trim();
   if (it.formula !== undefined && String(it.formula).trim()) card.formula = String(it.formula).trim();
   if (Array.isArray(it.examples)) {
-    const ex = it.examples.map(x => String(x || '').trim()).filter(Boolean);
+    const ex = it.examples
+      .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+      .filter(Boolean);
     if (ex.length) card.examples = ex;
+  } else if (it.examples && typeof it.examples === 'object' && Object.keys(it.examples).length) {
+    card.examples = JSON.parse(JSON.stringify(it.examples));
   }
   if (Array.isArray(it.exampleAudioUrls)) {
     const eau = it.exampleAudioUrls.map(x => String(x || '').trim());
@@ -2157,7 +2301,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
     });
     migrateLegacyAcademicItems(packClone, false);
 
-    ['sentences', 'words', 'tenses'].forEach(sec => {
+    ['sentences', 'words'].forEach(sec => {
       (packClone[sec] || []).forEach((r, idx) => {
         if (!r || !r.en || !r.msa) return;
         const cleanEn = String(r.en).trim();
@@ -2176,6 +2320,45 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
         addedBySec[sec].push(obj);
         added++;
       });
+    });
+
+    const existingTensesById = new Map();
+    const existingTensesByKey = new Map();
+    (items.tenses || []).forEach(t => {
+      if (!t) return;
+      if (t.id) existingTensesById.set(String(t.id).trim(), t);
+      const k = normalizeEnKey(t.en || t.title || '');
+      if (k && !existingTensesByKey.has(k)) existingTensesByKey.set(k, t);
+    });
+    (packClone.tenses || []).forEach((r, idx) => {
+      const cleanTense = sanitizePackCard(r, 'tenses');
+      if (!cleanTense) return;
+      const normKey = normalizeEnKey(cleanTense.en || cleanTense.title || '');
+      const existing = existingTensesById.get(cleanTense.id) || (normKey ? existingTensesByKey.get(normKey) : null);
+      if (existing) {
+        if (fillMissingCardTextFields(existing, cleanTense)) updated++;
+        else skipped++;
+        return;
+      }
+      let id = cleanTense.id;
+      if (usedIds.has(id)) id = `t_${now}_cp_${added}_${idx}`;
+      usedIds.add(id);
+      const ts = (typeof r.updatedAt === 'number' && r.updatedAt > 0) ? Math.floor(r.updatedAt) : now;
+      const obj = Object.assign({}, cleanTense, {
+        id,
+        favorite: false,
+        status: 'new',
+        inReview: false,
+        updatedAt: ts
+      });
+      existingTensesById.set(id, obj);
+      if (normKey) existingTensesByKey.set(normKey, obj);
+      if (cleanTense.en) {
+        const normEn = normalizeEnKey(cleanTense.en);
+        if (normEn) existingMap.set(normEn, obj);
+      }
+      addedBySec.tenses.push(obj);
+      added++;
     });
 
     (packClone.dialogues || []).forEach((d, idx) => {

@@ -8,6 +8,7 @@
 - POST /imports/ack      -> moves acknowledged files from imports/ to imports/done/
 - POST /sync             -> PIN-protected bidirectional Wi-Fi sync (items + SM-2 progressMap)
 - POST /publish-pack     -> PIN-protected selective public archive pack publisher (no SM-2 data)
+- POST /git-publish-cards -> PIN-protected audio reindex + git add/commit/push for packs/ only
 
 Safe to run under pythonw.exe (no console): stdout/stderr are redirected to a log file.
 """
@@ -20,6 +21,7 @@ import re
 import secrets
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -1087,6 +1089,17 @@ def _sanitize_public_item(sec: str, raw_item) -> dict:
         if not clean_lines:
             return None
         clean["lines"] = clean_lines
+    elif sec == "tenses":
+        if not str(clean.get("id") or "").strip():
+            return None
+        ex = clean.get("examples")
+        has_examples = (isinstance(ex, list) and len(ex) > 0) or (isinstance(ex, dict) and len(ex) > 0)
+        has_content = any(
+            str(clean.get(k) or "").strip()
+            for k in ("title", "titleAr", "summaryAr", "en")
+        ) or has_examples
+        if not has_content:
+            return None
     else:
         if not str(clean.get("en") or "").strip():
             return None
@@ -1246,6 +1259,128 @@ def publish_public_pack(payload: dict) -> dict:
         "audioIndexed": audio_index.get("count", 0),
         "accents": audio_index.get("accents", {}),
     }
+
+
+def _count_accent_mp3s(accent: str) -> int:
+    accent_dir = os.path.join(PACKS_AUDIO_DIR, accent)
+    if not os.path.isdir(accent_dir):
+        return 0
+    total = 0
+    try:
+        for name in os.listdir(accent_dir):
+            if name.lower().endswith(".mp3") and not name.lower().endswith(".bg.tmp"):
+                fpath = os.path.join(accent_dir, name)
+                if os.path.isfile(fpath) and os.path.getsize(fpath) > 0:
+                    total += 1
+    except OSError:
+        return 0
+    return total
+
+
+def git_publish_cards(allow_empty_tenses: bool = False) -> dict:
+    """Reindex audio packs and commit/push packs/ only to GitHub."""
+    reindex_audio_pack()
+    en_gb_count = _count_accent_mp3s("en-GB")
+    en_us_count = _count_accent_mp3s("en-US")
+
+    if not os.path.isfile(PUBLIC_PACK_PATH):
+        raise ValueError("ملف packs/public-pack.json غير موجود — جهّز الحزمة العامة أولاً.")
+
+    try:
+        with open(PUBLIC_PACK_PATH, "r", encoding="utf-8") as fh:
+            pack_doc = json.load(fh)
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError(f"تعذّرت قراءة packs/public-pack.json: {exc}") from exc
+
+    if not isinstance(pack_doc, dict):
+        raise ValueError("بنية ملف packs/public-pack.json غير صالحة.")
+
+    counts = pack_doc.get("counts") if isinstance(pack_doc.get("counts"), dict) else {}
+    pack_items = pack_doc.get("items") if isinstance(pack_doc.get("items"), dict) else {}
+    total_count = int(counts.get("total") or 0)
+    if total_count <= 0:
+        total_count = sum(len(pack_items.get(s) or []) for s in CONTENT_SECTIONS if isinstance(pack_items.get(s), list))
+    if total_count <= 0:
+        raise ValueError("الحزمة العامة فارغة (counts.total = 0) — تم إيقاف الرفع.")
+
+    tenses_count = counts.get("tenses")
+    if tenses_count is None:
+        tenses_count = len(pack_items.get("tenses") or []) if isinstance(pack_items.get("tenses"), list) else 0
+    tenses_count = int(tenses_count or 0)
+    if tenses_count == 0 and not allow_empty_tenses:
+        raise ValueError("عدد بطاقات القواعد (tenses) يساوي 0 — تم منع الرفع لمنع فقدان القواعد.")
+
+    def _run_git(cmd):
+        return subprocess.run(
+            cmd,
+            cwd=BASE_DIR,
+            shell=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+
+    try:
+        status_proc = _run_git(["git", "status", "--porcelain", "--", "packs"])
+        if status_proc.returncode != 0:
+            err = (status_proc.stderr or status_proc.stdout or "").strip()
+            raise RuntimeError(f"فشل فحص حالة Git في packs/: {err or 'خطأ غير معروف'}")
+
+        if not (status_proc.stdout or "").strip():
+            return {
+                "ok": True,
+                "skipped": True,
+                "commitHash": "",
+                "enGBCount": en_gb_count,
+                "enUSCount": en_us_count,
+                "message": "لا توجد تغييرات جديدة في packs/ للرفع إلى GitHub.",
+            }
+
+        add_proc = _run_git(["git", "add", "-A", "--", "packs"])
+        if add_proc.returncode != 0:
+            err = (add_proc.stderr or add_proc.stdout or "").strip()
+            raise RuntimeError(f"فشل تجهيز ملفات packs/ عبر git add: {err or 'خطأ غير معروف'}")
+
+        commit_proc = _run_git(["git", "commit", "-m", "Publish updated cards and en-GB/en-US audio"])
+        if commit_proc.returncode != 0:
+            combined = f"{commit_proc.stdout or ''}\n{commit_proc.stderr or ''}".strip()
+            if "nothing to commit" in combined.lower():
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "commitHash": "",
+                    "enGBCount": en_gb_count,
+                    "enUSCount": en_us_count,
+                    "message": "لا توجد تغييرات جديدة في packs/ للرفع إلى GitHub.",
+                }
+            raise RuntimeError(f"فشل حفظ التعديلات (git commit): {combined or 'خطأ غير معروف'}")
+
+        rev_proc = _run_git(["git", "rev-parse", "--short", "HEAD"])
+        commit_hash = (rev_proc.stdout or "").strip() if rev_proc.returncode == 0 else ""
+
+        push_proc = _run_git(["git", "push"])
+        if push_proc.returncode != 0:
+            err = (push_proc.stderr or push_proc.stdout or "").strip()
+            raise RuntimeError(f"فشل الدفع إلى GitHub (git push): {err or 'تحقق من الاتصال وصلاحيات Git'}")
+
+        log(
+            f"git-publish-cards succeeded: commit={commit_hash}, "
+            f"en-GB={en_gb_count}, en-US={en_us_count}"
+        )
+        return {
+            "ok": True,
+            "skipped": False,
+            "commitHash": commit_hash,
+            "enGBCount": en_gb_count,
+            "enUSCount": en_us_count,
+            "message": f"تم الرفع إلى GitHub بنجاح ✓ (commit: {commit_hash})",
+        }
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("انتهت مهلة تنفيذ أمر Git (60 ثانية) — تحقق من الاتصال بالإنترنت ثم أعد المحاولة.") from exc
+    except FileNotFoundError as exc:
+        raise RuntimeError("أداة Git غير مثبّتة أو غير متاحة في PATH.") from exc
 
 
 def _generate_missing_audio_for_sync_state():
@@ -1436,6 +1571,8 @@ class QabasHandler(BaseHTTPRequestHandler):
             self._handle_sync()
         elif path == "/publish-pack":
             self._handle_publish_pack()
+        elif path == "/git-publish-cards":
+            self._handle_git_publish_cards()
         elif path == "/imports/ack":
             try:
                 data = self._read_json_body()
@@ -1528,6 +1665,20 @@ class QabasHandler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             log(f"publish-pack error: {exc}")
             self._json(400, {"ok": False, "error": "publish_failed", "message": str(exc)[:200]})
+
+    def _handle_git_publish_cards(self):
+        try:
+            data = self._read_json_body()
+            if not isinstance(data, dict):
+                data = {}
+            if not self._verify_request_pin(data):
+                return
+            allow_empty_tenses = bool(data.get("allowEmptyTenses"))
+            result = git_publish_cards(allow_empty_tenses=allow_empty_tenses)
+            self._json(200, result)
+        except Exception as exc:  # noqa: BLE001
+            log(f"git-publish-cards error: {exc}")
+            self._json(400, {"ok": False, "error": "git_publish_failed", "message": str(exc)[:240]})
 
     def _handle_tts(self):
         try:
