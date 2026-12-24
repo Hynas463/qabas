@@ -1,6 +1,6 @@
 {
   "appVersion": "1.4.0",
-  "updatedAt": "2026-12-24T21:15:25Z",
+  "updatedAt": "2026-12-24T22:24:49Z",
   "releaseNotes": [
     "v1.4.0 — المزامنة السحابية الاختيارية عبر الإيميل (Supabase Email OTP بـ 6 أرقام) للبطاقات المخصصة وتقدّم SM-2 مع بقاء الصوتيات محلية.",
     "v1.4.0 — مشاركة وتصدير أي قسم أو تصنيف مخصّص كملف JSON نظيف، مع إظهار قبس في قائمة «مشاركة» على أندرويد للاستيراد المباشر.",
@@ -20,27 +20,27 @@
       "id": "public-pack",
       "title": "حزمة الأرشيف العام المختارة",
       "description": "البطاقات والتصنيفات العامة المنشورة من قِبل المالك بدون بيانات التقدّم الشخصي.",
-      "version": "1.0.5",
-      "contentVersion": 6,
-      "itemCount": 435,
+      "version": "1.0.8",
+      "contentVersion": 9,
+      "itemCount": 442,
       "url": "packs/public-pack.json"
     }
   ],
   "audioPacks": {
     "en-GB": {
-      "version": "1.0.13",
+      "version": "1.0.15",
       "accent": "en-GB",
       "count": 470,
       "mapUrl": "packs/audio-map.json",
       "basePath": "packs/audio/en-GB/"
     },
     "en-US": {
-      "version": "1.0.8",
+      "version": "1.0.10",
       "accent": "en-US",
       "count": 470,
       "mapUrl": "packs/audio-map.json",
       "basePath": "packs/audio/en-US/"
     }
   },
-  "contentVersion": 6
+  "contentVersion": 9
 }
