@@ -452,3 +452,35 @@ html.dark .qabas-seg-btn {
     cursor: default;
   }
 }
+
+/* Shadowing & Role-play Microphone Feedback */
+.qabas-mic-btn.is-listening {
+  background-color: #f43f5e !important;
+  color: #ffffff !important;
+  border-color: #f43f5e !important;
+}
+.qabas-shadow-strip {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+html.dark .qabas-shadow-strip {
+  background-color: #0f172a;
+  border-color: #24324a;
+}
+.qabas-word-ok {
+  color: #059669;
+  font-weight: 700;
+}
+html.dark .qabas-word-ok {
+  color: #34d399;
+}
+.qabas-word-miss {
+  color: #e11d48;
+  font-weight: 700;
+  text-decoration: underline wavy rgba(225, 29, 72, 0.55);
+}
+html.dark .qabas-word-miss {
+  color: #fb7185;
+}

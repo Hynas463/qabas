@@ -2,7 +2,7 @@
  * 1. APP METADATA & CONSTANTS (Version shown EXCLUSIVELY in Settings->About)
  *************************************************************************/
 const APP_NAME = 'قبس';
-const APP_VERSION = 'v1.8.0';
+const APP_VERSION = 'v1.8.1';
 const PAGE_SIZE = 25;
 
 // Optional Supabase Cloud Sync (Email OTP — 6 digits).
@@ -32,6 +32,7 @@ const LS_KEYS = {
 };
 
 const DEFAULT_RELEASE_NOTES = [
+  'v1.8.1 — أساس الميكروفون للتظليل وتمثيل الدور: وحدة speech.js المعزولة للتعرّف الصوتي وتسجيل الصوت محلياً، تبديل «إظهار نصّي / إخفاء نصّي» في المحادثات، تقييم النطق كلمةً بكلمة مع نسبة الدقة، وزر ميكروفون مدمج على بطاقات الجمل.',
   'v1.8.0 — تنظيف واجهة الكلمات (زر تصفية منسدل، طيّ الفئات الفارغة، وتبديل حسب الموضوع/المستوى A1–C1)، إزالة تكرار زر السرعة، تمرير أفقي سلس لوسوم المواضيع على سطح المكتب، وترقية قسم المحادثات بفئات موحّدة وتشغيل الكل وتمثيل الدور.',
   'v1.7.0 — ترقية قسم الكلمات: 10 فئات كبرى موحّدة مع شريط تقدّم، فلاتر المستوى (A1–C1) ونوع الكلمة، شارات المستوى والنوع والمثال السياقي على البطاقات، ومزامنة تخصيص الجلسة ونموذج إضافة/تعديل الكلمة.',
   'v1.6.0 — إعادة تسمية فئة «الآراء والنقاش والمواقف»، تحديث برومبت JSON الشامل، زر سرعة 0.75x/1x للتظليل، إعدادات ثبات FSRS (85%/90%/95%)، هدف يومي وتوقّع أسبوعي وإدارة البطاقات الصعبة.',
@@ -846,7 +847,9 @@ let currentSectionTab = 'study'; // study, review, fav
 let activeDialogueId = null;
 let activeDialogueTab = 'scene'; // scene, lines, words, phrases, focus
 let shadowingTarget = 'none';
+let roleplayHideText = false; // false = إظهار نصّي (default), true = إخفاء نصّي
 let revealedShadowLines = new Set();
+let speechEvalState = { activeKey: '', listening: false, recording: false, results: {} };
 let dialogueSeqState = { playing: false, paused: false, waitingForRoleplay: false, dlgId: '', lineIdx: -1, runId: 0 };
 let activeDialogueGroup = null;
 let dialogueEmptyGroupsOpen = false;
