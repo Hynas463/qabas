@@ -1,6 +1,6 @@
 {
   "appVersion": "1.3.2",
-  "updatedAt": "2026-12-24T03:50:00Z",
+  "updatedAt": "2026-12-24T01:04:34Z",
   "releaseNotes": [
     "إعادة ترتيب الإعدادات (المظهر ← الأرشيف ← الصوت ← حول التطبيق) وتبسيط شاشة الصوت إلى اللهجة والسرعة فقط.",
     "نقل المزامنة المحلية وأدوات الخادم إلى «خيارات المطور» المقفلة بـ 7 نقرات على رقم الإصدار ورمز PIN داخل حول التطبيق.",
@@ -15,13 +15,22 @@
       "version": "1.1.0",
       "itemCount": 20,
       "url": "packs/starter-pack.json"
+    },
+    {
+      "id": "public-pack",
+      "title": "حزمة الأرشيف العام المختارة",
+      "description": "البطاقات والتصنيفات العامة المنشورة من قِبل المالك بدون بيانات التقدّم الشخصي.",
+      "version": "1.0.0",
+      "contentVersion": 1,
+      "itemCount": 425,
+      "url": "packs/public-pack.json"
     }
   ],
   "audioPacks": {
     "en-GB": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "accent": "en-GB",
-      "count": 470,
+      "count": 439,
       "mapUrl": "packs/audio-map.json",
       "basePath": "packs/audio/en-GB/"
     },
@@ -32,5 +41,6 @@
       "mapUrl": "packs/audio-map.json",
       "basePath": "packs/audio/en-US/"
     }
-  }
+  },
+  "contentVersion": 1
 }
