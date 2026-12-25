@@ -30,7 +30,8 @@ const LS_KEYS = {
   speechRate: 'qabas_speech_rate_v1',
   roleplayAutoAdvance: 'qabas_roleplay_auto_advance_v1',
   roleplayHandsFree: 'qabas_roleplay_hands_free_v1',
-  mnemonics: 'qabas_mnemonics_v1'
+  mnemonics: 'qabas_mnemonics_v1',
+  retentionLog: 'qabas_retention_log_v1'
 };
 
 const DEFAULT_RELEASE_NOTES = [
@@ -596,7 +597,8 @@ let settings = Object.assign({
   dictationScopeMode: 'all',
   dialogueHintMode: 'full',
   dictationHintMode: 'full',
-  includeGrammarInReview: false
+  includeGrammarInReview: false,
+  smartInterleaving: false
 }, safeJsonGet(LS_KEYS.settings, {}));
 let stats = Object.assign({
   streak: 1,

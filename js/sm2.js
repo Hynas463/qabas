@@ -91,6 +91,69 @@ function toggleIncludeGrammarInReview() {
   }
 }
 
+function isSmartInterleavingEnabled() {
+  return !!(typeof settings !== 'undefined' && settings && settings.smartInterleaving === true);
+}
+
+function toggleSmartInterleaving() {
+  if (typeof settings !== 'undefined' && settings) {
+    settings.smartInterleaving = !isSmartInterleavingEnabled();
+    if (typeof persistSettings === 'function') persistSettings();
+  }
+  if (typeof reviewSessionActive !== 'undefined' && reviewSessionActive) {
+    startReview(activeReviewScope);
+  }
+  render();
+  if (typeof showToast === 'function') {
+    showToast(isSmartInterleavingEnabled() ? '🔀 المزج الذكي: مفعّل ✓' : '🔀 المزج الذكي: مطفأ');
+  }
+}
+
+function getInterleavingBucketKey(entry) {
+  const sec = String(entry?.sec || 'other');
+  const grp = String(entry?.item?.group || entry?.item?.topic || '').trim();
+  return grp ? `${sec}:${grp}` : sec;
+}
+
+function interleaveReviewQueue(list) {
+  if (!Array.isArray(list) || list.length <= 2) return Array.isArray(list) ? list.slice() : [];
+  const buckets = new Map();
+  list.forEach(entry => {
+    const key = getInterleavingBucketKey(entry);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(entry);
+  });
+  if (buckets.size <= 1) return list.slice();
+  const keys = Array.from(buckets.keys());
+  const result = [];
+  let lastKey = null;
+  while (result.length < list.length) {
+    let bestKey = null;
+    let bestLen = -1;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const arr = buckets.get(k);
+      if (!arr || !arr.length) continue;
+      if (k === lastKey) continue;
+      if (arr.length > bestLen) {
+        bestLen = arr.length;
+        bestKey = k;
+      }
+    }
+    if (bestKey === null) {
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const arr = buckets.get(k);
+        if (arr && arr.length) { bestKey = k; break; }
+      }
+    }
+    if (bestKey === null) break;
+    result.push(buckets.get(bestKey).shift());
+    lastKey = bestKey;
+  }
+  return result;
+}
+
 function grammarMatchesReviewScope(scope, lesson) {
   if (!lesson || !lesson.id) return false;
   if (!scope || scope === 'all') return true;
@@ -391,7 +454,8 @@ function applySm2(cardId, quality) {
     hadPrev,
     prev: JSON.parse(JSON.stringify(p)),
     idx: reviewIdx,
-    reviewDate: t
+    reviewDate: t,
+    quality
   });
 
   const next = computeSm2Options(p, nowMs)[quality];
@@ -422,6 +486,7 @@ function applySm2(cardId, quality) {
   stats.totalReviews += 1;
   stats.history[t] = (stats.history[t] || 0) + 1;
   persistStats();
+  if (typeof recordRetentionOutcome === 'function') recordRetentionOutcome(quality, t);
 
   reviewFlipped = false;
   resetReviewCardTransientState();
@@ -448,6 +513,7 @@ function undoLastReview() {
     stats.history[dk] = Math.max(0, (Number(stats.history[dk]) || 0) - 1);
   }
   persistStats();
+  if (typeof revertRetentionOutcome === 'function' && last.quality) revertRetentionOutcome(last.quality, dk);
 
   reviewIdx = last.idx;
   reviewFlipped = false;
@@ -649,10 +715,22 @@ function getReviewScopeTitle(scope = activeReviewScope) {
 
 function startReview(scope) {
   stopAutoListen();
+  if (typeof exitFluencySprint === 'function' && isFluencySprintActive()) exitFluencySprint(false);
   const sc = (scope === undefined || scope === null) ? activeReviewScope : scope;
   activeReviewScope = sc;
-  const list = getDueItems(sc);
-  if (sc === 'all' || (sc && typeof sc === 'object' && sc.type === 'custom')) shuffleInPlace(list);
+  let list = getDueItems(sc);
+  if (isSmartInterleavingEnabled()) {
+    list = list.slice().sort((a, b) => {
+      const pa = progressMap[a?.item?.id];
+      const pb = progressMap[b?.item?.id];
+      const da = typeof pa?.dueAt === 'number' ? pa.dueAt : Date.parse(pa?.due || '1970-01-01') || 0;
+      const db = typeof pb?.dueAt === 'number' ? pb.dueAt : Date.parse(pb?.due || '1970-01-01') || 0;
+      return da - db;
+    });
+    list = interleaveReviewQueue(list);
+  } else if (sc === 'all' || (sc && typeof sc === 'object' && sc.type === 'custom')) {
+    shuffleInPlace(list);
+  }
   reviewQueue = list.slice(0, settings.dailyReviewCap || 40);
   reviewIdx = 0;
   reviewFlipped = false;
@@ -725,6 +803,7 @@ function stopAutoListen() {
   autoListenActive = false;
   autoListenPaused = false;
   clearTimeout(autoListenTimer);
+  if (typeof stopFluencyTimer === 'function') stopFluencyTimer();
   TTSEngine.stop();
 }
 
@@ -796,6 +875,7 @@ function renderReviewUI(scope) {
           <button type="button" onclick="toggleReviewDirection()" class="en-text px-2.5 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 text-[11px] font-extrabold border border-slate-300/70 dark:border-[#24324a]" title="تبديل اتجاه المراجعة">${isArEn ? 'AR ← EN' : 'EN ← AR'}</button>
           <button type="button" onclick="toggleAudioFirstReview()" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${audioFirstOn ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="وضع الاستماع أولاً: إخفاء النص الإنجليزي قبل كشف الإجابة">👂 استماع أولاً</button>
           <button type="button" id="btnToggleGrammarReview" onclick="toggleIncludeGrammarInReview()" aria-pressed="${grammarInReviewOn ? 'true' : 'false'}" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${grammarInReviewOn ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="إدراج دروس القواعد ضمن المراجعة المتباعدة (FSRS)">📐 القواعد</button>
+          <button type="button" id="btnToggleSmartInterleaving" onclick="toggleSmartInterleaving()" aria-pressed="${isSmartInterleavingEnabled() ? 'true' : 'false'}" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${isSmartInterleavingEnabled() ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="خلط الأقسام والمجموعات لتجنّب تكرار نفس القسم متتالياً">🔀 مزج ذكي</button>
           ${!autoListenActive
             ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 استماع تلقائي</button>`
             : `<button type="button" onclick="togglePauseAutoListen()" class="px-2.5 h-8 rounded-xl bg-amber-500/15 text-amber-500 font-bold text-[11px]">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
@@ -989,6 +1069,346 @@ function renderLeechClinicHtml(sec, item) {
         ${simBlock}
       </div>
     </details>
+  `;
+}
+
+/*************************************************************************
+ * 13. TRUE RETENTION TRACKING & FLUENCY SPRINT (v38)
+ *************************************************************************/
+const RETENTION_LOG_MAX_DAYS = 90;
+
+function loadRetentionLog() {
+  const key = (typeof LS_KEYS !== 'undefined' && LS_KEYS.retentionLog) || 'qabas_retention_log_v1';
+  const raw = typeof safeJsonGet === 'function' ? safeJsonGet(key, {}) : {};
+  return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+}
+
+function saveRetentionLog(log) {
+  const key = (typeof LS_KEYS !== 'undefined' && LS_KEYS.retentionLog) || 'qabas_retention_log_v1';
+  if (!log || typeof log !== 'object') return;
+  const cutoffMs = Date.now() - (RETENTION_LOG_MAX_DAYS * 86400000);
+  const pruned = {};
+  Object.keys(log).forEach(dk => {
+    const ts = Date.parse(dk + 'T00:00:00');
+    if (Number.isFinite(ts) && ts < cutoffMs) return;
+    const entry = log[dk];
+    if (!entry || typeof entry !== 'object') return;
+    const pass = Math.max(0, Math.floor(Number(entry.pass) || 0));
+    const fail = Math.max(0, Math.floor(Number(entry.fail) || 0));
+    if (pass > 0 || fail > 0) pruned[dk] = { pass, fail };
+  });
+  if (typeof safeJsonSet === 'function') safeJsonSet(key, pruned);
+}
+
+function recordRetentionOutcome(quality, dateIso = todayIso()) {
+  const q = Number(quality);
+  if (!Number.isFinite(q) || q < 1 || q > 4) return;
+  const log = loadRetentionLog();
+  const dk = String(dateIso || todayIso());
+  if (!log[dk] || typeof log[dk] !== 'object') log[dk] = { pass: 0, fail: 0 };
+  if (q === 1) log[dk].fail = Math.max(0, Math.floor(Number(log[dk].fail) || 0)) + 1;
+  else log[dk].pass = Math.max(0, Math.floor(Number(log[dk].pass) || 0)) + 1;
+  saveRetentionLog(log);
+}
+
+function revertRetentionOutcome(quality, dateIso = todayIso()) {
+  const q = Number(quality);
+  if (!Number.isFinite(q) || q < 1 || q > 4) return;
+  const log = loadRetentionLog();
+  const dk = String(dateIso || todayIso());
+  if (!log[dk] || typeof log[dk] !== 'object') return;
+  if (q === 1) log[dk].fail = Math.max(0, Math.floor(Number(log[dk].fail) || 0) - 1);
+  else log[dk].pass = Math.max(0, Math.floor(Number(log[dk].pass) || 0) - 1);
+  saveRetentionLog(log);
+}
+
+function computeTrueRetentionStats(days = 30, nowMs = Date.now()) {
+  const windowDays = Math.max(1, Math.floor(Number(days) || 30));
+  const log = loadRetentionLog();
+  const base = new Date(nowMs);
+  base.setHours(0, 0, 0, 0);
+  const startMs = base.getTime() - ((windowDays - 1) * 86400000);
+  const endMs = base.getTime() + 86400000;
+  let pass = 0;
+  let fail = 0;
+  Object.keys(log).forEach(dk => {
+    const ts = Date.parse(dk + 'T00:00:00');
+    if (!Number.isFinite(ts) || ts < startMs || ts >= endMs) return;
+    const entry = log[dk];
+    if (!entry || typeof entry !== 'object') return;
+    pass += Math.max(0, Math.floor(Number(entry.pass) || 0));
+    fail += Math.max(0, Math.floor(Number(entry.fail) || 0));
+  });
+  const total = pass + fail;
+  const target = Math.round(getFsrsRetention() * 100);
+  if (total === 0) {
+    return { rate: null, pass: 0, fail: 0, total: 0, days: windowDays, target, belowTarget: false, hint: '' };
+  }
+  const rate = Math.round((pass / total) * 100);
+  const belowTarget = total >= 10 && rate <= (target - 8);
+  const hint = belowTarget ? 'أقل من الهدف — خفّف البطاقات الجديدة أو راجع البطاقات الصعبة.' : '';
+  return { rate, pass, fail, total, days: windowDays, target, belowTarget, hint };
+}
+
+const FLUENCY_MIN_MASTERED = 20;
+const FLUENCY_CARD_COUNT_DEFAULT = 12;
+const FLUENCY_CARD_COUNT_MIN = 10;
+const FLUENCY_CARD_COUNT_MAX = 15;
+const FLUENCY_TIMER_SEC = 8;
+let fluencySprintState = null;
+let fluencyTimerId = null;
+
+function getMasteredCardsForFluency(minStabilityDays = 7) {
+  const minDays = Math.max(1, Number(minStabilityDays) || 7);
+  const list = [];
+  const secs = typeof REVIEW_SECS !== 'undefined' ? REVIEW_SECS : ['sentences', 'words', 'tenses'];
+  secs.forEach(s => {
+    ((typeof items !== 'undefined' && items[s]) || []).forEach(it => {
+      if (!it || !it.id) return;
+      const p = progressMap[it.id];
+      if (!p || p.suspended) return;
+      if (typeof isCardNew === 'function' && isCardNew(it)) return;
+      if (p.state === 'new') return;
+      const stab = Number(p.stability) || 0;
+      const ivl = Number(p.interval) || 0;
+      const reps = Number(p.reps) || 0;
+      const lapses = Number(p.lapses) || 0;
+      if (reps < 2 || lapses >= LEECH_THRESHOLD) return;
+      if (stab >= minDays || ivl >= minDays) {
+        list.push({ sec: s, item: it, p });
+      }
+    });
+  });
+  return list;
+}
+
+function isFluencySprintActive() {
+  return !!(fluencySprintState && fluencySprintState.active);
+}
+
+function stopFluencyTimer() {
+  if (fluencyTimerId) {
+    clearInterval(fluencyTimerId);
+    fluencyTimerId = null;
+  }
+}
+
+function updateFluencyTimerDom() {
+  if (!fluencySprintState || !fluencySprintState.active || fluencySprintState.finished || fluencySprintState.revealed || !fluencySprintState.timerEnabled) return;
+  const elapsed = Date.now() - fluencySprintState.cardStartedAt;
+  const totalMs = FLUENCY_TIMER_SEC * 1000;
+  const remaining = Math.max(0, totalMs - elapsed);
+  fluencySprintState.remainingMs = remaining;
+  const pct = Math.max(0, Math.min(100, (remaining / totalMs) * 100));
+  const fillEl = document.getElementById('fluencyTimerFill');
+  const secEl = document.getElementById('fluencyTimerSec');
+  if (fillEl) fillEl.style.width = `${pct}%`;
+  if (secEl) secEl.textContent = `${Math.ceil(remaining / 1000)}ث`;
+  if (remaining <= 0) {
+    stopFluencyTimer();
+    fluencySprintState.timedOut = true;
+    const hintEl = document.getElementById('fluencyTimeoutHint');
+    if (hintEl) hintEl.classList.remove('hidden');
+  }
+}
+
+function startFluencyCardTimer() {
+  stopFluencyTimer();
+  if (!fluencySprintState || !fluencySprintState.active || fluencySprintState.finished || fluencySprintState.revealed) return;
+  fluencySprintState.cardStartedAt = Date.now();
+  fluencySprintState.remainingMs = FLUENCY_TIMER_SEC * 1000;
+  fluencySprintState.timedOut = false;
+  if (!fluencySprintState.timerEnabled) return;
+  fluencyTimerId = setInterval(updateFluencyTimerDom, 120);
+}
+
+function startFluencySprint(count = FLUENCY_CARD_COUNT_DEFAULT) {
+  const mastered = getMasteredCardsForFluency(7);
+  if (mastered.length < FLUENCY_MIN_MASTERED) {
+    if (typeof showToast === 'function') {
+      showToast(`يتفعّل تحدّي الطلاقة عند إتقان ${FLUENCY_MIN_MASTERED} بطاقة مستقرة (الحالي: ${mastered.length}/${FLUENCY_MIN_MASTERED})`);
+    }
+    return false;
+  }
+  stopAutoListen();
+  const targetCount = Math.max(
+    FLUENCY_CARD_COUNT_MIN,
+    Math.min(FLUENCY_CARD_COUNT_MAX, Math.round(Number(count) || FLUENCY_CARD_COUNT_DEFAULT))
+  );
+  const picked = shuffleInPlace(mastered.slice()).slice(0, Math.min(targetCount, mastered.length));
+  fluencySprintState = {
+    active: true,
+    queue: picked,
+    idx: 0,
+    revealed: false,
+    timerEnabled: true,
+    remainingMs: FLUENCY_TIMER_SEC * 1000,
+    cardStartedAt: Date.now(),
+    timedOut: false,
+    remembered: 0,
+    forgotten: 0,
+    skipped: 0,
+    totalResponseMs: 0,
+    answered: 0,
+    finished: false
+  };
+  reviewSessionActive = true;
+  if (typeof pushNavState === 'function') pushNavState();
+  render();
+  startFluencyCardTimer();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  return true;
+}
+
+function toggleFluencyTimer() {
+  if (!isFluencySprintActive()) return;
+  fluencySprintState.timerEnabled = !fluencySprintState.timerEnabled;
+  if (!fluencySprintState.timerEnabled) stopFluencyTimer();
+  else startFluencyCardTimer();
+  render();
+}
+
+function revealFluencyCard() {
+  if (!isFluencySprintActive() || fluencySprintState.finished) return;
+  stopFluencyTimer();
+  fluencySprintState.revealed = true;
+  render();
+}
+
+function answerFluencyCard(remembered) {
+  if (!isFluencySprintActive() || fluencySprintState.finished) return;
+  stopFluencyTimer();
+  const elapsed = Math.max(150, Math.min(30000, Date.now() - (fluencySprintState.cardStartedAt || Date.now())));
+  fluencySprintState.totalResponseMs += elapsed;
+  fluencySprintState.answered += 1;
+  if (remembered) fluencySprintState.remembered += 1;
+  else fluencySprintState.forgotten += 1;
+  fluencySprintState.idx += 1;
+  fluencySprintState.revealed = false;
+  fluencySprintState.timedOut = false;
+  if (fluencySprintState.idx >= fluencySprintState.queue.length) {
+    fluencySprintState.finished = true;
+  }
+  render();
+  if (!fluencySprintState.finished) startFluencyCardTimer();
+}
+
+function skipFluencyCard() {
+  if (!isFluencySprintActive() || fluencySprintState.finished) return;
+  stopFluencyTimer();
+  fluencySprintState.skipped += 1;
+  fluencySprintState.idx += 1;
+  fluencySprintState.revealed = false;
+  fluencySprintState.timedOut = false;
+  if (fluencySprintState.idx >= fluencySprintState.queue.length) {
+    fluencySprintState.finished = true;
+  }
+  render();
+  if (!fluencySprintState.finished) startFluencyCardTimer();
+}
+
+function exitFluencySprint(shouldRender = true) {
+  stopFluencyTimer();
+  fluencySprintState = null;
+  reviewSessionActive = false;
+  if (shouldRender) {
+    render();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+}
+
+function renderFluencySprintUI() {
+  if (!isFluencySprintActive()) return '';
+  const st = fluencySprintState;
+  const total = st.queue.length;
+  if (st.finished || st.idx >= total) {
+    const acc = st.answered > 0 ? Math.round((st.remembered / st.answered) * 100) : 0;
+    const avgSec = st.answered > 0 ? (st.totalResponseMs / st.answered / 1000).toFixed(1) : '—';
+    return `
+      <div id="fluencySprintSummary" class="qabas-fluency-card p-6 rounded-2xl border text-center space-y-4 animate-fade">
+        <div class="text-3xl">⚡</div>
+        <div class="space-y-1">
+          <div class="font-extrabold text-base">انتهى تحدّي الطلاقة!</div>
+          <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">وضع تدريبي فقط — لم تتأثر جدولة FSRS الأصلية.</div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/25">
+            <div class="text-[10px] font-bold text-teal-600 dark:text-teal-300">الدقة</div>
+            <div class="en-text text-lg font-extrabold text-teal-600 dark:text-teal-400 mt-0.5">${st.answered > 0 ? `${acc}%` : '—'}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/25">
+            <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300">متوسط السرعة</div>
+            <div class="en-text text-lg font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">${avgSec === '—' ? '—' : `${avgSec}s`}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a]">
+            <div class="text-[10px] font-bold text-slate-500 dark:text-[#94a3b8]">تذكّرت / نسيت</div>
+            <div class="en-text text-lg font-extrabold mt-0.5">${st.remembered} / ${st.forgotten}</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button type="button" onclick="startFluencySprint()" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">⚡ جولة جديدة</button>
+          <button type="button" onclick="exitFluencySprint()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">→ العودة للمراجعة</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const entry = st.queue[st.idx];
+  const item = entry.item;
+  const resolved = typeof resolveCardMeanings === 'function'
+    ? resolveCardMeanings(item)
+    : { primary: { msa: item.msa || '', iraqi: item.iraqi || '' } };
+  const msa = resolved?.primary?.msa || item.msa || '';
+  const iraqi = resolved?.primary?.iraqi || item.iraqi || '';
+  const remSec = Math.ceil((st.remainingMs || (FLUENCY_TIMER_SEC * 1000)) / 1000);
+  const timerPct = Math.max(0, Math.min(100, ((st.remainingMs || 0) / (FLUENCY_TIMER_SEC * 1000)) * 100));
+
+  return `
+    <div id="fluencySprintRoot" class="space-y-4 animate-fade">
+      <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-sm">⚡ تحدّي الطلاقة</span>
+          <span class="en-text text-xs font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">${st.idx + 1} / ${total}</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="toggleFluencyTimer()" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${st.timerEnabled ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500 border-slate-300/70 dark:border-[#24324a]'}" title="تفعيل أو إيقاف مهلة 8 ثوانٍ الهادئة">⏱ ${st.timerEnabled ? `${FLUENCY_TIMER_SEC}ث` : 'بدون مؤقّت'}</button>
+          <button type="button" onclick="exitFluencySprint()" class="px-3 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">خروج</button>
+        </div>
+      </div>
+
+      ${st.timerEnabled ? `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">
+            <span>مهلة هادئة للتذكّر السريع</span>
+            <span id="fluencyTimerSec" class="en-text font-extrabold text-amber-600 dark:text-amber-400">${remSec}ث</span>
+          </div>
+          <div class="qabas-fluency-timer-track"><div id="fluencyTimerFill" class="qabas-fluency-timer-fill" style="width:${timerPct}%"></div></div>
+          <div id="fluencyTimeoutHint" class="${st.timedOut ? '' : 'hidden'} text-[11px] font-semibold text-amber-600 dark:text-amber-400 text-center">انتهت المهلة الهادئة — اكشف الإجابة أو تخطَّ بهدوء بدون أي عقوبة.</div>
+        </div>
+      ` : ''}
+
+      <div class="qabas-fluency-card p-6 rounded-2xl border flex flex-col items-center justify-center text-center gap-3 min-h-[190px]">
+        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500">${escapeHtml(SECTION_META[entry.sec]?.label || entry.sec)}</span>
+        <div class="en-text text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-snug" dir="ltr">${escapeHtml(item.en || '')}</div>
+        <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en || '')}" onclick="speakFromBtn(this)" class="px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+        ${st.revealed ? `
+          <div class="w-full pt-3 mt-1 border-t border-slate-200/80 dark:border-[#24324a] space-y-1 animate-fade">
+            ${msa ? `<div class="text-base font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(msa)}</div>` : ''}
+            ${iraqi ? `<div class="text-xs font-semibold text-slate-500 dark:text-[#94a3b8]">${escapeHtml(iraqi)}</div>` : ''}
+          </div>
+        ` : `
+          <button type="button" onclick="revealFluencyCard()" class="mt-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#24324a]">👁 اكشف المعنى</button>
+        `}
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="answerFluencyCard(true)" class="py-3.5 px-4 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm active:scale-[0.98] transition">✓ تذكّرتها</button>
+        <button type="button" onclick="answerFluencyCard(false)" class="py-3.5 px-4 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30 font-extrabold text-sm active:scale-[0.98] transition">✗ نسيتها</button>
+      </div>
+      <div class="text-center">
+        <button type="button" onclick="skipFluencyCard()" class="text-xs font-bold text-slate-500 dark:text-[#94a3b8] hover:text-teal-500 px-3 py-1">تخطّي البطاقة بدون احتساب ←</button>
+      </div>
+    </div>
   `;
 }
 

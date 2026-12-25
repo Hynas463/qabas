@@ -2379,6 +2379,9 @@ function exitReviewSession() {
     return;
   }
   stopAutoListen();
+  if (typeof exitFluencySprint === 'function' && typeof isFluencySprintActive === 'function' && isFluencySprintActive()) {
+    exitFluencySprint(false);
+  }
   reviewSessionActive = false;
   reviewQueue = [];
   reviewIdx = 0;
@@ -2652,10 +2655,33 @@ function renderReviewTopBarHtml() {
     </div>`;
 }
 
+function renderTrueRetentionBadgeHtml() {
+  if (typeof computeTrueRetentionStats !== 'function') return '';
+  const tr = computeTrueRetentionStats(30);
+  const rateText = tr.rate === null ? '—' : `${tr.rate}%`;
+  const toneClass = tr.rate === null
+    ? 'is-empty'
+    : (tr.belowTarget ? 'is-low' : 'is-ok');
+  return `
+    <div id="trueRetentionCard" class="qabas-retention-card ${toneClass}">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-xs font-extrabold">🎯 الاحتفاظ الحقيقي <span class="text-[10px] font-bold text-slate-400">(آخر ${tr.days} يوماً)</span></span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="trueRetentionRate" class="qabas-retention-pill en-text">${rateText}</span>
+          <span class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] en-text">الهدف: ${tr.target}%</span>
+        </div>
+      </div>
+      ${tr.hint ? `<div class="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1">${escapeHtml(tr.hint)}</div>` : (tr.total > 0 ? `<div class="text-[10px] font-semibold text-slate-400 mt-1">بناءً على ${tr.total} مراجعة (${tr.pass} ناجحة / ${tr.fail} إعادة)</div>` : '')}
+    </div>`;
+}
+
 function renderWeeklyForecastHtml() {
   const fc = typeof getWeeklyReviewForecast === 'function' ? getWeeklyReviewForecast() : null;
-  if (!fc) return '';
+  if (!fc) return renderTrueRetentionBadgeHtml();
   return `
+    ${renderTrueRetentionBadgeHtml()}
     <details id="reviewWeeklyForecast" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs">
       <summary class="font-extrabold cursor-pointer flex items-center justify-between gap-2">
         <span>📅 توقّع المراجعات (7 أيام)</span>
@@ -2718,6 +2744,9 @@ function renderReviewSessionPicker() {
         ${typeof isGrammarInReviewEnabled === 'function' ? `
           <button type="button" id="btnPickerGrammarReview" onclick="toggleIncludeGrammarInReview()" aria-pressed="${isGrammarInReviewEnabled() ? 'true' : 'false'}" class="mr-auto px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isGrammarInReviewEnabled() ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}" title="إدراج دروس القواعد ضمن المراجعة المتباعدة (FSRS)">📐 القواعد ${isGrammarInReviewEnabled() ? '✓' : ''}</button>
         ` : ''}
+        ${typeof isSmartInterleavingEnabled === 'function' ? `
+          <button type="button" id="btnPickerSmartInterleaving" onclick="toggleSmartInterleaving()" aria-pressed="${isSmartInterleavingEnabled() ? 'true' : 'false'}" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isSmartInterleavingEnabled() ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}" title="خلط الأقسام والمجموعات لمنع تكرار نفس القسم متتالياً">🔀 مزج ذكي ${isSmartInterleavingEnabled() ? '✓' : ''}</button>
+        ` : ''}
       </div>
 
       <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl ${isLeechFilter ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'} flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
@@ -2727,6 +2756,21 @@ function renderReviewSessionPicker() {
         </div>
         <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0">${dueAll} ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
       </button>
+
+      ${(() => {
+        if (typeof getMasteredCardsForFluency !== 'function') return '';
+        const masteredCount = getMasteredCardsForFluency(7).length;
+        const minReq = typeof FLUENCY_MIN_MASTERED !== 'undefined' ? FLUENCY_MIN_MASTERED : 20;
+        const unlocked = masteredCount >= minReq;
+        return `
+          <button type="button" id="btnFluencySprint" ${unlocked ? 'onclick="startFluencySprint()"' : 'disabled'} class="qabas-fluency-btn w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-right transition ${unlocked ? 'is-ready active:scale-[0.99]' : 'is-locked'}">
+            <div class="space-y-0.5 min-w-0">
+              <div class="font-extrabold text-xs sm:text-sm">⚡ تحدّي الطلاقة <span class="text-[10px] font-bold opacity-75">(للبطاقات المتقَنة)</span></div>
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">${unlocked ? 'جلسة سريعة من 12 بطاقة مستقرة بمهلة 8 ثوانٍ هادئة (تدريبي)' : `يتفعّل عند إتقان ${minReq} بطاقة — الحالي: ${masteredCount}/${minReq}`}</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 en-text ${unlocked ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-slate-200/70 dark:bg-[#1c2840] text-slate-500'}">${unlocked ? `${masteredCount} ✓` : `${masteredCount}/${minReq}`}</span>
+          </button>`;
+      })()}
 
       ${renderWeeklyForecastHtml()}
 
@@ -2746,6 +2790,9 @@ function renderReviewSessionPicker() {
 }
 
 function renderGlobalReviewTab() {
+  if (typeof isFluencySprintActive === 'function' && isFluencySprintActive()) {
+    return renderFluencySprintUI();
+  }
   if (!reviewSessionActive) return renderReviewSessionPicker();
   const dueScope = getDueItems(activeReviewScope).length;
   const curEntry = (reviewQueue.length && reviewIdx < reviewQueue.length) ? reviewQueue[reviewIdx] : null;
@@ -6253,6 +6300,7 @@ function renderStats() {
             <div id="statsDueCount" class="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">${dueNowCount}</div>
           </div>
         </div>
+        ${renderTrueRetentionBadgeHtml()}
         <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] flex items-center justify-between pt-1 border-t border-slate-100 dark:border-[#24324a]">
           <span>إجمالي بطاقات الدراسة: ${totalStudyCards}</span>
           <span>المحادثات: ${dialoguesCount}</span>
