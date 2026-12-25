@@ -1548,6 +1548,9 @@ function captureCurrentNavEntry() {
         studySessionSec: (studySession && studySession.active) ? (studySession.sec || currentSection) : null,
         studySessionGroup: (studySession && studySession.active) ? (studySession.group || '') : '',
         studySessionTopic: (studySession && studySession.active) ? (studySession.topic || '') : '',
+        studySessionOrder: (studySession && studySession.active) ? (studySession.order || studyOrder) : studyOrder,
+        studySessionQueueIds: (studySession && studySession.active && Array.isArray(studySession.queueIds)) ? studySession.queueIds.slice() : null,
+        studySessionIdx: (studySession && studySession.active) ? (Number(studySession.idx) || 0) : 0,
         grammarLessonId: isGrammar ? (grammarUiState.activeLessonId || null) : null,
         grammarGroupQuizCatId: (isGrammar && grammarUiState.groupQuiz) ? (grammarUiState.groupQuiz.catId || null) : null,
         grammarDrillMode: (isGrammar && grammarUiState.drillRunner) ? (grammarUiState.drillRunner.mode || null) : null
@@ -1657,6 +1660,10 @@ function silentHistoryBack() {
 }
 
 function closeTopOverlay() {
+  if (typeof isWordPopoverOpen === 'function' && isWordPopoverOpen()) {
+    closeWordPopover();
+    return true;
+  }
   if (isModalOpen()) {
     if (typeof closeModal === 'function') closeModal();
     else {
@@ -1721,6 +1728,20 @@ function applyNavEntry(entry) {
     returnToSettings = false;
 
     if (
+      p.studySessionActive &&
+      Array.isArray(p.studySessionQueueIds) &&
+      p.studySessionQueueIds.length
+    ) {
+      studySession = {
+        active: true,
+        sec: p.studySessionSec || currentSection,
+        group: p.studySessionGroup || '',
+        topic: p.studySessionTopic || '',
+        order: p.studySessionOrder || studyOrder,
+        queueIds: p.studySessionQueueIds.slice(),
+        idx: Math.max(0, Math.min(p.studySessionQueueIds.length - 1, Number(p.studySessionIdx) || 0))
+      };
+    } else if (
       p.studySessionActive &&
       studySession &&
       studySession.sec === currentSection &&
@@ -4235,7 +4256,7 @@ function renderStudyCard(sec, item, inSession = false) {
         </div>
       </div>
 
-      <div class="en-text ${fontCls} font-bold leading-snug text-slate-900 dark:text-white">${escapeHtml(item.en)}</div>
+      <div class="en-text ${fontCls} font-bold leading-snug text-slate-900 dark:text-white">${sec === 'sentences' && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(item.en) : escapeHtml(item.en)}</div>
       ${sec === 'sentences' ? renderShadowFeedbackStripHtml(`card_${item.id}`) : ''}
       ${sec === 'words' && canUseShadowMic() ? `
         <div class="space-y-2">
@@ -4847,7 +4868,7 @@ function renderDialogueDetail(id) {
                   </div>
                   <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع بصوت الشخصية">🔊</button>
                 </div>
-                <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(l.en)}</div>
+                <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${!isBlurred && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(l.en) : escapeHtml(l.en)}</div>
                 ${mainAr ? `<div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200 ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(mainAr)}</div>` : ''}
                 ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold ${isBlurred ? 'shadow-blur' : ''}">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
                 ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
@@ -6654,6 +6675,8 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   document.addEventListener('keydown', (e) => {
+    if (typeof isWordPopoverOpen === 'function' && isWordPopoverOpen()) return;
+    if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('qabas-linked-word')) return;
     if (currentView !== 'globalReview' && !(currentView === 'section' && currentSectionTab === 'review')) return;
     if (currentView === 'globalReview' && !reviewSessionActive) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
@@ -6664,6 +6687,7 @@ window.addEventListener('DOMContentLoaded', () => {
     else if (reviewFlipped && ['1', '2', '3', '4'].includes(e.key)) { applySm2(entry.item.id, Number(e.key)); }
   });
 
+  initLinkedWordDelegation();
   scheduleNextDueRefresh();
   render();
   hideAppSplash();
@@ -6671,3 +6695,162 @@ window.addEventListener('DOMContentLoaded', () => {
   checkPendingSharedJson();
   checkAutoImports();
 });
+
+/*************************************************************************
+ * LIVE CARD LINKING (Phase 2) — QUICK WORD POPOVER & EVENT DELEGATION
+ *************************************************************************/
+let _linkedWordDelegationBound = false;
+
+function isWordPopoverOpen() {
+  const el = document.getElementById('qabasWordPopoverBackdrop');
+  return !!(el && !el.classList.contains('hidden'));
+}
+
+function closeWordPopover() {
+  const el = document.getElementById('qabasWordPopoverBackdrop');
+  if (!el || el.classList.contains('hidden')) return false;
+  el.classList.add('hidden');
+  el.innerHTML = '';
+  return true;
+}
+
+function openWordQuickPopover(wordId) {
+  const wordItem = (typeof getWordItemById === 'function')
+    ? getWordItemById(wordId)
+    : (items?.words || []).find(w => w && String(w.id) === String(wordId));
+  if (!wordItem) return;
+
+  let backdrop = document.getElementById('qabasWordPopoverBackdrop');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'qabasWordPopoverBackdrop';
+    backdrop.className = 'qabas-word-popover-backdrop hidden';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', 'معاينة الكلمة');
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) closeWordPopover();
+    });
+    document.body.appendChild(backdrop);
+  }
+
+  const { primary } = resolveCardMeanings(wordItem);
+  const msaText = String(primary.msa || wordItem.msa || '').trim();
+  const iraqiText = String(primary.iraqi || wordItem.iraqi || '').trim();
+  const pronArText = (settings.showPronAr !== false && wordItem.pronAr) ? String(wordItem.pronAr).trim() : '';
+
+  backdrop.innerHTML = `
+    <div class="qabas-word-popover-sheet animate-fade" dir="rtl">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="en-text text-xl font-extrabold text-slate-900 dark:text-white text-left break-words" dir="ltr">${escapeHtml(wordItem.en)}</div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${wordItem.pos ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-500">${escapeHtml(wordItem.pos)}</span>` : ''}
+            ${wordItem.level ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${escapeHtml(wordItem.level)}</span>` : ''}
+          </div>
+        </div>
+        <button type="button" onclick="closeWordPopover()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 font-extrabold text-sm shrink-0" aria-label="إغلاق">×</button>
+      </div>
+
+      <div class="space-y-1 text-sm pt-1">
+        ${msaText ? `<div class="font-bold text-slate-800 dark:text-slate-100 leading-snug">${escapeHtml(msaText)}</div>` : ''}
+        ${iraqiText ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold leading-snug">العامية: ${escapeHtml(iraqiText)}</div>` : ''}
+        ${pronArText ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 leading-relaxed pt-0.5">النطق: ${escapeHtml(pronArText)}</div>` : ''}
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button type="button" data-tts-id="${escapeAttr(wordItem.id)}" data-tts-text="${escapeAttr(wordItem.en)}" onclick="speakFromBtn(this)" class="min-h-[42px] px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold active:scale-[0.98] transition">🔊 استماع</button>
+        <button type="button" data-open-word-id="${escapeAttr(wordItem.id)}" onclick="openLinkedWordCard(this.getAttribute('data-open-word-id'))" class="min-h-[42px] px-3 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.98] transition">📖 فتح بطاقة الكلمة</button>
+      </div>
+    </div>
+  `;
+
+  backdrop.classList.remove('hidden');
+}
+
+function openLinkedWordCard(wordId) {
+  closeWordPopover();
+  const wordItem = (typeof getWordItemById === 'function')
+    ? getWordItemById(wordId)
+    : (items?.words || []).find(w => w && String(w.id) === String(wordId));
+  if (!wordItem) {
+    showToast('تعذّر العثور على بطاقة الكلمة.');
+    return;
+  }
+
+  // Keep current studySession index fresh on top of navStack before navigating away
+  if (navStack.length && studySession && studySession.active) {
+    const top = navStack[navStack.length - 1];
+    if (top && top.view === 'section' && top.params && top.params.studySessionActive) {
+      top.params.studySessionIdx = Number(studySession.idx) || 0;
+      top.params.studySessionQueueIds = Array.isArray(studySession.queueIds) ? studySession.queueIds.slice() : null;
+      top.params.studySessionOrder = studySession.order || studyOrder;
+    }
+  }
+
+  stopAutoListen();
+  stopDialogueSequence(false);
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
+  if (typeof TTSEngine !== 'undefined' && TTSEngine && typeof TTSEngine.stop === 'function') {
+    TTSEngine.stop();
+  }
+
+  const resolvedGroup = (typeof resolveWordGroup === 'function') ? resolveWordGroup(wordItem) : (wordItem.group || '');
+  const wordTopic = String(wordItem.topic || 'عام').trim() || 'عام';
+
+  currentView = 'section';
+  currentSection = 'words';
+  currentSectionTab = 'study';
+  studyModeView = 'topics';
+  activeWordGroup = resolvedGroup || null;
+  activeWordLevel = null;
+  settingsSubPage = null;
+  returnToSettings = false;
+  studySession = {
+    active: true,
+    sec: 'words',
+    group: resolvedGroup || '',
+    topic: wordTopic,
+    order: studyOrder,
+    queueIds: [wordItem.id],
+    idx: 0
+  };
+
+  pushNavState();
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function initLinkedWordDelegation() {
+  if (_linkedWordDelegationBound) return;
+  _linkedWordDelegationBound = true;
+
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    const linked = target && target.closest ? target.closest('.qabas-linked-word') : null;
+    if (!linked) return;
+    if (linked.closest('.shadow-blur')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const wid = linked.getAttribute('data-word-id');
+    if (wid) openWordQuickPopover(wid);
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isWordPopoverOpen()) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeWordPopover();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+      const target = e.target;
+      const linked = target && target.closest ? target.closest('.qabas-linked-word') : null;
+      if (!linked || linked.closest('.shadow-blur')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const wid = linked.getAttribute('data-word-id');
+      if (wid) openWordQuickPopover(wid);
+    }
+  });
+}

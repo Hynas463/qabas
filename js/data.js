@@ -796,11 +796,20 @@ let _sentenceByIdMap = null;
 let _sentenceIndexRef = null;
 let _sentenceIndexLen = -1;
 
+let _wordLookupMap = null;
+let _wordByIdMap = null;
+let _wordLookupRef = null;
+let _wordLookupLen = -1;
+
 function invalidateSentenceWordIndex() {
   _sentenceWordIndex = null;
   _sentenceByIdMap = null;
   _sentenceIndexRef = null;
   _sentenceIndexLen = -1;
+  _wordLookupMap = null;
+  _wordByIdMap = null;
+  _wordLookupRef = null;
+  _wordLookupLen = -1;
 }
 
 function tokenizeSentenceWords(text) {
@@ -1077,5 +1086,102 @@ function expandRelatedSentencesFromBtn(el) {
   const wordItem = (items?.words || []).find(w => w && String(w.id) === String(wordId));
   if (!wordItem) return;
   container.outerHTML = renderRelatedSentencesHtml(wordItem, nextLimit);
+}
+
+/*************************************************************************
+ * LIVE CARD LINKING (Phase 2) — LAZY WORD LOOKUP & INTERACTIVE TEXT
+ *************************************************************************/
+function ensureWordLookupMap() {
+  const list = Array.isArray(items?.words) ? items.words : [];
+  if (_wordLookupMap && _wordLookupRef === list && _wordLookupLen === list.length) {
+    return _wordLookupMap;
+  }
+  const map = new Map();
+  const byId = new Map();
+
+  // Pass 1: exact base word forms first so base words take priority over inflections
+  for (let i = 0; i < list.length; i++) {
+    const w = list[i];
+    if (!w || !w.id || !w.en) continue;
+    byId.set(String(w.id), w);
+    const rawEn = String(w.en).replace(/\([^)]*\)/g, ' ').trim();
+    const baseTokens = tokenizeSentenceWords(rawEn);
+    if (baseTokens.length === 1) {
+      const base = baseTokens[0];
+      if (base.length >= 2 && !SENTENCE_INDEX_STOPWORDS.has(base) && !map.has(base)) {
+        map.set(base, w);
+      }
+    }
+  }
+
+  // Pass 2: inflections (s/es/ed/ing + rules) & explicit `forms`
+  for (let i = 0; i < list.length; i++) {
+    const w = list[i];
+    if (!w || !w.id || !w.en) continue;
+    const { singleForms } = getWordMatchCriteria(w);
+    singleForms.forEach((form) => {
+      if (form && form.length >= 2 && !SENTENCE_INDEX_STOPWORDS.has(form) && !map.has(form)) {
+        map.set(form, w);
+      }
+    });
+  }
+
+  _wordLookupMap = map;
+  _wordByIdMap = byId;
+  _wordLookupRef = list;
+  _wordLookupLen = list.length;
+  return map;
+}
+
+function getWordItemById(wordId) {
+  if (!wordId) return null;
+  ensureWordLookupMap();
+  return _wordByIdMap ? (_wordByIdMap.get(String(wordId)) || null) : null;
+}
+
+function renderInteractiveEnglishText(text) {
+  const raw = String(text || '');
+  if (!raw) return '';
+  const lookup = ensureWordLookupMap();
+  if (!lookup || !lookup.size) return escapeHtml(raw);
+
+  const tokenRe = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
+  let out = '';
+  let lastIdx = 0;
+  let m;
+  while ((m = tokenRe.exec(raw)) !== null) {
+    const start = m.index;
+    const matched = m[0];
+    const end = start + matched.length;
+    if (start > lastIdx) {
+      out += escapeHtml(raw.slice(lastIdx, start));
+    }
+    const touchesIdentChar =
+      (start > 0 && /[0-9_]/.test(raw[start - 1])) ||
+      (end < raw.length && /[0-9_]/.test(raw[end]));
+    let wordItem = null;
+    if (!touchesIdentChar) {
+      const norm = matched.toLowerCase().replace(/’/g, "'");
+      if (norm.length >= 2 && !SENTENCE_INDEX_STOPWORDS.has(norm)) {
+        wordItem = lookup.get(norm) || null;
+        if (!wordItem && norm.endsWith("'s") && norm.length > 3) {
+          const stem = norm.slice(0, -2);
+          if (!SENTENCE_INDEX_STOPWORDS.has(stem)) {
+            wordItem = lookup.get(stem) || null;
+          }
+        }
+      }
+    }
+    if (wordItem && wordItem.id) {
+      out += `<span class="qabas-linked-word" role="button" tabindex="0" data-word-id="${escapeAttr(wordItem.id)}">${escapeHtml(matched)}</span>`;
+    } else {
+      out += escapeHtml(matched);
+    }
+    lastIdx = end;
+  }
+  if (lastIdx < raw.length) {
+    out += escapeHtml(raw.slice(lastIdx));
+  }
+  return out;
 }
 
