@@ -5253,6 +5253,14 @@ function renderSettings() {
             `).join('')}
           </div>
         </div>
+
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-extrabold text-sm">🔈 أصوات الجهاز</div>
+            <span class="en-text text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(settings.dialect === 'en-GB' ? 'en-GB' : 'en-US')}</span>
+          </div>
+          <div id="voicePanel" class="space-y-3">${renderVoicePanelInner()}</div>
+        </div>
       </div>
     `;
   }
@@ -5302,76 +5310,74 @@ function renderSettings() {
         }
       }
       const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim()) || inheritedSyncUrl || '127.0.0.1:8765';
-      const audioStats = (typeof countLocalDiskAudioForAccent === 'function')
-        ? countLocalDiskAudioForAccent(settings.dialect)
-        : ((typeof countMissingAudioForAccent === 'function')
-          ? countMissingAudioForAccent(settings.dialect)
+      const devTtsAccent = (typeof getDevTtsAccent === 'function') ? getDevTtsAccent() : settings.dialect;
+      const devTtsAccentLabel = (typeof getDevTtsAccentLabel === 'function') ? getDevTtsAccentLabel(devTtsAccent) : devTtsAccent;
+      const audioStats = (typeof countLocalDiskAudioForSelection === 'function')
+        ? countLocalDiskAudioForSelection(devTtsAccent)
+        : ((typeof countLocalDiskAudioForAccent === 'function')
+          ? countLocalDiskAudioForAccent(settings.dialect)
           : { total: 0, cached: 0, missing: 0 });
       const isLocalConnected = localTts.ok === true;
       devSectionHtml = `
-        <section id="developerOptionsSection" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/45 space-y-4">
+        <section id="developerOptionsSection" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/45 space-y-3.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <div class="font-extrabold text-sm text-teal-600 dark:text-teal-400">🛠️ خيارات المطور</div>
+            <div class="flex items-center gap-2">
+              <div class="font-extrabold text-sm text-teal-600 dark:text-teal-400">🛠️ خيارات المطور</div>
+              <span id="ownerLocalAudioBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isLocalConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}">${isLocalConnected ? '● متصل' : 'محلي فقط'}</span>
+            </div>
             <button type="button" id="btnLockDevOptions" onclick="lockDevOptions()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 text-[11px] font-extrabold">إخفاء خيارات المطور</button>
           </div>
 
-          ${renderWifiSyncSettingsSubPage()}
+          <div id="publicArchivePublisherBox" class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-teal-500/35 space-y-3">
+            ${renderPublicArchivePublisherInner()}
+          </div>
 
-          <details id="ownerLocalAudioTools" class="p-4 rounded-2xl border space-y-3 transition ${isLocalConnected ? 'bg-slate-50 dark:bg-[#0b1220] border-teal-500/45' : 'bg-slate-50/70 dark:bg-[#0b1220]/70 border-slate-200 dark:border-[#24324a]'}">
+          <div class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-teal-500/30 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-extrabold text-xs sm:text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>
+              <span id="devTtsAccentBadge" class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">${escapeHtml(devTtsAccentLabel)}</span>
+            </div>
+            <div id="devTtsAccentToggle" class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
+              <button type="button" data-dev-tts-accent="en-GB" onclick="setDevTtsAccent('en-GB')" class="min-h-[36px] py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold transition ${devTtsAccent === 'en-GB' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-slate-300'}"><span class="en-text">en-GB</span></button>
+              <button type="button" data-dev-tts-accent="en-US" onclick="setDevTtsAccent('en-US')" class="min-h-[36px] py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold transition ${devTtsAccent === 'en-US' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-slate-300'}"><span class="en-text">en-US</span></button>
+              <button type="button" data-dev-tts-accent="both" onclick="setDevTtsAccent('both')" class="min-h-[36px] py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold transition ${devTtsAccent === 'both' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-slate-300'}">كلاهما</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+              <div class="p-2.5 rounded-xl bg-white dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div id="ownerAudioTotal" class="font-extrabold">${audioStats.total}</div></div>
+              <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div id="ownerAudioCached" class="font-extrabold text-emerald-500">${audioStats.cached}</div></div>
+              <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div id="ownerAudioMissing" class="font-extrabold text-amber-500">${audioStats.missing}</div></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" id="btnStartLocalBatchTts" onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${escapeHtml(devTtsAccentLabel)})</button>
+              <button type="button" onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="syncLocalDiskAudioState()" class="py-2 rounded-xl bg-white dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold">🔄 مزامنة من القرص</button>
+              <button type="button" onclick="startLocalBatchTts({ forceRegenerate: true })" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[11px] font-extrabold">♻️ إعادة التوليد القسري</button>
+            </div>
+            <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-white dark:bg-[#131c2e] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-rose-500/30 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-extrabold text-xs sm:text-sm">🧹 إدارة الأرشيف المحلي</div>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0)} بطاقة</span>
+            </div>
+            <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">يمسح بيانات البطاقات والأرشيف المحلي فقط دون المساس بالإعدادات أو رابط الخادم المحلي أو جلسة Supabase أو تقدّم القواعد.</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" id="btnOwnerClearLocalArchive" onclick="confirmClearLocalArchive()" class="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-extrabold transition">🗑️ مسح الأرشيف المحلي</button>
+              <label class="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-extrabold text-center cursor-pointer transition">🔄 استيراد بالاستبدال الكامل (JSON)<input id="ownerReplaceImportInput" type="file" accept="application/json,.json" onchange="handleOwnerReplaceImportPack(event)" class="hidden" /></label>
+            </div>
+            <div id="ownerArchiveToolsStatus" class="${ownerArchiveToolsMsg ? '' : 'hidden'} p-2.5 rounded-xl bg-white dark:bg-[#131c2e] text-[11px] font-bold leading-relaxed">${escapeHtml(ownerArchiveToolsMsg)}</div>
+          </div>
+
+          <details class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">
             <summary class="flex items-center justify-between gap-2 cursor-pointer font-extrabold text-xs sm:text-sm">
-              <span>🛠️ أدوات المالك / الخادم المحلي</span>
-              <span id="ownerLocalAudioBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isLocalConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}">${isLocalConnected ? '● متصل' : 'محلي فقط'}</span>
+              <span>📡 المزامنة المحلية (<span class="en-text">Wi-Fi</span>) / أمر تشغيل الخادم</span>
+              <span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400 max-w-[140px] truncate">${escapeHtml(effectiveTtsBadge)}</span>
             </summary>
             <div class="pt-3 space-y-3">
-              <div id="publicArchivePublisherBox" class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
-                ${renderPublicArchivePublisherInner()}
-              </div>
-
-              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-rose-500/30 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="font-extrabold text-xs sm:text-sm">🧹 إدارة الأرشيف المحلي</div>
-                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0)} بطاقة</span>
-                </div>
-                <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">يمسح بيانات البطاقات والأرشيف المحلي فقط دون المساس بالإعدادات أو رابط الخادم المحلي أو جلسة Supabase أو تقدّم القواعد.</div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button type="button" id="btnOwnerClearLocalArchive" onclick="confirmClearLocalArchive()" class="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-extrabold transition">🗑️ مسح الأرشيف المحلي</button>
-                  <label class="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-extrabold text-center cursor-pointer transition">🔄 استيراد بالاستبدال الكامل (JSON)<input id="ownerReplaceImportInput" type="file" accept="application/json,.json" onchange="handleOwnerReplaceImportPack(event)" class="hidden" /></label>
-                </div>
-                <div id="ownerArchiveToolsStatus" class="${ownerArchiveToolsMsg ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed">${escapeHtml(ownerArchiveToolsMsg)}</div>
-              </div>
-
-              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/30 space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="font-extrabold text-xs sm:text-sm">⚡ توليد الصوتيات عبر الخادم المحلي</div>
-                  <span class="en-text text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-500">${escapeHtml(settings.dialect)}</span>
-                </div>
-                <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                  <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840]"><div class="text-slate-400 text-[10px]">الإجمالي</div><div id="ownerAudioTotal" class="font-extrabold">${audioStats.total}</div></div>
-                  <div class="p-2.5 rounded-xl bg-emerald-500/10"><div class="text-emerald-500 text-[10px]">المحفوظ</div><div id="ownerAudioCached" class="font-extrabold text-emerald-500">${audioStats.cached}</div></div>
-                  <div class="p-2.5 rounded-xl bg-amber-500/10"><div class="text-amber-500 text-[10px]">الناقص</div><div id="ownerAudioMissing" class="font-extrabold text-amber-500">${audioStats.missing}</div></div>
-                </div>
-                <div class="grid grid-cols-3 gap-2">
-                  <button type="button" onclick="startLocalBatchTts()" class="col-span-2 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">⚡ توليد الناقص (${escapeHtml(settings.dialect)})</button>
-                  <button type="button" onclick="localBatch.cancel=true" class="py-2.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold">إيقاف</button>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <button type="button" onclick="syncLocalDiskAudioState()" class="py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold">🔄 مزامنة من القرص</button>
-                  <button type="button" onclick="startLocalBatchTts({ forceRegenerate: true })" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[11px] font-extrabold">♻️ إعادة التوليد القسري</button>
-                </div>
-                <div id="localBatchStatus" class="${(localBatch.msg || localBatch.msgs['en-US'] || localBatch.msgs['en-GB']) ? '' : 'hidden'} p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed space-y-1">${['en-US','en-GB'].map(a => localBatch.msgs[a]).filter(Boolean).map(l => `<div>${escapeHtml(l)}</div>`).join('') || escapeHtml(localBatch.msg)}</div>
-              </div>
-
-              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-indigo-500/30 space-y-2.5">
-                <div class="font-extrabold text-xs">🎙️ أدوات الحزمة اليدوية (edge-tts / استيراد MP3)</div>
-                <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">لتوليد الصوتيات خارج التطبيق واستيرادها دفعة واحدة إلى IndexedDB.</div>
-                <div class="grid grid-cols-2 gap-2">
-                  <button type="button" onclick="exportTtsManifest()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📋 تصدير قائمة الناقص</button>
-                  <button type="button" onclick="downloadEdgeTtsScript()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">🐍 تنزيل سكربت Python</button>
-                  <label class="col-span-2 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد ملفات MP3 (تحديد متعدد)<input type="file" accept="audio/mpeg,audio/*,.mp3" multiple onchange="handleImportTtsPack(event)" class="hidden" /></label>
-                </div>
-                <div id="ttsImportStatus" class="hidden p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] text-[11px] font-bold leading-relaxed"></div>
-              </div>
-
+              ${renderWifiSyncSettingsSubPage()}
               <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
                 <div class="flex items-center justify-between gap-2">
                   <div class="font-extrabold">🖥️ خادم TTS المحلي</div>
@@ -5379,28 +5385,41 @@ function renderSettings() {
                 </div>
                 <div id="localTtsBox" class="space-y-2.5">${renderLocalTtsBoxInner()}</div>
               </div>
+            </div>
+          </details>
 
-              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
-                <div class="font-extrabold">🔈 أصوات الجهاز</div>
-                <div id="voicePanel" class="space-y-3">${renderVoicePanelInner()}</div>
+          <details class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-indigo-500/30">
+            <summary class="cursor-pointer font-extrabold text-xs sm:text-sm">🎙️ أدوات الحزمة اليدوية (<span class="en-text">edge-tts</span> / استيراد <span class="en-text">MP3</span>)</summary>
+            <div class="pt-3 space-y-2.5">
+              <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">لتوليد الصوتيات خارج التطبيق واستيرادها دفعة واحدة إلى IndexedDB.</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="exportTtsManifest()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">📋 تصدير قائمة الناقص</button>
+                <button type="button" onclick="downloadEdgeTtsScript()" class="py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">🐍 تنزيل سكربت Python</button>
+                <label class="col-span-2 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold text-center cursor-pointer">📥 استيراد ملفات MP3 (تحديد متعدد)<input type="file" accept="audio/mpeg,audio/*,.mp3" multiple onchange="handleImportTtsPack(event)" class="hidden" /></label>
               </div>
+              <div id="ttsImportStatus" class="hidden p-2.5 rounded-xl bg-white dark:bg-[#131c2e] text-[11px] font-bold leading-relaxed"></div>
+            </div>
+          </details>
 
-              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
-                ${renderOffline()}
-              </div>
+          <details class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">
+            <summary class="cursor-pointer font-extrabold text-xs sm:text-sm">💾 قياسات وحماية التخزين</summary>
+            <div class="pt-3">
+              ${renderOffline()}
+            </div>
+          </details>
 
-              <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
-                <div class="flex items-center justify-between text-xs font-extrabold">
-                  <span>🔑 مفتاح Gemini API</span>
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
-                </div>
-                <div class="flex gap-2">
-                  <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs" />
-                  <button type="button" onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
-                </div>
-                <button type="button" onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح</button>
-                <div id="apiTestStatusBox" class="hidden"></div>
+          <details class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer font-extrabold text-xs sm:text-sm">
+              <span>🔑 مفتاح Gemini API</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">احتياطي</span>
+            </summary>
+            <div class="pt-3 space-y-2.5">
+              <div class="flex gap-2">
+                <input id="settingsApiKeyInput" type="${showApiKeyPlain?'text':'password'}" value="${escapeAttr(apiKey)}" oninput="apiKey=this.value.trim(); try{localStorage.setItem(LS_KEYS.apiKey, apiKey);}catch{}" placeholder="AQ... أو AIzaSy..." class="en-text flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs" />
+                <button type="button" onclick="showApiKeyPlain=!showApiKeyPlain; render()" class="px-3 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-bold">${showApiKeyPlain?'إخفاء':'إظهار'}</button>
               </div>
+              <button type="button" onclick="testApiKey()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">فحص المفتاح</button>
+              <div id="apiTestStatusBox" class="hidden"></div>
             </div>
           </details>
         </section>

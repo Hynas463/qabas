@@ -1129,18 +1129,20 @@ function renderVoiceBlock(accent, label) {
     return `<option value="${escapeAttr(voiceId(v))}" ${pref === voiceId(v) ? 'selected' : ''}>${escapeHtml(v.name)} — ${tag}</option>`;
   }).join('');
   return `
-    <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2">
+    <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] space-y-2.5">
       <div class="flex items-center justify-between gap-2">
-        <span class="font-extrabold">${label} <span class="en-text text-[10px] opacity-70">${accent}</span></span>
+        <span class="font-extrabold text-xs">${label} <span class="en-text text-[10px] opacity-70">${accent}</span></span>
         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${list.length ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'}">${list.length ? `${local} محلي • ${online} أونلاين` : 'لا توجد أصوات'}</span>
       </div>
-      ${list.length ? `
-        <select onchange="setVoicePref('${accent}', this.value)" class="en-text w-full px-2.5 py-2 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px]">
-          <option value="">تلقائي${auto ? ' — ' + escapeHtml(auto.name) : ''}</option>
-          ${opts}
-        </select>
-      ` : `<div class="text-[11px] text-rose-500 font-bold">لم يكتشف المتصفح أي صوت ${accent} على هذا الجهاز. اتبع الدليل أدناه ثم اضغط «تحديث القائمة».</div>`}
-      <button onclick="testVoice('${accent}')" class="w-full py-2 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-[11px] font-extrabold">🔈 جرّب صوت ${label}</button>
+      <div class="flex flex-col sm:flex-row gap-2">
+        ${list.length ? `
+          <select aria-label="اختيار صوت ${label}" onchange="setVoicePref('${accent}', this.value)" class="en-text flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold">
+            <option value="">تلقائي${auto ? ' — ' + escapeHtml(auto.name) : ''}</option>
+            ${opts}
+          </select>
+        ` : `<div class="flex-1 text-[11px] leading-relaxed text-rose-500 font-bold py-1">لم يكتشف المتصفح أي صوت ${accent} على هذا الجهاز. راجع دليل التنزيل أدناه ثم اضغط «تحديث القائمة».</div>`}
+        <button type="button" onclick="testVoice('${accent}')" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-600 dark:text-teal-400 text-xs font-extrabold shrink-0 transition">🔈 جرّب صوت ${label}</button>
+      </div>
     </div>`;
 }
 
@@ -1148,24 +1150,25 @@ function renderVoicePanelInner() {
   if (!('speechSynthesis' in window)) {
     return `<div class="text-xs text-rose-500 font-bold">هذا المتصفح لا يدعم Web Speech API.</div>`;
   }
+  const activeAccent = (settings && settings.dialect === 'en-GB') ? 'en-GB' : 'en-US';
+  const activeLabel = activeAccent === 'en-GB' ? 'بريطاني' : 'أمريكي';
   return `
-    ${renderVoiceBlock('en-GB', 'بريطاني')}
-    ${renderVoiceBlock('en-US', 'أمريكي')}
-    <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#94a3b8]">
-      <span>إجمالي الأصوات المكتشفة: <b class="en-text">${webVoices.length}</b> • الاتصال: ${navigator.onLine ? 'متصل (تُستخدم الأصوات الطبيعية الأونلاين إن وُجدت)' : 'غير متصل (الأصوات المحلية فقط)'}</span>
-      <button onclick="ensureWebVoices(600).then(updateVoicePanel); showToast('تم تحديث قائمة الأصوات')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold shrink-0">تحديث القائمة</button>
+    ${renderVoiceBlock(activeAccent, activeLabel)}
+    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-[#94a3b8]">
+      <span>الأصوات المكتشفة: <b class="en-text">${webVoices.length}</b> • ${navigator.onLine ? 'متصل (أونلاين + محلي)' : 'أوفلاين (محلي فقط)'}</span>
+      <button type="button" onclick="ensureWebVoices(600).then(updateVoicePanel); showToast('تم تحديث قائمة الأصوات')" class="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold shrink-0">تحديث القائمة</button>
     </div>
     <details class="rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] p-3 text-[11px] leading-relaxed">
-      <summary class="font-extrabold cursor-pointer">📘 كيف أنزّل حزمة الصوت البريطاني (en-GB)؟</summary>
+      <summary class="font-extrabold cursor-pointer py-0.5">📘 كيف أنزّل حزمة الصوت؟</summary>
       <div class="mt-2 space-y-2 text-slate-600 dark:text-slate-300">
         <div><b>Windows 10/11 مع Edge:</b>
-          <div>١) الإعدادات ← الوقت واللغة ← اللغة والمنطقة ← «إضافة لغة» ← English (United Kingdom).</div>
-          <div>٢) من خيارات اللغة نزّل «الكلام/Speech» (أو الإعدادات ← الوقت واللغة ← الكلام ← إدارة الأصوات ← إضافة أصوات ← English UK).</div>
+          <div>١) الإعدادات ← الوقت واللغة ← اللغة والمنطقة ← «إضافة لغة» ← English (United Kingdom) أو English (United States).</div>
+          <div>٢) من خيارات اللغة نزّل «الكلام/Speech» (أو الإعدادات ← الوقت واللغة ← الكلام ← إدارة الأصوات ← إضافة أصوات).</div>
           <div>٣) أغلق Edge تماماً وأعد فتحه ثم اضغط «تحديث القائمة». عند وجود إنترنت قد تظهر أيضاً أصوات «Online (Natural)» الأعلى جودة، وهي لا تعمل أوفلاين.</div>
         </div>
         <div><b>Android مع Chrome (Tecno):</b>
           <div>١) الإعدادات ← اللغات والإدخال (أو ابحث عن «تحويل النص إلى كلام») ← المحرّك المفضّل: Google Speech Services.</div>
-          <div>٢) اضغط ⚙ بجانبه ← «تثبيت بيانات الصوت» ← English (United Kingdom) ← نزّل صوتاً (يفضّل ما يُعرض كصوت محلي).</div>
+          <div>٢) اضغط ⚙ بجانبه ← «تثبيت بيانات الصوت» ← اختر English (United Kingdom) أو (United States) ← نزّل صوتاً محلياً.</div>
           <div>٣) أعد تشغيل Chrome ثم «تحديث القائمة». قد تختلف أسماء القوائم قليلاً في واجهة HiOS.</div>
         </div>
         <div class="opacity-80">إن بقيت الجودة غير مرضية: استخدم حزمة MP3 من اللابتوب (الأرشيف والاستيراد) فهي أوضح وتعمل أوفلاين بنفس الجودة على الجهازين.</div>
@@ -1248,6 +1251,42 @@ async function fetchLocalDiskAudioIndex(force = false) {
   }
 }
 
+const DEV_TTS_ACCENT_STORAGE_KEY = 'qabas_dev_tts_accent_v1';
+
+function getDevTtsAccent() {
+  try {
+    const saved = String(localStorage.getItem(DEV_TTS_ACCENT_STORAGE_KEY) || '').trim();
+    if (saved === 'en-GB' || saved === 'en-US' || saved === 'both') return saved;
+  } catch {}
+  return (settings && settings.dialect === 'en-US') ? 'en-US' : 'en-GB';
+}
+
+function getDevTtsAccentLabel(mode = getDevTtsAccent()) {
+  if (mode === 'both') return 'كلاهما';
+  return mode === 'en-US' ? 'en-US' : 'en-GB';
+}
+
+function setDevTtsAccent(mode) {
+  const clean = (mode === 'en-GB' || mode === 'en-US' || mode === 'both') ? mode : 'en-GB';
+  try { localStorage.setItem(DEV_TTS_ACCENT_STORAGE_KEY, clean); } catch {}
+  updateLocalTtsBox();
+}
+
+function countLocalDiskAudioForSelection(selection = getDevTtsAccent()) {
+  if (selection === 'both') {
+    const gb = countLocalDiskAudioForAccent('en-GB');
+    const us = countLocalDiskAudioForAccent('en-US');
+    return {
+      total: gb.total + us.total,
+      cached: gb.cached + us.cached,
+      missing: gb.missing + us.missing,
+      accent: 'both',
+      source: gb.source
+    };
+  }
+  return countLocalDiskAudioForAccent(selection);
+}
+
 async function syncLocalDiskAudioState() {
   if (!settings.localTtsEnabled) { showToast('فعّل الخادم المحلي من الإعدادات أولاً'); return; }
   const ok = await checkLocalTts(true);
@@ -1255,8 +1294,9 @@ async function syncLocalDiskAudioState() {
   await fetchLocalDiskAudioIndex(true);
   if (typeof refreshTtsCacheIndex === 'function') refreshTtsCacheIndex();
   updateLocalTtsBox();
-  const st = countLocalDiskAudioForAccent(settings.dialect);
-  showToast(`تمت المزامنة من القرص (${st.accent}): ${st.cached} محفوظ • ${st.missing} ناقص ✓`, 3500);
+  const sel = getDevTtsAccent();
+  const st = countLocalDiskAudioForSelection(sel);
+  showToast(`تمت المزامنة من القرص (${getDevTtsAccentLabel(sel)}): ${st.cached} محفوظ • ${st.missing} ناقص ✓`, 3500);
 }
 
 async function checkLocalTts(force = false) {
@@ -1327,14 +1367,15 @@ function renderLocalTtsBoxInner() {
     : localTts.ok === true ? ['متصل ✓', 'bg-emerald-500/15 text-emerald-500']
     : localTts.ok === false ? ['غير متاح', 'bg-rose-500/15 text-rose-500']
     : ['لم يُفحص بعد', 'bg-amber-500/15 text-amber-500'];
-  const diskStats = (localTts.ok === true) ? countLocalDiskAudioForAccent(settings.dialect) : null;
+  const devAccent = getDevTtsAccent();
+  const diskStats = (localTts.ok === true) ? countLocalDiskAudioForSelection(devAccent) : null;
   return `
     <div class="flex items-center justify-between gap-2">
       <span class="en-text text-[11px] opacity-80">${LOCAL_TTS_URL}</span>
       <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${st[1]}">● ${st[0]}</span>
     </div>
     ${localTts.info ? `<div class="text-[11px] text-slate-500 dark:text-[#94a3b8]">${escapeHtml(localTts.info)}</div>` : ''}
-    ${diskStats ? `<div class="text-[11px] font-bold text-slate-600 dark:text-[#cbd5e1]">ملفات القرص (${escapeHtml(diskStats.accent)}): <span class="text-emerald-500">${diskStats.cached} محفوظ</span> • <span class="text-amber-500">${diskStats.missing} ناقص</span> / ${diskStats.total}</div>` : ''}
+    ${diskStats ? `<div class="text-[11px] font-bold text-slate-600 dark:text-[#cbd5e1]">ملفات القرص (${escapeHtml(getDevTtsAccentLabel(devAccent))}): <span class="text-emerald-500">${diskStats.cached} محفوظ</span> • <span class="text-amber-500">${diskStats.missing} ناقص</span> / ${diskStats.total}</div>` : ''}
     <div class="grid grid-cols-2 gap-2">
       <button onclick="checkLocalTts(true).then(ok => showToast(ok ? 'الخادم المحلي يعمل ✓' : 'الخادم المحلي غير متاح'))" class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">فحص الخادم المحلي</button>
       <button onclick="settings.localTtsEnabled=!settings.localTtsEnabled; persistSettings(); updateLocalTtsBox()" class="py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">${on ? 'تعطيل الاستخدام' : 'تفعيل الاستخدام'}</button>
@@ -1357,11 +1398,25 @@ function updateLocalTtsBox() {
     ownerBadge.textContent = isConnected ? '● متصل' : 'محلي فقط';
     ownerBadge.className = `text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isConnected ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-slate-500/15 text-slate-400'}`;
   }
+  const devAccent = getDevTtsAccent();
+  const devAccentLabel = getDevTtsAccentLabel(devAccent);
+  const toggleWrap = document.getElementById('devTtsAccentToggle');
+  if (toggleWrap) {
+    toggleWrap.querySelectorAll('button[data-dev-tts-accent]').forEach(btn => {
+      const isActive = btn.getAttribute('data-dev-tts-accent') === devAccent;
+      btn.className = `min-h-[36px] py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold transition ${isActive ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-slate-300'}`;
+    });
+  }
+  const badgeEl = document.getElementById('devTtsAccentBadge');
+  if (badgeEl) badgeEl.textContent = devAccentLabel;
+  const startBtn = document.getElementById('btnStartLocalBatchTts');
+  if (startBtn) startBtn.textContent = `⚡ توليد الناقص (${devAccentLabel})`;
+
   const tEl = document.getElementById('ownerAudioTotal');
   const cEl = document.getElementById('ownerAudioCached');
   const mEl = document.getElementById('ownerAudioMissing');
   if (tEl || cEl || mEl) {
-    const st = countLocalDiskAudioForAccent(settings.dialect);
+    const st = countLocalDiskAudioForSelection(devAccent);
     if (tEl) tEl.textContent = String(st.total);
     if (cEl) cEl.textContent = String(st.cached);
     if (mEl) mEl.textContent = String(st.missing);
@@ -1384,8 +1439,12 @@ async function startLocalBatchTts(opts = {}) {
   };
   if (!settings.localTtsEnabled) { showToast('فعّل الخادم المحلي من الإعدادات أولاً'); return; }
   if (!db) { showToast('IndexedDB غير متاح في هذا المتصفح'); return; }
-  const accent = settings.dialect;
-  if (forceRegenerate && !confirm(`هل تريد إعادة توليد كل المقاطع (${accent}) قسرياً واستبدالها على القرص وفي الكاش؟`)) return;
+  const selectedMode = (opts && (opts.accent === 'en-GB' || opts.accent === 'en-US' || opts.accent === 'both'))
+    ? opts.accent
+    : getDevTtsAccent();
+  const accents = selectedMode === 'both' ? ['en-GB', 'en-US'] : [selectedMode];
+  const modeLabel = getDevTtsAccentLabel(selectedMode);
+  if (forceRegenerate && !confirm(`هل تريد إعادة توليد كل المقاطع (${modeLabel}) قسرياً واستبدالها على القرص وفي الكاش؟`)) return;
   setMsg('جارٍ فحص الخادم المحلي وملفات القرص…');
   if (!(await checkLocalTts(true))) {
     setMsg(`الخادم المحلي غير متاح على ${LOCAL_TTS_URL} — شغّل start_qabas_server.bat ثم أعد المحاولة.`);
@@ -1393,60 +1452,74 @@ async function startLocalBatchTts(opts = {}) {
   }
   const diskReady = await fetchLocalDiskAudioIndex(true);
   const allTargets = getAllTtsTargets();
-  const todo = forceRegenerate
-    ? allTargets
-    : allTargets.filter(t => diskReady
-        ? !hasLocalDiskAudio(t.cardId, accent)
-        : !ttsCachedKeys.has(buildTtsCacheKey(t.cardId, accent, t.text)));
-  if (!todo.length) {
+  const queues = accents.map(acc => ({
+    accent: acc,
+    todo: forceRegenerate
+      ? allTargets
+      : allTargets.filter(t => diskReady
+          ? !hasLocalDiskAudio(t.cardId, acc)
+          : !ttsCachedKeys.has(buildTtsCacheKey(t.cardId, acc, t.text)))
+  }));
+  const totalTodo = queues.reduce((sum, q) => sum + q.todo.length, 0);
+  if (!totalTodo) {
     updateLocalTtsBox();
-    setMsg(`كل المقاطع (${accent}) موجودة على القرص ✓`, accent);
+    accents.forEach(acc => setMsg(`كل المقاطع (${acc}) موجودة على القرص ✓`, acc));
     return;
   }
   localBatch.running = true; localBatch.cancel = false;
-  const diskKeys = ensureLocalDiskKeys()[accent];
-  let ok = 0, fail = 0, consecutive = 0, aborted = false;
-  for (let i = 0; i < todo.length; i++) {
-    if (localBatch.cancel) break;
-    const t = todo[i];
-    const cleanText = String(t.text).trim();
-    const res = await fetchLocalTtsBlob(cleanText, accent, '', { cardId: t.cardId, saveToDisk: true });
-    if (res.ok && res.blob) {
-      const cacheKey = buildTtsCacheKey(t.cardId, accent, cleanText);
-      const saved = await idbPutTtsCache({
-        key: cacheKey,
-        cardId: t.cardId,
-        accent,
-        text: cleanText,
-        blob: res.blob,
-        size: res.blob.size,
-        createdAt: new Date().toISOString(),
-        source: 'local-server'
-      });
-      if (saved) {
-        ttsCachedKeys.add(cacheKey);
-        if (diskKeys) {
-          diskKeys.add(String(t.cardId));
-          diskKeys.add(sanitizeLocalAudioCardId(t.cardId));
-        }
-        ok++; consecutive = 0;
-      } else { fail++; }
-    } else {
-      fail++; consecutive++;
-      if (consecutive >= 3) { aborted = true; break; }
+  let totalOk = 0, aborted = false;
+  for (const q of queues) {
+    if (localBatch.cancel || aborted) break;
+    const accent = q.accent;
+    const todo = q.todo;
+    if (!todo.length) {
+      setMsg(`كل المقاطع (${accent}) موجودة على القرص ✓`, accent);
+      continue;
     }
-    setMsg(`جارٍ التوليد (${accent})… ${i + 1} / ${todo.length} • نجح ${ok} • فشل ${fail}`, accent);
+    const diskKeys = ensureLocalDiskKeys()[accent];
+    let ok = 0, fail = 0, consecutive = 0;
+    for (let i = 0; i < todo.length; i++) {
+      if (localBatch.cancel) break;
+      const t = todo[i];
+      const cleanText = String(t.text).trim();
+      const res = await fetchLocalTtsBlob(cleanText, accent, '', { cardId: t.cardId, saveToDisk: true });
+      if (res.ok && res.blob) {
+        const cacheKey = buildTtsCacheKey(t.cardId, accent, cleanText);
+        const saved = await idbPutTtsCache({
+          key: cacheKey,
+          cardId: t.cardId,
+          accent,
+          text: cleanText,
+          blob: res.blob,
+          size: res.blob.size,
+          createdAt: new Date().toISOString(),
+          source: 'local-server'
+        });
+        if (saved) {
+          ttsCachedKeys.add(cacheKey);
+          if (diskKeys) {
+            diskKeys.add(String(t.cardId));
+            diskKeys.add(sanitizeLocalAudioCardId(t.cardId));
+          }
+          ok++; totalOk++; consecutive = 0;
+        } else { fail++; }
+      } else {
+        fail++; consecutive++;
+        if (consecutive >= 3) { aborted = true; break; }
+      }
+      setMsg(`جارٍ التوليد (${accent})… ${i + 1} / ${todo.length} • نجح ${ok} • فشل ${fail}`, accent);
+    }
+    setMsg(`${aborted ? 'توقّف بعد 3 إخفاقات متتالية' : localBatch.cancel ? 'تم الإيقاف' : 'اكتمل'}: ${ok} محفوظ • ${fail} فشل • (${accent})`, accent);
   }
   localBatch.running = false;
-  if (ok > 0) {
+  if (totalOk > 0) {
     try { await fetch(LOCAL_TTS_URL + '/audio/reindex', { method: 'POST' }); } catch {}
   }
   await fetchLocalDiskAudioIndex(true);
   refreshTtsCacheIndex();
   checkStorageStatus(false);
   updateLocalTtsBox();
-  setMsg(`${aborted ? 'توقّف بعد 3 إخفاقات متتالية' : localBatch.cancel ? 'تم الإيقاف' : 'اكتمل'}: ${ok} محفوظ • ${fail} فشل • (${accent})`, accent);
-  showToast(ok ? `تم حفظ ${ok} مقطع على القرص والكاش ✓` : 'لم يُحفظ أي مقطع', 3500);
+  showToast(totalOk ? `تم حفظ ${totalOk} مقطع على القرص والكاش ✓` : 'لم يُحفظ أي مقطع', 3500);
 }
 
 const TTSEngine = {
