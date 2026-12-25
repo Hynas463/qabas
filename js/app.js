@@ -6821,6 +6821,66 @@ function openLinkedWordCard(wordId) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
+function openLinkedArchiveCard(sec, itemId) {
+  if (!itemId) return;
+  if (sec === 'words') {
+    openLinkedWordCard(itemId);
+    return;
+  }
+  const found = (typeof getArchiveItemById === 'function') ? getArchiveItemById(itemId) : null;
+  const targetSec = (found && found.sec) ? found.sec : sec;
+  const item = found ? found.item : (Array.isArray(items?.[targetSec]) ? items[targetSec].find(x => x && String(x.id) === String(itemId)) : null);
+  if (!item) {
+    showToast('تعذّر العثور على البطاقة المرتبطة.');
+    return;
+  }
+  if (targetSec === 'words') {
+    openLinkedWordCard(item.id);
+    return;
+  }
+
+  closeWordPopover();
+  stopAutoListen();
+  stopDialogueSequence(false);
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
+  if (typeof TTSEngine !== 'undefined' && TTSEngine && typeof TTSEngine.stop === 'function') {
+    TTSEngine.stop();
+  }
+
+  settingsSubPage = null;
+  returnToSettings = false;
+
+  if (targetSec === 'dialogues') {
+    currentView = 'section';
+    currentSection = 'dialogues';
+    currentSectionTab = 'study';
+    activeDialogueGroup = (typeof resolveDialogueGroup === 'function') ? resolveDialogueGroup(item) : (item.group || null);
+    activeDialogueId = item.id;
+    studySession = { active: false, sec: 'dialogues', group: '', topic: '', order: studyOrder, queueIds: [], idx: 0 };
+  } else {
+    const resolvedGroup = (typeof resolveSentenceGroup === 'function') ? resolveSentenceGroup(item) : (item.group || '');
+    const sentTopic = String(item.topic || 'عام').trim() || 'عام';
+    currentView = 'section';
+    currentSection = 'sentences';
+    currentSectionTab = 'study';
+    studyModeView = 'topics';
+    activeDialogueId = null;
+    studySession = {
+      active: true,
+      sec: 'sentences',
+      group: resolvedGroup || '',
+      topic: sentTopic,
+      order: studyOrder,
+      queueIds: [item.id],
+      idx: 0
+    };
+  }
+
+  pushNavState();
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
 function initLinkedWordDelegation() {
   if (_linkedWordDelegationBound) return;
   _linkedWordDelegationBound = true;

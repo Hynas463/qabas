@@ -801,6 +801,12 @@ let _wordByIdMap = null;
 let _wordLookupRef = null;
 let _wordLookupLen = -1;
 
+let _archiveByIdMap = null;
+let _archiveIndexSig = '';
+let _archiveSentsRef = null;
+let _archiveWordsRef = null;
+let _archiveDlgsRef = null;
+
 function invalidateSentenceWordIndex() {
   _sentenceWordIndex = null;
   _sentenceByIdMap = null;
@@ -810,6 +816,11 @@ function invalidateSentenceWordIndex() {
   _wordByIdMap = null;
   _wordLookupRef = null;
   _wordLookupLen = -1;
+  _archiveByIdMap = null;
+  _archiveIndexSig = '';
+  _archiveSentsRef = null;
+  _archiveWordsRef = null;
+  _archiveDlgsRef = null;
 }
 
 function tokenizeSentenceWords(text) {
@@ -1181,6 +1192,84 @@ function renderInteractiveEnglishText(text) {
   }
   if (lastIdx < raw.length) {
     out += escapeHtml(raw.slice(lastIdx));
+  }
+  return out;
+}
+
+/*************************************************************************
+ * LIVE CARD LINKING (Phase 3) — GRAMMAR LESSONS -> ARCHIVE ITEMS
+ *************************************************************************/
+function ensureArchiveByIdMap() {
+  const sents = Array.isArray(items?.sentences) ? items.sentences : [];
+  const words = Array.isArray(items?.words) ? items.words : [];
+  const dlgs = Array.isArray(items?.dialogues) ? items.dialogues : [];
+  const sig = `${sents.length}:${words.length}:${dlgs.length}`;
+  if (
+    _archiveByIdMap &&
+    _archiveIndexSig === sig &&
+    _archiveSentsRef === sents &&
+    _archiveWordsRef === words &&
+    _archiveDlgsRef === dlgs
+  ) {
+    return _archiveByIdMap;
+  }
+  const map = new Map();
+  const sources = [
+    ['sentences', sents],
+    ['words', words],
+    ['dialogues', dlgs]
+  ];
+  for (let s = 0; s < sources.length; s++) {
+    const sec = sources[s][0];
+    const list = sources[s][1];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || it.id == null) continue;
+      const key = String(it.id).trim();
+      if (key && !map.has(key)) {
+        map.set(key, { sec, item: it });
+      }
+    }
+  }
+  _archiveByIdMap = map;
+  _archiveIndexSig = sig;
+  _archiveSentsRef = sents;
+  _archiveWordsRef = words;
+  _archiveDlgsRef = dlgs;
+  return map;
+}
+
+function getArchiveItemById(itemId) {
+  if (itemId == null) return null;
+  const key = String(itemId).trim();
+  if (!key) return null;
+  const map = ensureArchiveByIdMap();
+  return map.get(key) || null;
+}
+
+function getLinkedArchiveItemsForGrammar(grammarItem, limit = 5) {
+  if (!grammarItem || !Array.isArray(grammarItem.linkedIds) || !grammarItem.linkedIds.length) {
+    return [];
+  }
+  const cap = (typeof limit === 'number' && Number.isFinite(limit) && limit > 0)
+    ? Math.floor(limit)
+    : 5;
+  const map = ensureArchiveByIdMap();
+  if (!map.size) return [];
+
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < grammarItem.linkedIds.length; i++) {
+    if (out.length >= cap) break;
+    const rawId = grammarItem.linkedIds[i];
+    if (rawId == null) continue;
+    const key = String(rawId).trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const entry = map.get(key);
+    if (entry && entry.item) {
+      out.push(entry);
+    }
   }
   return out;
 }

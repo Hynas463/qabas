@@ -811,6 +811,57 @@ function renderGrammarRunnerInner(runner) {
   `;
 }
 
+function renderGrammarLinkedArchiveHtml(lesson, limit = 5) {
+  if (!lesson || typeof getLinkedArchiveItemsForGrammar !== 'function') return '';
+  const linked = getLinkedArchiveItemsForGrammar(lesson, limit);
+  if (!linked.length) return '';
+
+  const typeLabels = {
+    words: 'كلمة',
+    dialogues: 'محادثة'
+  };
+
+  return `
+    <div class="qabas-related-box space-y-2 text-right" data-grammar-linked-id="${escapeAttr(lesson.id)}">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">أمثلة مرتبطة من أرشيفك (${linked.length})</span>
+      </div>
+      <div class="space-y-1.5">
+        ${linked.map(({ sec, item }) => {
+          const isDialogue = sec === 'dialogues';
+          const enText = isDialogue
+            ? String(item.title || (Array.isArray(item.lines) && item.lines[0]?.en) || '').trim()
+            : String(item.en || '').trim();
+          const arText = isDialogue
+            ? String(item.arabicTitle || (Array.isArray(item.lines) && item.lines[0]?.ar) || '').trim()
+            : ((typeof resolveCardMeanings === 'function')
+              ? (resolveCardMeanings(item).primary.msa || resolveCardMeanings(item).primary.iraqi || '')
+              : String(item.msa || item.iraqi || '').trim());
+          const enHtml = (sec !== 'words' && typeof renderInteractiveEnglishText === 'function')
+            ? renderInteractiveEnglishText(enText)
+            : escapeHtml(enText);
+          const badge = typeLabels[sec] || '';
+          return `
+            <div class="qabas-related-item flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex items-center gap-1.5 justify-end" dir="ltr">
+                  <div class="en-text text-xs font-medium text-slate-800 dark:text-slate-100 leading-relaxed text-left flex-1 min-w-0">${enHtml}</div>
+                  ${badge ? `<span dir="rtl" class="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] text-[10px] font-bold text-slate-500 dark:text-slate-300 shrink-0">${escapeHtml(badge)}</span>` : ''}
+                </div>
+                ${arText ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">${escapeHtml(arText)}</div>` : ''}
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                ${enText ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(enText)}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold" title="استماع" aria-label="استماع">🔊</button>` : ''}
+                <button type="button" data-open-sec="${escapeAttr(sec)}" data-open-id="${escapeAttr(item.id)}" onclick="openLinkedArchiveCard(this.getAttribute('data-open-sec'), this.getAttribute('data-open-id'))" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 text-xs font-extrabold transition" title="فتح البطاقة" aria-label="فتح البطاقة">↗</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function renderGrammarLessonCardInner(lesson) {
   const exRows = [
     { key: 'positive', label: '✓ إثبات', cls: 'is-pos', data: lesson.examples?.positive },
@@ -852,6 +903,8 @@ function renderGrammarLessonCardInner(lesson) {
           ⚠ <span class="font-extrabold">تنبيه:</span> ${escapeHtml(lesson.noteAr)}
         </div>
       ` : ''}
+
+      ${renderGrammarLinkedArchiveHtml(lesson, 5)}
 
       <button type="button" onclick="startGrammarLessonDrills('${escapeAttr(lesson.id)}')" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-sm font-extrabold shadow-sm active:scale-[0.99] transition">
         ابدأ تمرين سريع (3 أسئلة)
