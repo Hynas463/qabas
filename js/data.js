@@ -593,7 +593,10 @@ let settings = Object.assign({
   voicePref: { 'en-US': '', 'en-GB': '' },
   localTtsEnabled: true,
   dictationIgnorePunctuation: true,
-  dictationScopeMode: 'all'
+  dictationScopeMode: 'all',
+  dialogueHintMode: 'full',
+  dictationHintMode: 'full',
+  includeGrammarInReview: false
 }, safeJsonGet(LS_KEYS.settings, {}));
 let stats = Object.assign({
   streak: 1,
@@ -624,6 +627,7 @@ let activeDialogueTab = 'scene'; // scene, lines, words, phrases, focus
 let shadowingTarget = 'none';
 let roleplayHideText = false; // false = إظهار نصّي (default), true = إخفاء نصّي
 let revealedShadowLines = new Set();
+let revealedDialogueHintLines = new Set();
 let speechEvalState = { activeKey: '', listening: false, recording: false, results: {} };
 let roleplaySessionState = { dlgId: '', scores: {}, showSummary: false, weakQueue: null };
 let dialogueSeqState = { playing: false, paused: false, waitingForRoleplay: false, dlgId: '', lineIdx: -1, runId: 0 };
@@ -1273,6 +1277,61 @@ function renderInteractiveEnglishText(text) {
     out += escapeHtml(raw.slice(lastIdx));
   }
   return out;
+}
+
+function normalizeHintMode(mode) {
+  return (mode === 'first_word' || mode === 'hidden') ? mode : 'full';
+}
+
+function formatTextByHintMode(text, mode) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return '';
+  const m = normalizeHintMode(mode);
+  if (m === 'full') return escapeHtml(raw);
+  if (m === 'hidden') {
+    return '<span class="qabas-hint-hidden" aria-label="نص مخفي">•••••</span>';
+  }
+  const wordRe = /[A-Za-z0-9\u00C0-\u024F]+(?:['’\-][A-Za-z0-9\u00C0-\u024F]+)*/g;
+  let out = '';
+  let lastIdx = 0;
+  let wordCount = 0;
+  let match;
+  while ((match = wordRe.exec(raw)) !== null) {
+    const start = match.index;
+    const matched = match[0];
+    const end = start + matched.length;
+    if (start > lastIdx) {
+      out += escapeHtml(raw.slice(lastIdx, start));
+    }
+    if (wordCount === 0) {
+      out += escapeHtml(matched);
+    } else {
+      out += '<span class="qabas-hint-blank">_____</span>';
+    }
+    wordCount += 1;
+    lastIdx = end;
+  }
+  if (lastIdx < raw.length) {
+    out += escapeHtml(raw.slice(lastIdx));
+  }
+  return out;
+}
+
+function renderHintLadderHtml(activeMode, handlerName) {
+  const cur = normalizeHintMode(activeMode);
+  const safeFn = String(handlerName || '').replace(/[^A-Za-z0-9_$.]/g, '');
+  const opts = [
+    ['full', 'كامل'],
+    ['first_word', 'الكلمة الأولى'],
+    ['hidden', 'مخفي']
+  ];
+  return `
+    <div class="qabas-hint-ladder" role="group" aria-label="تدرّج التلميحات">
+      ${opts.map(([k, lbl]) => `
+        <button type="button" data-hint-mode="${k}" onclick="${safeFn}('${k}')" aria-pressed="${cur === k ? 'true' : 'false'}" class="qabas-hint-btn ${cur === k ? 'is-active' : ''}">${lbl}</button>
+      `).join('')}
+    </div>
+  `;
 }
 
 /*************************************************************************

@@ -2715,6 +2715,9 @@ function renderReviewSessionPicker() {
       <div class="flex items-center gap-2 flex-wrap">
         <button type="button" onclick="toggleReviewLeechFilter(false)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
         <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (${leechCount})</button>
+        ${typeof isGrammarInReviewEnabled === 'function' ? `
+          <button type="button" id="btnPickerGrammarReview" onclick="toggleIncludeGrammarInReview()" aria-pressed="${isGrammarInReviewEnabled() ? 'true' : 'false'}" class="mr-auto px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isGrammarInReviewEnabled() ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}" title="إدراج دروس القواعد ضمن المراجعة المتباعدة (FSRS)">📐 القواعد ${isGrammarInReviewEnabled() ? '✓' : ''}</button>
+        ` : ''}
       </div>
 
       <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl ${isLeechFilter ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'} flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
@@ -4448,6 +4451,23 @@ function toggleRevealShadowLine(lineIdx) {
   render();
 }
 
+function getDialogueHintMode() {
+  return typeof normalizeHintMode === 'function' ? normalizeHintMode(settings.dialogueHintMode) : 'full';
+}
+
+function setDialogueHintMode(mode) {
+  settings.dialogueHintMode = typeof normalizeHintMode === 'function' ? normalizeHintMode(mode) : 'full';
+  revealedDialogueHintLines.clear();
+  persistSettings();
+  render();
+}
+
+function toggleRevealDialogueHintLine(lineIdx) {
+  if (revealedDialogueHintLines.has(lineIdx)) revealedDialogueHintLines.delete(lineIdx);
+  else revealedDialogueHintLines.add(lineIdx);
+  render();
+}
+
 function stopDialogueSequence(shouldRender = false) {
   cancelRoleplayTimers();
   const wasActive = dialogueSeqState.playing || dialogueSeqState.paused || dialogueSeqState.waitingForRoleplay;
@@ -4771,6 +4791,7 @@ function renderDialogueDetail(id) {
     `;
   } else if (activeDialogueTab === 'lines') {
     const lines = d.lines || [];
+    const dlgHintMode = getDialogueHintMode();
     const isSeqPlaying = dialogueSeqState.playing && dialogueSeqState.dlgId === d.id;
     const isSeqPaused = dialogueSeqState.paused && dialogueSeqState.dlgId === d.id;
     const isWaitingRoleplay = dialogueSeqState.waitingForRoleplay && dialogueSeqState.dlgId === d.id;
@@ -4831,6 +4852,14 @@ function renderDialogueDetail(id) {
         <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate === 0.75 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${speechRate === 0.75 ? '0.75x' : '1x'}</button>
       </div>
 
+      <!-- Hint Ladder (تدرّج التلميحات) -->
+      ${typeof renderHintLadderHtml === 'function' ? `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-[11px] font-bold text-slate-400">💡 التلميح:</span>
+          ${renderHintLadderHtml(dlgHintMode, 'setDialogueHintMode')}
+        </div>
+      ` : ''}
+
       <!-- Chat-App Message Bubbles (Alternating sides in RTL) -->
       <div class="space-y-3 py-1">
         ${lines.map((l, idx) => {
@@ -4840,6 +4869,13 @@ function renderDialogueDetail(id) {
           const isLeftSide = sIdx % 2 === 1;
           const isRoleLine = shadowingTarget === code;
           const isBlurred = isRoleLine && roleplayHideText && !revealedShadowLines.has(idx);
+          const isHintRevealed = revealedDialogueHintLines.has(idx);
+          const effectiveHintMode = isHintRevealed ? 'full' : dlgHintMode;
+          const lineEnHtml = isBlurred
+            ? escapeHtml(l.en)
+            : (effectiveHintMode === 'full'
+                ? (typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(l.en) : escapeHtml(l.en))
+                : (typeof formatTextByHintMode === 'function' ? formatTextByHintMode(l.en, effectiveHintMode) : escapeHtml(l.en)));
           const isActiveLine = (isSeqPlaying || isSeqPaused) && dialogueSeqState.lineIdx === idx;
           const isRoleTurnNow = isWaitingRoleplay && dialogueSeqState.lineIdx === idx;
           const lineCardId = `${d.id}_L${idx}`;
@@ -4866,9 +4902,12 @@ function renderDialogueDetail(id) {
                     ${isRoleLine ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-extrabold">دورك</span>` : ''}
                     <span data-cache-dot-id="${escapeAttr(lineCardId)}" data-cache-dot-text="${escapeAttr(l.en)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>
                   </div>
-                  <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع بصوت الشخصية">🔊</button>
+                  <div class="flex items-center gap-1 shrink-0">
+                    ${!isBlurred && dlgHintMode !== 'full' ? `<button type="button" onclick="event.stopPropagation(); toggleRevealDialogueHintLine(${idx})" class="qabas-hint-reveal-btn" title="${isHintRevealed ? 'إخفاء السطر مجدداً' : 'كشف السطر مؤقتاً'}">${isHintRevealed ? '🙈 إخفاء' : '👁 كشف'}</button>` : ''}
+                    <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع بصوت الشخصية">🔊</button>
+                  </div>
                 </div>
-                <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${!isBlurred && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(l.en) : escapeHtml(l.en)}</div>
+                <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${lineEnHtml}</div>
                 ${mainAr ? `<div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200 ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(mainAr)}</div>` : ''}
                 ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold ${isBlurred ? 'shadow-blur' : ''}">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
                 ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
