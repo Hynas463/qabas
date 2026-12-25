@@ -372,6 +372,39 @@ html.dark .qabas-word-example {
   border-color: #24324a;
 }
 
+/* Live Card Linking — Related Archive Sentences */
+.qabas-related-box {
+  padding: 10px;
+  border-radius: 12px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+html.dark .qabas-related-box {
+  background-color: #0f172a;
+  border-color: #24324a;
+}
+.qabas-related-item {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+html.dark .qabas-related-item {
+  background-color: #131c2e;
+  border-color: #24324a;
+}
+.qabas-rel-mark {
+  background-color: rgba(20, 184, 166, 0.22);
+  color: #0f766e;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-weight: 800;
+}
+html.dark .qabas-rel-mark {
+  background-color: rgba(45, 212, 191, 0.22);
+  color: #5eead4;
+}
+
 /* Segmented toggle (Words: Topic vs Level) */
 .qabas-seg-toggle {
   display: grid;

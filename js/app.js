@@ -4261,6 +4261,8 @@ function renderStudyCard(sec, item, inSession = false) {
         </div>
       ` : ''}
 
+      ${sec === 'words' && typeof renderRelatedSentencesHtml === 'function' ? renderRelatedSentencesHtml(item, 3) : ''}
+
       ${item.examples && item.examples.length ? `
         <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] space-y-2">
           ${item.examples.map((ex, exIdx) => {

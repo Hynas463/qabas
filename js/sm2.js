@@ -682,6 +682,7 @@ function renderReviewUI(scope) {
                 <button type="button" data-tts-id="${escapeAttr(`${item.id}_wex`)}" data-tts-text="${escapeAttr(String(item.example).trim())}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للمثال">🔊</button>
               </div>
             ` : ''}
+            ${sec === 'words' && typeof renderRelatedSentencesHtml === 'function' ? renderRelatedSentencesHtml(item, 3) : ''}
             ${item.note ? `<div class="text-xs text-slate-400 pt-1">💡 ${escapeHtml(item.note)}</div>` : ''}
           </div>
         ` : `<button type="button" onclick="flipReviewCard(true)" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">إظهار الإجابة</button>`}

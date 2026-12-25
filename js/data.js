@@ -771,8 +771,311 @@ function persistCustomSessions() { safeJsonSet(LS_KEYS.customSessions, customSes
 function persistInstalledPacks() { safeJsonSet(LS_KEYS.installedPacks, installedPacks); }
 function persistSupabaseSyncState() { safeJsonSet(LS_KEYS.supabaseSync, supabaseSyncState); }
 
-function persistItems() { safeJsonSet(LS_KEYS.items, items); }
+function persistItems() {
+  safeJsonSet(LS_KEYS.items, items);
+  if (typeof invalidateSentenceWordIndex === 'function') invalidateSentenceWordIndex();
+}
 function persistProgress() { safeJsonSet(LS_KEYS.progress, progressMap); }
 function persistSettings() { safeJsonSet(LS_KEYS.settings, settings); }
 function persistStats() { safeJsonSet(LS_KEYS.stats, stats); }
+
+/*************************************************************************
+ * LIVE CARD LINKING — LAZY INVERTED INDEX (Words -> Archive Sentences)
+ *************************************************************************/
+const SENTENCE_INDEX_STOPWORDS = new Set([
+  'the', 'a', 'an', 'is', 'am', 'are', 'was', 'were', 'be', 'been', 'being',
+  'to', 'of', 'in', 'on', 'for', 'with', 'and', 'or', 'but', 'at', 'by', 'from',
+  'as', 'it', 'its', 'this', 'that', 'these', 'those', 'do', 'does', 'did',
+  'have', 'has', 'had', 'i', 'you', 'he', 'she', 'we', 'they', 'me', 'him',
+  'her', 'us', 'them', 'my', 'your', 'his', 'our', 'their', 'not', 'no', 'so',
+  'if', 'can', 'will', 'would', 'could', 'should', 'may', 'might', 'must', 'shall'
+]);
+
+let _sentenceWordIndex = null;
+let _sentenceByIdMap = null;
+let _sentenceIndexRef = null;
+let _sentenceIndexLen = -1;
+
+function invalidateSentenceWordIndex() {
+  _sentenceWordIndex = null;
+  _sentenceByIdMap = null;
+  _sentenceIndexRef = null;
+  _sentenceIndexLen = -1;
+}
+
+function tokenizeSentenceWords(text) {
+  const normalized = String(text || '').toLowerCase().replace(/[’`]/g, "'");
+  const matches = normalized.match(/[a-z]+(?:'[a-z]+)?/g);
+  if (!matches) return [];
+  const out = [];
+  for (let i = 0; i < matches.length; i++) {
+    let tok = matches[i];
+    if (tok.endsWith("'s") && tok.length > 2) tok = tok.slice(0, -2);
+    if (tok.length > 1) out.push(tok);
+  }
+  return out;
+}
+
+function ensureSentenceWordIndex() {
+  const list = Array.isArray(items?.sentences) ? items.sentences : [];
+  if (_sentenceWordIndex && _sentenceIndexRef === list && _sentenceIndexLen === list.length) {
+    return _sentenceWordIndex;
+  }
+  const index = new Map();
+  const byId = new Map();
+  for (let i = 0; i < list.length; i++) {
+    const sent = list[i];
+    if (!sent || !sent.id || !sent.en) continue;
+    const sid = String(sent.id);
+    byId.set(sid, sent);
+    const tokens = tokenizeSentenceWords(sent.en);
+    if (!tokens.length) continue;
+    const seenInSent = new Set();
+    for (let j = 0; j < tokens.length; j++) {
+      const tok = tokens[j];
+      if (SENTENCE_INDEX_STOPWORDS.has(tok) || seenInSent.has(tok)) continue;
+      seenInSent.add(tok);
+      let bucket = index.get(tok);
+      if (!bucket) {
+        bucket = [];
+        index.set(tok, bucket);
+      }
+      bucket.push(sid);
+    }
+  }
+  _sentenceWordIndex = index;
+  _sentenceByIdMap = byId;
+  _sentenceIndexRef = list;
+  _sentenceIndexLen = list.length;
+  return index;
+}
+
+function addSimpleInflections(base, outSet) {
+  if (!base || base.length < 2 || SENTENCE_INDEX_STOPWORDS.has(base)) return;
+  outSet.add(base);
+  outSet.add(base + 's');
+  outSet.add(base + 'es');
+  outSet.add(base + 'ed');
+  outSet.add(base + 'ing');
+  if (base.length >= 3 && base.endsWith('e')) {
+    outSet.add(base + 'd');
+    outSet.add(base.slice(0, -1) + 'ing');
+  }
+  if (base.length >= 3 && /[^aeiou]y$/.test(base)) {
+    const stem = base.slice(0, -1);
+    outSet.add(stem + 'ies');
+    outSet.add(stem + 'ied');
+  }
+  if (base.length >= 3 && /[aeiou][bcdfghjklmnpqrstvz]$/.test(base) && !/[aeiou]{2}[bcdfghjklmnpqrstvz]$/.test(base)) {
+    const doubled = base + base[base.length - 1];
+    outSet.add(doubled + 'ed');
+    outSet.add(doubled + 'ing');
+  }
+}
+
+function getWordMatchCriteria(wordItem) {
+  const singleForms = new Set();
+  const phrases = [];
+  if (!wordItem) return { singleForms, phrases };
+
+  const rawEn = String(typeof wordItem === 'string' ? wordItem : (wordItem.en || ''))
+    .replace(/\([^)]*\)/g, ' ')
+    .trim();
+  const baseTokens = tokenizeSentenceWords(rawEn);
+
+  if (baseTokens.length === 1) {
+    addSimpleInflections(baseTokens[0], singleForms);
+  } else if (baseTokens.length > 1) {
+    const anchor = baseTokens.find(t => !SENTENCE_INDEX_STOPWORDS.has(t));
+    if (anchor) {
+      phrases.push({ tokens: baseTokens, anchor });
+    }
+  }
+
+  const extraForms = Array.isArray(wordItem?.forms)
+    ? wordItem.forms
+    : (typeof wordItem?.forms === 'string' && wordItem.forms.trim()
+      ? wordItem.forms.split(/[,،\n]+/)
+      : []);
+
+  for (let i = 0; i < extraForms.length; i++) {
+    const fTokens = tokenizeSentenceWords(extraForms[i]);
+    if (fTokens.length === 1) {
+      if (!SENTENCE_INDEX_STOPWORDS.has(fTokens[0])) singleForms.add(fTokens[0]);
+    } else if (fTokens.length > 1) {
+      const anchor = fTokens.find(t => !SENTENCE_INDEX_STOPWORDS.has(t));
+      if (anchor) phrases.push({ tokens: fTokens, anchor });
+    }
+  }
+
+  return { singleForms, phrases };
+}
+
+function escapeRegexChars(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getRelatedSentencePriority(sent, nowMs, todayStr) {
+  if (!sent || !sent.id) return 2;
+  if (typeof isCardDue === 'function' && isCardDue(sent, nowMs, todayStr)) return 0;
+  const p = (typeof progressMap === 'object' && progressMap) ? progressMap[sent.id] : null;
+  if (p && !p.suspended) {
+    const hasHistory =
+      (typeof hasSm2Schedule === 'function' && hasSm2Schedule(sent)) ||
+      (p.reps || 0) > 0 ||
+      (p.lapses || 0) > 0 ||
+      (typeof p.state === 'string' && p.state !== 'new');
+    if (hasHistory) return 1;
+  }
+  return 2;
+}
+
+function getRelatedSentencesForWord(wordItem, limit = 3) {
+  if (!wordItem) return [];
+  const { singleForms, phrases } = getWordMatchCriteria(wordItem);
+  if (!singleForms.size && !phrases.length) return [];
+
+  const index = ensureSentenceWordIndex();
+  const matchedIds = new Set();
+
+  singleForms.forEach((form) => {
+    const ids = index.get(form);
+    if (!ids) return;
+    for (let i = 0; i < ids.length; i++) matchedIds.add(ids[i]);
+  });
+
+  if (phrases.length) {
+    for (let i = 0; i < phrases.length; i++) {
+      const ph = phrases[i];
+      const ids = index.get(ph.anchor);
+      if (!ids || !ids.length) continue;
+      const pattern = new RegExp(
+        '(?:^|[^a-z])' + ph.tokens.map(escapeRegexChars).join("[^a-z']+") + '(?=[^a-z]|$)',
+        'i'
+      );
+      for (let j = 0; j < ids.length; j++) {
+        const sid = ids[j];
+        if (matchedIds.has(sid)) continue;
+        const sent = _sentenceByIdMap ? _sentenceByIdMap.get(sid) : null;
+        if (sent && pattern.test(String(sent.en || '').replace(/[’`]/g, "'"))) {
+          matchedIds.add(sid);
+        }
+      }
+    }
+  }
+
+  if (!matchedIds.size) return [];
+
+  const nowMs = Date.now();
+  const todayStr = typeof todayIso === 'function' ? todayIso() : '';
+  const scored = [];
+  matchedIds.forEach((sid) => {
+    const sent = _sentenceByIdMap ? _sentenceByIdMap.get(sid) : null;
+    if (!sent) return;
+    scored.push({
+      sent,
+      prio: getRelatedSentencePriority(sent, nowMs, todayStr),
+      len: String(sent.en || '').trim().length
+    });
+  });
+
+  scored.sort((a, b) => {
+    if (a.prio !== b.prio) return a.prio - b.prio;
+    if (a.len !== b.len) return a.len - b.len;
+    return String(a.sent.id).localeCompare(String(b.sent.id));
+  });
+
+  const cap = (typeof limit === 'number' && Number.isFinite(limit) && limit > 0)
+    ? Math.floor(limit)
+    : scored.length;
+  return scored.slice(0, cap).map(x => x.sent);
+}
+
+function highlightWordFormsInSentence(sentenceText, wordItem) {
+  const raw = String(sentenceText || '');
+  if (!raw) return '';
+  const { singleForms, phrases } = getWordMatchCriteria(wordItem);
+  const patterns = [];
+
+  phrases.forEach((ph) => {
+    patterns.push(ph.tokens.map(escapeRegexChars).join("[\\s\\-'’]+"));
+  });
+  Array.from(singleForms)
+    .sort((a, b) => b.length - a.length)
+    .forEach((form) => {
+      patterns.push(escapeRegexChars(form));
+    });
+
+  if (!patterns.length) return escapeHtml(raw);
+
+  const re = new RegExp(`(^|[^A-Za-z])(${patterns.join('|')})(?=[^A-Za-z]|$)`, 'gi');
+  let result = '';
+  let lastIdx = 0;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    const prefix = m[1] || '';
+    const matched = m[2] || '';
+    const matchStart = m.index + prefix.length;
+    const matchEnd = matchStart + matched.length;
+    if (matchStart > lastIdx) {
+      result += escapeHtml(raw.slice(lastIdx, matchStart));
+    }
+    result += `<mark class="qabas-rel-mark">${escapeHtml(matched)}</mark>`;
+    lastIdx = matchEnd;
+    if (re.lastIndex === m.index) re.lastIndex++;
+  }
+  if (lastIdx < raw.length) {
+    result += escapeHtml(raw.slice(lastIdx));
+  }
+  return result;
+}
+
+function renderRelatedSentencesHtml(wordItem, limit = 3) {
+  if (!wordItem || !wordItem.id) return '';
+  const allMatches = getRelatedSentencesForWord(wordItem, Infinity);
+  if (!allMatches.length) return '';
+
+  const shownCount = Math.min(allMatches.length, Math.max(1, Number(limit) || 3));
+  const visible = allMatches.slice(0, shownCount);
+  const remaining = allMatches.length - shownCount;
+  const nextLimit = remaining <= 6 ? allMatches.length : shownCount + 5;
+
+  return `
+    <div class="qabas-related-box space-y-2 text-right" data-rel-word-id="${escapeAttr(wordItem.id)}" data-rel-limit="${shownCount}">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">أمثلة من أرشيفك (${allMatches.length})</span>
+      </div>
+      <div class="space-y-1.5">
+        ${visible.map((sent) => {
+          const arText = (typeof resolveCardMeanings === 'function')
+            ? (resolveCardMeanings(sent).primary.msa || resolveCardMeanings(sent).primary.iraqi || '')
+            : String(sent.msa || sent.iraqi || '');
+          return `
+            <div class="qabas-related-item flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="en-text text-xs font-medium text-slate-800 dark:text-slate-100 leading-relaxed text-left" dir="ltr">${highlightWordFormsInSentence(sent.en, wordItem)}</div>
+                ${arText ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">${escapeHtml(arText)}</div>` : ''}
+              </div>
+              <button type="button" data-tts-id="${escapeAttr(sent.id)}" data-tts-text="${escapeAttr(sent.en)}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للجملة">🔊</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      ${remaining > 0 ? `
+        <button type="button" data-rel-word-id="${escapeAttr(wordItem.id)}" data-rel-next-limit="${nextLimit}" onclick="expandRelatedSentencesFromBtn(this)" class="w-full py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] hover:bg-slate-200/80 dark:hover:bg-[#24324a] text-[11px] font-extrabold text-teal-600 dark:text-teal-400 transition">عرض المزيد (+${remaining})</button>
+      ` : ''}
+    </div>
+  `;
+}
+
+function expandRelatedSentencesFromBtn(el) {
+  if (!el) return;
+  const wordId = el.getAttribute('data-rel-word-id') || '';
+  const nextLimit = Number(el.getAttribute('data-rel-next-limit')) || 8;
+  const container = el.closest('.qabas-related-box');
+  if (!wordId || !container) return;
+  const wordItem = (items?.words || []).find(w => w && String(w.id) === String(wordId));
+  if (!wordItem) return;
+  container.outerHTML = renderRelatedSentencesHtml(wordItem, nextLimit);
+}
 
