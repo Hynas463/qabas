@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v30';
+const CACHE_NAME = 'qabas-shell-v31';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -53,10 +53,9 @@ function isExcludedRequest(request, url) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
 
   const p = url.pathname;
-  // Never cache local TTS / Wi-Fi Sync server or dynamic API endpoints
+  // Never cache local TTS server or dynamic API endpoints
   if (
     p === '/tts' || p.startsWith('/tts/') || p.endsWith('/tts') ||
-    p === '/sync' || p.startsWith('/sync/') || p.endsWith('/sync') ||
     p === '/health' || p.endsWith('/health') ||
     p === '/imports' || p.startsWith('/imports/') || p.includes('/imports/') ||
     p === '/api' || p.startsWith('/api/') || p.includes('/api/')

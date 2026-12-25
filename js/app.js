@@ -148,9 +148,7 @@ function updateDrawerProfileUi() {
     }
   }
   if (syncDot) {
-    const isCloudSynced = !!(typeof supabaseSyncState !== 'undefined' && supabaseSyncState && supabaseSyncState.lastSyncAt && supabaseSyncState.accessToken);
-    const isWifiSynced = !!(typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig && wifiSyncConfig.lastSyncAt);
-    const isSynced = isCloudSynced || isWifiSynced;
+    const isSynced = !!(typeof supabaseSyncState !== 'undefined' && supabaseSyncState && supabaseSyncState.lastSyncAt && supabaseSyncState.accessToken);
     syncDot.textContent = isSynced ? '● متزامن' : '● محفوظ محلياً';
     syncDot.className = isSynced
       ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400'
@@ -325,8 +323,7 @@ function getExpectedDevPin() {
     const saved = String(localStorage.getItem(DEV_PIN_STORAGE_KEY) || '').trim();
     if (saved) return saved;
   } catch {}
-  const syncPin = (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig?.pin) ? String(wifiSyncConfig.pin).trim() : '';
-  return syncPin;
+  return '';
 }
 
 function handleDevVersionTap() {
@@ -418,7 +415,6 @@ async function submitDevPinModal() {
 
 function lockDevOptions() {
   try { localStorage.removeItem(DEV_OPTS_STORAGE_KEY); } catch {}
-  if (settingsSubPage === 'wifiSync') settingsSubPage = 'about';
   showToast('تم إخفاء خيارات المطور ✓');
   render();
 }
@@ -1166,18 +1162,26 @@ async function publishPublicArchivePack() {
     return;
   }
   const serverUrl = (
-    (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined' && normalizeWifiServerUrl(wifiSyncConfig.serverUrl))
-    || String(settings?.localTtsUrl || settings?.ttsServerUrl || '').trim().replace(/\/+$/, '')
+    String(settings?.localTtsUrl || settings?.ttsServerUrl || '').trim().replace(/\/+$/, '')
     || ((location.protocol === 'http:' || location.protocol === 'https:') ? location.origin : '')
+    || (typeof LOCAL_TTS_URL !== 'undefined' ? LOCAL_TTS_URL : 'http://127.0.0.1:8765')
   );
   if (!serverUrl) {
-    showToast('حدّد عنوان الخادم المحلي أولاً في إعدادات المزامنة');
+    showToast('حدّد عنوان الخادم المحلي أولاً');
     return;
   }
-  const pin = (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig?.pin) ? String(wifiSyncConfig.pin).trim() : '';
+  let pin = String(settings?.localServerPin || '').trim();
   if (!pin) {
-    showToast('أدخل رمز PIN للخادم المحلي في إعدادات المزامنة أولاً');
-    return;
+    const entered = prompt('أدخل رمز PIN للخادم المحلي (من ملف .sync_pin):');
+    pin = String(entered || '').trim();
+    if (!pin) {
+      showToast('رمز PIN مطلوب للنشر عبر الخادم المحلي');
+      return;
+    }
+    if (typeof settings !== 'undefined' && settings) {
+      settings.localServerPin = pin;
+      if (typeof persistSettings === 'function') persistSettings();
+    }
   }
 
   publicPublishBusy = true;
@@ -1195,6 +1199,10 @@ async function publishPublicArchivePack() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
+      if (res.status === 401 && typeof settings !== 'undefined' && settings) {
+        settings.localServerPin = '';
+        if (typeof persistSettings === 'function') persistSettings();
+      }
       const errMsg = data.message || data.error || `HTTP ${res.status}`;
       publicPublishMsg = `تعذّر النشر: ${errMsg}`;
       showToast(errMsg, 3800);
@@ -1238,18 +1246,26 @@ async function publishAndPushCardsToGithub() {
   if (!okConfirm) return;
 
   const serverUrl = (
-    (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined' && normalizeWifiServerUrl(wifiSyncConfig.serverUrl))
-    || String(settings?.localTtsUrl || settings?.ttsServerUrl || '').trim().replace(/\/+$/, '')
+    String(settings?.localTtsUrl || settings?.ttsServerUrl || '').trim().replace(/\/+$/, '')
     || ((location.protocol === 'http:' || location.protocol === 'https:') ? location.origin : '')
+    || (typeof LOCAL_TTS_URL !== 'undefined' ? LOCAL_TTS_URL : 'http://127.0.0.1:8765')
   );
   if (!serverUrl) {
-    showToast('حدّد عنوان الخادم المحلي أولاً في إعدادات المزامنة');
+    showToast('حدّد عنوان الخادم المحلي أولاً');
     return;
   }
-  const pin = (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig?.pin) ? String(wifiSyncConfig.pin).trim() : '';
+  let pin = String(settings?.localServerPin || '').trim();
   if (!pin) {
-    showToast('أدخل رمز PIN للخادم المحلي في إعدادات المزامنة أولاً');
-    return;
+    const entered = prompt('أدخل رمز PIN للخادم المحلي (من ملف .sync_pin):');
+    pin = String(entered || '').trim();
+    if (!pin) {
+      showToast('رمز PIN مطلوب للنشر عبر الخادم المحلي');
+      return;
+    }
+    if (typeof settings !== 'undefined' && settings) {
+      settings.localServerPin = pin;
+      if (typeof persistSettings === 'function') persistSettings();
+    }
   }
 
   publicPublishBusy = true;
@@ -1267,6 +1283,10 @@ async function publishAndPushCardsToGithub() {
     });
     const pubData = await pubRes.json().catch(() => ({}));
     if (!pubRes.ok || !pubData.ok) {
+      if (pubRes.status === 401 && typeof settings !== 'undefined' && settings) {
+        settings.localServerPin = '';
+        if (typeof persistSettings === 'function') persistSettings();
+      }
       const errMsg = pubData.message || pubData.error || `HTTP ${pubRes.status}`;
       publicPublishMsg = `تعذّر تجهيز الحزمة: ${errMsg}`;
       showToast(errMsg, 4200);
@@ -1957,7 +1977,6 @@ function navigate(view, param = null, fromHistory = false) {
 
 function getSettingsHeaderTitle() {
   if (settingsSubPage === 'updates') return 'حول التطبيق';
-  if (settingsSubPage === 'wifiSync') return 'المزامنة';
   if (settingsSubPage === 'backup') return 'الأرشيف';
   if (settingsSubPage === 'share') return 'الأرشيف';
   if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
@@ -5516,106 +5535,6 @@ function renderUpdatesSettingsSubPage() {
   `;
 }
 
-function renderWifiSyncSettingsSubPage() {
-  const autoOn = !!wifiSyncConfig.autoSync;
-  const isBusy = !!wifiSyncRuntime.running;
-  const hasCreds = !!(normalizeWifiServerUrl(wifiSyncConfig.serverUrl) && String(wifiSyncConfig.pin || '').trim());
-
-  return `
-    <div id="wifiSyncSettingsView" class="space-y-4 animate-fade">
-      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="font-extrabold text-sm">📡 المزامنة المحلية (<span class="en-text">Wi-Fi</span>)</div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${hasCreds ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500'}">${hasCreds ? 'جاهز' : 'غير مُعدّ'}</span>
-        </div>
-        <p class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">
-          <b>تصدير/استيراد <span class="en-text">JSON</span></b> مناسب لمستخدمي الهاتف والآيباد فقط، أما <b>المزامنة المحلية (<span class="en-text">Wi-Fi</span>)</b> فلمن يشغّل الخادم المحلي على <span class="en-text">PC</span> عبر <span class="en-text font-bold">start_qabas.bat</span>.
-        </p>
-
-        <div class="space-y-2.5 text-xs font-bold">
-          <div class="space-y-1">
-            <label for="wifiSyncUrlInput" class="block text-slate-600 dark:text-slate-300">عنوان الخادم المحلي</label>
-            <input id="wifiSyncUrlInput" type="url" dir="ltr" autocomplete="off" spellcheck="false" value="${escapeAttr(wifiSyncConfig.serverUrl)}" placeholder="http://192.168.1.10:8765" class="en-text w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
-          </div>
-
-          <div class="space-y-1">
-            <label for="wifiSyncPinInput" class="block text-slate-600 dark:text-slate-300">رمز الـ PIN</label>
-            <div class="flex gap-2">
-              <input id="wifiSyncPinInput" type="${wifiSyncRuntime.showPinPlain ? 'text' : 'password'}" dir="ltr" inputmode="numeric" maxlength="16" autocomplete="off" value="${escapeAttr(wifiSyncConfig.pin)}" placeholder="••••••" class="en-text flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold tracking-widest focus:outline-none focus:border-teal-400" />
-              <button type="button" onclick="wifiSyncRuntime.showPinPlain=!wifiSyncRuntime.showPinPlain; saveWifiSyncSettings(false); render()" class="px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold shrink-0">${wifiSyncRuntime.showPinPlain ? 'إخفاء' : 'إظهار'}</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" id="btnSaveWifiSyncCfg" onclick="saveWifiSyncSettings(true)" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">💾 حفظ</button>
-          <button type="button" id="btnRunWifiSyncNow" onclick="triggerManualWifiSync()" ${isBusy ? 'disabled' : ''} class="py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${isBusy ? 'opacity-60 cursor-wait' : ''}">${isBusy ? '⏳ جارٍ...' : '🔄 مزامنة الآن'}</button>
-        </div>
-
-        <div class="pt-3 border-t border-slate-100 dark:border-[#24324a] flex items-center justify-between gap-3">
-          <div class="text-xs font-extrabold">مزامنة تلقائية عند الفتح</div>
-          <button type="button" id="btnToggleWifiAutoSync" onclick="toggleWifiAutoSync()" class="px-4 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${autoOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${autoOn ? 'مفعّل ✓' : 'معطّل'}</button>
-        </div>
-
-        ${wifiSyncRuntime.errorMsg ? `
-          <div id="wifiSyncErrorBox" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-600 dark:text-rose-300 text-xs font-bold leading-relaxed">
-            ⚠️ ${escapeHtml(wifiSyncRuntime.errorMsg)}
-          </div>
-        ` : ''}
-
-        ${wifiSyncConfig.lastSyncAt ? `
-          <div id="wifiSyncSummaryBox" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
-            <div class="flex items-center justify-between gap-2 font-extrabold text-emerald-700 dark:text-emerald-300">
-              <span>✓ آخر مزامنة</span>
-              <span>${escapeHtml(wifiSyncConfig.lastSyncAt)}</span>
-            </div>
-            ${wifiSyncConfig.lastSummary ? `<div dir="rtl" class="text-[11px] font-bold text-slate-700 dark:text-slate-200">${escapeHtml(wifiSyncConfig.lastSummary)}</div>` : ''}
-          </div>
-        ` : ''}
-      </section>
-
-      <details class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs space-y-2">
-        <summary class="font-extrabold cursor-pointer">أمر تشغيل الخادم</summary>
-        <div class="pt-2 space-y-2 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-          <ol class="list-decimal list-inside space-y-1">
-            <li>تأكد من تثبيت <span class="en-text font-bold">Python</span> على جهاز <span class="en-text font-bold">PC</span>.</li>
-            <li>شغّل ملف <span class="en-text font-bold">start_qabas.bat</span> (أو نفّذ الأمر أدناه) على نفس شبكة <span class="en-text">Wi-Fi</span>.</li>
-            <li>انسخ <b>العنوان</b> ورمز <span class="en-text font-bold">PIN</span> من النافذة السوداء وأدخلهما أعلاه ثم اضغط <b>مزامنة الآن</b>.</li>
-          </ol>
-          <div class="flex items-center gap-2">
-            <div class="en-text flex-1 p-2.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] font-mono text-[11px] font-bold overflow-x-auto whitespace-nowrap">python qabas_tts_server.py --lan</div>
-            <button type="button" onclick="copyWifiSyncServerCmd()" class="px-3 py-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-600 dark:text-teal-400 text-[11px] font-extrabold shrink-0 transition">📋 نسخ</button>
-          </div>
-        </div>
-      </details>
-    </div>
-  `;
-}
-
-function copyWifiSyncServerCmd() {
-  const cmd = 'python qabas_tts_server.py --lan';
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    navigator.clipboard.writeText(cmd)
-      .then(() => showToast('تم نسخ أمر التشغيل ✓'))
-      .catch(() => showToast('تعذّر النسخ التلقائي — انسخ الأمر يدوياً'));
-    return;
-  }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = cmd;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    showToast('تم نسخ أمر التشغيل ✓');
-  } catch {
-    showToast('تعذّر النسخ التلقائي — انسخ الأمر يدوياً');
-  }
-}
-
 let includePersonalProgressExport = false;
 
 function toggleIncludeProgressExport(forceVal) {
@@ -5738,10 +5657,6 @@ function renderSettings() {
     return renderUpdatesSettingsSubPage();
   }
 
-  if (settingsSubPage === 'wifiSync') {
-    return renderWifiSyncSettingsSubPage();
-  }
-
   if (settingsSubPage === 'share' || settingsSubPage === 'backup') {
     return `
       <div class="space-y-4 animate-fade">
@@ -5840,15 +5755,7 @@ function renderSettings() {
     const devUnlocked = isDevOptionsUnlocked();
     let devSectionHtml = '';
     if (devUnlocked) {
-      const inheritedSyncUrl = (typeof normalizeWifiServerUrl === 'function' && typeof wifiSyncConfig !== 'undefined')
-        ? normalizeWifiServerUrl(wifiSyncConfig.serverUrl)
-        : String((typeof settings !== 'undefined' && settings.syncServerUrl) || (typeof wifiSyncConfig !== 'undefined' && wifiSyncConfig.serverUrl) || '').trim().replace(/\/+$/, '');
-      if (typeof settings !== 'undefined' && settings && inheritedSyncUrl) {
-        if (!String(settings.localTtsUrl || '').trim() && !String(settings.ttsServerUrl || '').trim()) {
-          settings.localTtsUrl = inheritedSyncUrl;
-        }
-      }
-      const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim()) || inheritedSyncUrl || '127.0.0.1:8765';
+      const effectiveTtsBadge = (typeof settings !== 'undefined' && String(settings.localTtsUrl || settings.ttsServerUrl || '').trim().replace(/\/+$/, '')) || '127.0.0.1:8765';
       const devTtsAccent = (typeof getDevTtsAccent === 'function') ? getDevTtsAccent() : settings.dialect;
       const devTtsAccentLabel = (typeof getDevTtsAccentLabel === 'function') ? getDevTtsAccentLabel(devTtsAccent) : devTtsAccent;
       const audioStats = (typeof countLocalDiskAudioForSelection === 'function')
@@ -5912,11 +5819,10 @@ function renderSettings() {
 
           <details class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]">
             <summary class="flex items-center justify-between gap-2 cursor-pointer font-extrabold text-xs sm:text-sm">
-              <span>📡 المزامنة المحلية (<span class="en-text">Wi-Fi</span>) / أمر تشغيل الخادم</span>
+              <span>🖥️ خادم TTS المحلي</span>
               <span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400 max-w-[140px] truncate">${escapeHtml(effectiveTtsBadge)}</span>
             </summary>
             <div class="pt-3 space-y-3">
-              ${renderWifiSyncSettingsSubPage()}
               <div class="p-3.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
                 <div class="flex items-center justify-between gap-2">
                   <div class="font-extrabold">🖥️ خادم TTS المحلي</div>
@@ -6762,5 +6668,4 @@ window.addEventListener('DOMContentLoaded', () => {
   initFileLaunchHandler();
   checkPendingSharedJson();
   checkAutoImports();
-  runStartupAutoWifiSync();
 });

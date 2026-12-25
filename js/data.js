@@ -24,7 +24,6 @@ const LS_KEYS = {
   packsCatalogCache: 'qabas_packs_catalog_v1',
   audioMapCache: 'qabas_audio_map_v1',
   installBannerDismissed: 'qabas_install_banner_dismissed',
-  wifiSync: 'qabas_wifi_sync_v1',
   supabaseSync: 'qabas_supabase_sync_v1',
   migration122: 'qabas_migration_v122_done',
   reviewDirection: 'qabas_review_direction_v1',
@@ -670,7 +669,7 @@ let lastImportReport = null; // { sec, added, skipped, fileName }
 let lastContentPackReport = null; // { mode, contentVersion, added, skipped, total, fileName }
 let statsResetFilter = '';
 let statsSelectedCards = new Set();
-let settingsSubPage = null; // null | 'updates' | 'wifiSync' | 'backup' | 'share' | 'dictation' | 'audio' | 'appearance' | 'about'
+let settingsSubPage = null; // null | 'updates' | 'backup' | 'share' | 'dictation' | 'audio' | 'appearance' | 'about'
 let returnToSettings = false;
 let speechRate = (() => {
   try {
@@ -750,20 +749,6 @@ let swBannerDismissed = false;
 let swUpdateReloading = false;
 let deferredInstallPrompt = null;
 let pwaInstalledConfirmed = false;
-let wifiSyncConfig = Object.assign({
-  serverUrl: '',
-  pin: '',
-  autoSync: false,
-  autoSyncTouched: false,
-  lastSyncAt: '',
-  lastSummary: ''
-}, safeJsonGet(LS_KEYS.wifiSync, {}));
-let wifiSyncRuntime = {
-  running: false,
-  showPinPlain: false,
-  statusOk: null,
-  errorMsg: ''
-};
 let supabaseSyncState = Object.assign({
   email: '',
   userId: '',
@@ -784,7 +769,6 @@ let reviewSessionActive = false;
 let activeReviewScope = 'all';
 function persistCustomSessions() { safeJsonSet(LS_KEYS.customSessions, customSessions); }
 function persistInstalledPacks() { safeJsonSet(LS_KEYS.installedPacks, installedPacks); }
-function persistWifiSyncConfig() { safeJsonSet(LS_KEYS.wifiSync, wifiSyncConfig); }
 function persistSupabaseSyncState() { safeJsonSet(LS_KEYS.supabaseSync, supabaseSyncState); }
 
 function persistItems() { safeJsonSet(LS_KEYS.items, items); }
