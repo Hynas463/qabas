@@ -488,6 +488,66 @@ html.dark .qabas-word-miss {
   border-top: 1px dashed rgba(148, 163, 184, 0.35);
   padding-top: 4px;
 }
+.qabas-heard-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.qabas-action-pill {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  min-height: 48px;
+  border-radius: 9999px;
+  background: rgba(241, 245, 249, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+html.dark .qabas-action-pill {
+  background: rgba(11, 18, 32, 0.85);
+  border-color: #24324a;
+}
+.qabas-action-pill--active {
+  border-color: rgba(244, 63, 94, 0.45);
+}
+.qabas-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.qabas-pill-btn:active {
+  transform: scale(0.97);
+}
+.qabas-pill-btn--ghost {
+  background: transparent;
+  color: #334155;
+}
+html.dark .qabas-pill-btn--ghost {
+  color: #cbd5e1;
+}
+.qabas-pill-btn--primary {
+  background: #14b8a6;
+  color: #020617;
+}
+.qabas-pill-btn--retry {
+  background: #f59e0b;
+  color: #020617;
+}
+.qabas-pill-btn--next {
+  background: #10b981;
+  color: #020617;
+}
+.qabas-pill-btn--danger {
+  background: #f43f5e;
+  color: #ffffff;
+}
 .qabas-ab-btn {
   transition: transform 0.12s ease, opacity 0.12s ease;
 }

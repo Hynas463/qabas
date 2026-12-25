@@ -411,6 +411,7 @@
       mediaStream = stream;
       mediaChunks = [];
       activeRecKey = key || '__default__';
+      clearLastRecording(activeRecKey);
       const rec = new global.MediaRecorder(stream);
       rec.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) mediaChunks.push(e.data);
@@ -522,4 +523,12 @@
   global.playLastRecording = playLastRecording;
   global.playABComparison = playABComparison;
   global.clearLastRecording = clearLastRecording;
+
+  try {
+    global.addEventListener('pagehide', () => {
+      stopListening(false);
+      stopRecording();
+      clearLastRecording();
+    });
+  } catch {}
 })(window);

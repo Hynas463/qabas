@@ -28,7 +28,9 @@ const LS_KEYS = {
   supabaseSync: 'qabas_supabase_sync_v1',
   migration122: 'qabas_migration_v122_done',
   reviewDirection: 'qabas_review_direction_v1',
-  speechRate: 'qabas_speech_rate_v1'
+  speechRate: 'qabas_speech_rate_v1',
+  roleplayAutoAdvance: 'qabas_roleplay_auto_advance_v1',
+  roleplayHandsFree: 'qabas_roleplay_hands_free_v1'
 };
 
 const DEFAULT_RELEASE_NOTES = [

@@ -1673,6 +1673,9 @@ function applyNavEntry(entry) {
 
   stopAutoListen();
   stopDialogueSequence(false);
+  if (activeDialogueId && (view !== 'section' || (p.dialogueId || null) !== activeDialogueId)) {
+    if (typeof clearLastRecording === 'function') clearLastRecording();
+  }
   if (typeof TTSEngine !== 'undefined' && TTSEngine && typeof TTSEngine.stop === 'function') {
     TTSEngine.stop();
   }
@@ -1904,6 +1907,7 @@ function openStudyListView() {
 function navigate(view, param = null, fromHistory = false) {
   stopAutoListen();
   stopDialogueSequence(false);
+  if (activeDialogueId && typeof clearLastRecording === 'function') clearLastRecording();
   currentView = view;
   if (view === 'section') {
     currentSection = param || 'sentences';
@@ -3806,7 +3810,131 @@ function canUseShadowMic() {
          (typeof isRecorderSupported === 'function' && isRecorderSupported());
 }
 
+let roleplayAutoAdvance = (() => {
+  try {
+    const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayAutoAdvance) || 'qabas_roleplay_auto_advance_v1';
+    return localStorage.getItem(k) === '1';
+  } catch { return false; }
+})();
+
+let roleplayHandsFree = (() => {
+  try {
+    const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayHandsFree) || 'qabas_roleplay_hands_free_v1';
+    return localStorage.getItem(k) === '1';
+  } catch { return false; }
+})();
+
+let roleplayAutoAdvanceTimer = null;
+let roleplayAutoAdvanceMeta = null;
+let roleplayHandsFreeTimer = null;
+
+function cancelRoleplayTimers() {
+  if (roleplayAutoAdvanceTimer) {
+    clearTimeout(roleplayAutoAdvanceTimer);
+    roleplayAutoAdvanceTimer = null;
+  }
+  roleplayAutoAdvanceMeta = null;
+  if (roleplayHandsFreeTimer) {
+    clearTimeout(roleplayHandsFreeTimer);
+    roleplayHandsFreeTimer = null;
+  }
+}
+
+function toggleRoleplayAutoAdvance() {
+  roleplayAutoAdvance = !roleplayAutoAdvance;
+  try {
+    const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayAutoAdvance) || 'qabas_roleplay_auto_advance_v1';
+    localStorage.setItem(k, roleplayAutoAdvance ? '1' : '0');
+  } catch {}
+  if (!roleplayAutoAdvance) cancelRoleplayTimers();
+  render();
+  showToast(roleplayAutoAdvance ? 'تم تفعيل الانتقال التلقائي عند 80% فأعلى ⚡' : 'تم إيقاف الانتقال التلقائي');
+}
+
+function toggleRoleplayHandsFree() {
+  if (!roleplayHandsFree && (typeof isSpeechSupported !== 'function' || !isSpeechSupported())) {
+    showToast('وضع «بدون لمس» يتطلّب دعم التعرّف الصوتي في المتصفح.');
+    return;
+  }
+  roleplayHandsFree = !roleplayHandsFree;
+  try {
+    const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayHandsFree) || 'qabas_roleplay_hands_free_v1';
+    localStorage.setItem(k, roleplayHandsFree ? '1' : '0');
+  } catch {}
+  if (!roleplayHandsFree) {
+    cancelRoleplayTimers();
+  } else if (
+    dialogueSeqState.waitingForRoleplay &&
+    dialogueSeqState.dlgId &&
+    dialogueSeqState.lineIdx >= 0 &&
+    !speechEvalState.listening &&
+    !speechEvalState.recording
+  ) {
+    scheduleHandsFreeListen(dialogueSeqState.dlgId, dialogueSeqState.lineIdx, 350);
+  }
+  render();
+  showToast(roleplayHandsFree ? 'تم تفعيل وضع «بدون لمس» 🎙️' : 'تم إيقاف وضع «بدون لمس»');
+}
+
+function scheduleRoleplayAutoAdvance(dlgId, lineIdx, delayMs = 1350) {
+  cancelRoleplayTimers();
+  if (!roleplayAutoAdvance || !dlgId || lineIdx < 0) return;
+  roleplayAutoAdvanceMeta = { dlgId, lineIdx };
+  roleplayAutoAdvanceTimer = setTimeout(() => {
+    roleplayAutoAdvanceTimer = null;
+    roleplayAutoAdvanceMeta = null;
+    if (
+      !roleplayAutoAdvance ||
+      currentView !== 'section' ||
+      activeDialogueId !== dlgId ||
+      activeDialogueTab !== 'lines' ||
+      !dialogueSeqState.waitingForRoleplay ||
+      dialogueSeqState.dlgId !== dlgId ||
+      dialogueSeqState.lineIdx !== lineIdx ||
+      speechEvalState.listening ||
+      speechEvalState.recording
+    ) {
+      return;
+    }
+    resumeDialogueSequence();
+  }, delayMs);
+}
+
+function scheduleHandsFreeListen(dlgId, lineIdx, delayMs = 450) {
+  if (roleplayHandsFreeTimer) {
+    clearTimeout(roleplayHandsFreeTimer);
+    roleplayHandsFreeTimer = null;
+  }
+  if (!roleplayHandsFree || !dlgId || lineIdx < 0) return;
+  if (typeof isSpeechSupported !== 'function' || !isSpeechSupported()) return;
+  roleplayHandsFreeTimer = setTimeout(() => {
+    roleplayHandsFreeTimer = null;
+    if (
+      !roleplayHandsFree ||
+      currentView !== 'section' ||
+      activeDialogueId !== dlgId ||
+      activeDialogueTab !== 'lines' ||
+      !dialogueSeqState.waitingForRoleplay ||
+      dialogueSeqState.dlgId !== dlgId ||
+      dialogueSeqState.lineIdx !== lineIdx ||
+      speechEvalState.listening ||
+      speechEvalState.recording
+    ) {
+      return;
+    }
+    const d = (items.dialogues || []).find(x => x.id === dlgId);
+    const line = d?.lines?.[lineIdx];
+    if (!d || !line || !line.en) return;
+    startShadowSpeechAttempt(`dlg_${dlgId}_${lineIdx}`, line.en, {
+      dialogueId: dlgId,
+      dialogueLineIdx: lineIdx,
+      handsFree: true
+    });
+  }, delayMs);
+}
+
 function stopShadowSpeechAttempt(shouldRender = true) {
+  cancelRoleplayTimers();
   const wasActive = !!(speechEvalState.activeKey || speechEvalState.listening || speechEvalState.recording);
   if (typeof stopListening === 'function') stopListening(false);
   if (typeof stopRecording === 'function') stopRecording();
@@ -3877,6 +4005,7 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
     render();
     startListening({
       lang: (settings && settings.dialect) || 'en-US',
+      silenceMs: opts.handsFree ? 2200 : 2500,
       onResult: (spokenText) => {
         const res = scorePronunciation(targetText, spokenText);
         speechEvalState.results[evalKey] = {
@@ -3900,6 +4029,15 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
         }
         if (opts.dialogueLineIdx !== undefined && res.score >= 80) {
           revealedShadowLines.add(opts.dialogueLineIdx);
+          if (
+            roleplayAutoAdvance &&
+            opts.dialogueId &&
+            dialogueSeqState.waitingForRoleplay &&
+            dialogueSeqState.dlgId === opts.dialogueId &&
+            dialogueSeqState.lineIdx === opts.dialogueLineIdx
+          ) {
+            scheduleRoleplayAutoAdvance(opts.dialogueId, opts.dialogueLineIdx, 1350);
+          }
         }
       },
       onError: (code, msg) => {
@@ -3958,7 +4096,7 @@ function playDialogueABFromBtn(el) {
   const idx = parseInt(el.getAttribute('data-line-idx') || '-1', 10);
   const recKey = el.getAttribute('data-rec-key') || `dlg_${dlgId}_${idx}`;
   if (!dlgId || idx < 0 || typeof playABComparison !== 'function') return;
-  playABComparison(() => playDialogueSingleLine(dlgId, idx), speechRate, recKey);
+  playABComparison(() => playDialogueSingleLine(dlgId, idx, { triggerHandsFree: false }), speechRate, recKey);
 }
 
 function toggleRoleplayHideText(hide) {
@@ -3995,7 +4133,7 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
       : (score >= 50 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30');
     const heardHtml = res.spoken
-      ? `<div class="qabas-heard-line text-[11px] text-slate-500 dark:text-slate-400">سمعت: <span class="en-text font-semibold text-slate-700 dark:text-slate-200">"${escapeHtml(res.spoken)}"</span></div>`
+      ? `<div class="qabas-heard-line text-[11px] text-slate-500 dark:text-slate-400">سمعت: <span dir="ltr" class="qabas-heard-ltr en-text font-semibold text-slate-700 dark:text-slate-200">"${escapeHtml(res.spoken)}"</span></div>`
       : '';
     return `
       <div class="qabas-shadow-strip space-y-1.5">
@@ -4237,6 +4375,7 @@ function toggleRevealShadowLine(lineIdx) {
 }
 
 function stopDialogueSequence(shouldRender = false) {
+  cancelRoleplayTimers();
   const wasActive = dialogueSeqState.playing || dialogueSeqState.paused || dialogueSeqState.waitingForRoleplay;
   dialogueSeqState.runId += 1;
   dialogueSeqState.playing = false;
@@ -4250,6 +4389,7 @@ function stopDialogueSequence(shouldRender = false) {
 }
 
 function pauseDialogueSequence() {
+  cancelRoleplayTimers();
   if (!dialogueSeqState.playing) return;
   dialogueSeqState.runId += 1;
   dialogueSeqState.playing = false;
@@ -4260,6 +4400,7 @@ function pauseDialogueSequence() {
 }
 
 async function resumeDialogueSequence() {
+  cancelRoleplayTimers();
   const dlgId = dialogueSeqState.dlgId || activeDialogueId;
   if (!dlgId) return;
   const d = (items.dialogues || []).find(x => x.id === dlgId);
@@ -4284,6 +4425,7 @@ async function resumeDialogueSequence() {
     render();
     const curBubble = document.querySelector(`[data-dlg-bubble-idx="${nextWeak}"]`);
     if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
+    if (roleplayHandsFree) scheduleHandsFreeListen(dlgId, nextWeak, 450);
     return;
   }
 
@@ -4325,10 +4467,12 @@ function updateDialogueActiveBubbleDom(dlgId, activeIdx, total) {
   });
 }
 
-async function playDialogueSingleLine(dlgId, lineIdx) {
+async function playDialogueSingleLine(dlgId, lineIdx, opts = {}) {
   const d = (items.dialogues || []).find(x => x.id === dlgId);
   const line = d?.lines?.[lineIdx];
   if (!d || !line || !String(line.en || '').trim()) return;
+  cancelRoleplayTimers();
+  if (speechEvalState.listening || speechEvalState.recording) stopShadowSpeechAttempt(false);
   if (dialogueSeqState.playing) stopDialogueSequence(true);
 
   await ensureWebVoices();
@@ -4336,12 +4480,22 @@ async function playDialogueSingleLine(dlgId, lineIdx) {
   const code = getLineSpeakerKey(line);
   const spPlan = planMap.get(code) || null;
   const lineCardId = `${d.id}_L${lineIdx}`;
-  await TTSEngine.speak(line.en, {
+  const ok = await TTSEngine.speak(line.en, {
     cardId: lineCardId,
     audioUrl: line.audioUrl || '',
     edgeVoice: spPlan?.edgeVoice || '',
     speechProfile: spPlan
   });
+  if (
+    ok &&
+    opts.triggerHandsFree !== false &&
+    roleplayHandsFree &&
+    dialogueSeqState.waitingForRoleplay &&
+    dialogueSeqState.dlgId === dlgId &&
+    dialogueSeqState.lineIdx === lineIdx
+  ) {
+    scheduleHandsFreeListen(dlgId, lineIdx, 450);
+  }
 }
 
 async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
@@ -4368,6 +4522,7 @@ async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
         render();
         const curBubble = document.querySelector(`[data-dlg-bubble-idx="${i}"]`);
         if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
+        if (roleplayHandsFree) scheduleHandsFreeListen(dlgId, i, 450);
       }
       return;
     }
@@ -4455,6 +4610,7 @@ function replayWeakRoleplayLines(dlgId) {
   render();
   const curBubble = document.querySelector(`[data-dlg-bubble-idx="${weakIndices[0]}"]`);
   if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
+  if (roleplayHandsFree) scheduleHandsFreeListen(dlgId, weakIndices[0], 450);
 }
 
 function renderRoleplaySummaryCard(d) {
@@ -4595,6 +4751,8 @@ function renderDialogueDetail(id) {
             <button type="button" onclick="toggleRoleplayHideText(false)" class="px-2 py-0.5 rounded-md ${!roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إظهار نصّي</button>
             <button type="button" onclick="toggleRoleplayHideText(true)" class="px-2 py-0.5 rounded-md ${roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إخفاء نصّي</button>
           </div>
+          <button type="button" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${roleplayAutoAdvance ? 'true' : 'false'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${roleplayAutoAdvance ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}" title="الانتقال التلقائي للسطر التالي عند 80% فأعلى">⚡ انتقال تلقائي</button>
+          ${typeof isSpeechSupported === 'function' && isSpeechSupported() ? `<button type="button" onclick="toggleRoleplayHandsFree()" aria-pressed="${roleplayHandsFree ? 'true' : 'false'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${roleplayHandsFree ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}" title="بدء الاستماع تلقائياً للسطر التالي عبر مؤقّت الصمت الداخلي">🎙️ بدون لمس</button>` : ''}
         ` : ''}
         <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate === 0.75 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${speechRate === 0.75 ? '0.75x' : '1x'}</button>
       </div>
@@ -4641,19 +4799,49 @@ function renderDialogueDetail(id) {
                 ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold ${isBlurred ? 'shadow-blur' : ''}">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
                 ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
                 ${isBlurred ? `<div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">انقر على الفقاعة لإظهار السطر</div>` : ''}
-                ${(isRoleTurnNow || roleEvalRes) ? renderShadowFeedbackStripHtml(roleMicKey, isRoleTurnNow, { dlgId: d.id, lineIdx: idx }) : ''}
-                ${isRoleTurnNow ? `
-                  <div class="pt-1 flex items-center justify-between gap-1.5 flex-wrap">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-[11px] font-extrabold text-amber-600 dark:text-amber-300">🎤 دورك الآن</span>
-                      ${canUseShadowMic() ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); toggleDialogueRoleMicFromBtn(this)" class="qabas-mic-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-[#24324a] bg-white dark:bg-[#131c2e] text-slate-800 dark:text-slate-100 ${isRoleMicListening ? 'is-listening' : ''}">${isRoleMicListening ? '⏹ إيقاف وتقييم' : '🎤 انطق'}</button>` : ''}
-                      ${canRecAudio ? `<button type="button" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); toggleDialogueABRecordFromBtn(this)" class="qabas-mic-btn px-2 py-1 rounded-lg text-[10px] font-extrabold border border-slate-200 dark:border-[#24324a] bg-white dark:bg-[#131c2e] text-slate-700 dark:text-slate-200 ${isRoleRecActive ? 'is-listening' : ''}">${isRoleRecActive ? '⏹ حفظ التسجيل' : '● تسجيل A/B'}</button>` : ''}
-                      ${roleHasAudio ? `<button type="button" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); playShadowRecordingFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">● سماع صوتي</button>` : ''}
-                      ${roleHasAudio ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" data-rec-key="${escapeAttr(roleMicKey)}" onclick="event.stopPropagation(); playDialogueABFromBtn(this)" class="qabas-ab-btn en-text px-2 py-1 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold" title="مقارنة الصوت الأصلي مع صوتك">A/B</button>` : ''}
+                ${(isRoleTurnNow && !isRoleMicListening && !isRoleRecActive) || (!isRoleTurnNow && roleEvalRes) ? renderShadowFeedbackStripHtml(roleMicKey, false, { dlgId: d.id, lineIdx: idx }) : ''}
+                ${isRoleTurnNow ? (() => {
+                  const isAutoAdvancing = !!(roleplayAutoAdvanceMeta && roleplayAutoAdvanceMeta.dlgId === d.id && roleplayAutoAdvanceMeta.lineIdx === idx);
+                  const hasMic = canUseShadowMic();
+                  if (isRoleMicListening) {
+                    return `
+                      <div class="pt-1.5">
+                        <div class="qabas-action-pill qabas-action-pill--active" role="group" aria-label="التحكم في السطر">
+                          <button type="button" onclick="event.stopPropagation(); finishShadowSpeechAttempt()" class="qabas-pill-btn qabas-pill-btn--danger flex-1">⏹ إيقاف وتقييم</button>
+                        </div>
+                      </div>
+                    `;
+                  }
+                  if (isRoleRecActive) {
+                    return `
+                      <div class="pt-1.5">
+                        <div class="qabas-action-pill qabas-action-pill--active" role="group" aria-label="التحكم في السطر">
+                          <button type="button" onclick="event.stopPropagation(); stopShadowSpeechAttempt(true)" class="qabas-pill-btn qabas-pill-btn--danger flex-1">⏹ حفظ التسجيل</button>
+                        </div>
+                      </div>
+                    `;
+                  }
+                  const listenSeg = `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="qabas-pill-btn qabas-pill-btn--ghost">🔊 استمع</button>`;
+                  const micSeg = hasMic
+                    ? (rolePassed
+                        ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); toggleDialogueRoleMicFromBtn(this)" class="qabas-pill-btn qabas-pill-btn--ghost">🔁 أعد</button>`
+                        : (roleEvalRes
+                            ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); toggleDialogueRoleMicFromBtn(this)" class="qabas-pill-btn qabas-pill-btn--retry flex-1">🔁 أعد</button>`
+                            : `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); toggleDialogueRoleMicFromBtn(this)" class="qabas-pill-btn qabas-pill-btn--primary flex-1">🎤 تحدّث</button>`))
+                    : '';
+                  const nextLabel = isAutoAdvancing ? 'التالي ←' : 'التالي ←';
+                  const nextSeg = `<button type="button" onclick="event.stopPropagation(); resumeDialogueSequence()" class="qabas-pill-btn ${rolePassed || !hasMic ? 'qabas-pill-btn--next flex-1' : 'qabas-pill-btn--ghost'}">${nextLabel}</button>`;
+                  return `
+                    <div class="pt-1.5 space-y-1">
+                      <div class="qabas-action-pill" role="group" aria-label="التحكم في السطر">
+                        ${listenSeg}
+                        ${micSeg}
+                        ${nextSeg}
+                      </div>
+                      ${isAutoAdvancing ? `<div class="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 text-center">⚡ انتقال تلقائي للسطر التالي...</div>` : ''}
                     </div>
-                    <button type="button" onclick="event.stopPropagation(); resumeDialogueSequence()" class="px-3 py-1 rounded-lg text-[11px] font-extrabold transition ${rolePassed ? 'bg-emerald-500 text-slate-950 ring-2 ring-emerald-300' : 'bg-teal-500 text-slate-950'}">متابعة ←</button>
-                  </div>
-                ` : ''}
+                  `;
+                })() : ''}
               </div>
             </div>
           `;
@@ -4692,7 +4880,7 @@ function renderDialogueDetail(id) {
         <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle || '')}</div>
       </div>
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        ${tabs.map(([k, lbl]) => `<button onclick="if('${k}'!=='lines') stopDialogueSequence(false); activeDialogueTab='${k}'; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
+        ${tabs.map(([k, lbl]) => `<button onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
       </div>
       ${body}
     </div>
