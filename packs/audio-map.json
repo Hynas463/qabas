@@ -1,12 +1,13 @@
 {
   "app": "قبس",
-  "generatedAt": "2026-12-24T22:24:49Z",
+  "generatedAt": "2026-12-25T02:31:42Z",
   "totalClips": 940,
   "accents": {
     "en-GB": {
       "version": "1.0.15",
       "count": 470,
       "basePath": "packs/audio/en-GB/",
+      "contentHash": "e49e96080c83febf2e0709583dbac3bd04b9cfa8beb1dc58a09f1476cf30a500",
       "items": {
         "a_1": "packs/audio/en-GB/a_1.mp3",
         "a_2": "packs/audio/en-GB/a_2.mp3",
@@ -502,6 +503,7 @@
       "version": "1.0.10",
       "count": 470,
       "basePath": "packs/audio/en-US/",
+      "contentHash": "9a3a5242422f03eb136de6b0704ba65b59e89536d6879de732c33845bf808c2a",
       "items": {
         "a_1": "packs/audio/en-US/a_1.mp3",
         "a_2": "packs/audio/en-US/a_2.mp3",

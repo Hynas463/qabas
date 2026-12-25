@@ -2365,11 +2365,17 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
     (packClone.dialogues || []).forEach((d, idx) => {
       const cleanDlg = sanitizePackDialogue(d);
       if (!cleanDlg) return;
+      const ts = (typeof d.updatedAt === 'number' && d.updatedAt > 0) ? Math.floor(d.updatedAt) : now;
       const normTitle = normalizeEnKey(cleanDlg.title);
       const existingDlg = (items.dialogues || []).find(x => normalizeEnKey(x.title) === normTitle);
       if (existingDlg) {
         if (fillMissingDialogueLineFields(existingDlg, cleanDlg)) updated++;
-        else skipped++;
+        else {
+          if (!(typeof existingDlg.updatedAt === 'number' && existingDlg.updatedAt > 0)) {
+            existingDlg.updatedAt = ts;
+          }
+          skipped++;
+        }
         return;
       }
       if (addedDialogues.some(x => normalizeEnKey(x.title) === normTitle)) {
@@ -2382,6 +2388,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
       cleanDlg.id = id;
       cleanDlg.favorite = false;
       cleanDlg.audioId = null;
+      cleanDlg.updatedAt = ts;
       addedDialogues.push(cleanDlg);
       added++;
     });

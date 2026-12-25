@@ -51,6 +51,7 @@ let reviewDirection = (() => {
 })();
 
 function toggleReviewDirection() {
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   reviewDirection = reviewDirection === 'ar-en' ? 'en-ar' : 'ar-en';
   try { localStorage.setItem(LS_KEYS.reviewDirection, reviewDirection); } catch {}
   if (reviewDirection === 'ar-en' && autoListenActive) stopAutoListen();
@@ -251,6 +252,7 @@ function scheduleNextDueRefresh() {
 }
 
 function applySm2(cardId, quality) {
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   const hadPrev = Object.prototype.hasOwnProperty.call(progressMap, cardId);
   const p = getProgress(cardId);
   const nowMs = Date.now();
@@ -298,6 +300,7 @@ function applySm2(cardId, quality) {
 }
 
 function undoLastReview() {
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   const last = reviewUndoStack.pop();
   if (!last) { showToast('لا توجد عملية للتراجع عنها'); return; }
   if (last.hadPrev === false) delete progressMap[last.cardId];
@@ -323,6 +326,7 @@ function undoLastReview() {
 }
 
 function toggleSuspendCard(cardId) {
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   const p = getProgress(cardId);
   p.suspended = !p.suspended;
   p.updatedAt = Date.now();
@@ -601,6 +605,8 @@ function renderReviewUI(scope) {
   }
   const { primary, others } = resolveCardMeanings(item, reviewCtx);
   const topicHint = primary.topic || item.topic || '';
+  const wordMicKey = `rev_word_${item.id}`;
+  const showWordMic = sec === 'words' && typeof renderWordMicButtonHtml === 'function' && typeof canUseShadowMic === 'function' && canUseShadowMic();
 
   return `
     <div class="space-y-4 animate-fade">
@@ -645,9 +651,13 @@ function renderReviewUI(scope) {
           `}
         </div>
         ${!isArEn ? `
-          <div class="flex items-center justify-center gap-1.5">
-            <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
-            <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text px-2.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+          <div class="w-full space-y-2">
+            <div class="flex items-center justify-center gap-2 flex-wrap">
+              <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+              ${showWordMic ? renderWordMicButtonHtml(wordMicKey, item.en) : ''}
+              <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+            </div>
+            ${showWordMic && typeof renderWordMicFeedbackHtml === 'function' ? `<div class="text-right">${renderWordMicFeedbackHtml(wordMicKey)}</div>` : ''}
           </div>
         ` : ''}
         <div class="w-full">
@@ -655,10 +665,12 @@ function renderReviewUI(scope) {
           <div class="w-full pt-4 mt-2 border-t border-slate-200 dark:border-[#24324a] space-y-2">
             ${isArEn ? `
               <div class="en-text text-2xl sm:text-3xl font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(item.en)}</div>
-              <div class="flex items-center justify-center gap-1.5">
-                <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
-                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+              <div class="flex items-center justify-center gap-2 flex-wrap">
+                <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+                ${showWordMic ? renderWordMicButtonHtml(wordMicKey, item.en) : ''}
+                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
               </div>
+              ${showWordMic && typeof renderWordMicFeedbackHtml === 'function' ? `<div class="text-right">${renderWordMicFeedbackHtml(wordMicKey)}</div>` : ''}
             ` : `
               <div class="text-lg font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(primary.msa)}</div>
               ${primary.iraqi ? `<div class="text-sm text-slate-600 dark:text-slate-300 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}

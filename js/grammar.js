@@ -162,6 +162,7 @@ const GRAMMAR_ROLE_CLASSES = {
 
 const GRAMMAR_PROGRESS_KEY = 'qabas_grammar_progress';
 const GRAMMAR_PLACEMENT_DISMISSED_KEY = 'qabas_placement_banner_dismissed';
+const GRAMMAR_PLACEMENT_RESULT_KEY = 'qabas_grammar_placement_v1';
 
 const GRAMMAR_LEVEL_FILTERS = [
   { id: 'ALL', label: 'الكل' },
@@ -169,6 +170,112 @@ const GRAMMAR_LEVEL_FILTERS = [
   { id: 'B1-B2', label: 'B1-B2' },
   { id: 'C1', label: 'C1' }
 ];
+
+const GRAMMAR_PLACEMENT_QUESTIONS = [
+  {
+    level: 'A1-A2',
+    topicAr: 'المضارع البسيط',
+    prompt: 'She ___ to work by bus every day.',
+    options: ['go', 'goes', 'going', 'is go'],
+    answer: 1
+  },
+  {
+    level: 'A1-A2',
+    topicAr: 'الماضي البسيط',
+    prompt: 'We ___ a great film last night.',
+    options: ['watch', 'watching', 'watched', 'have watch'],
+    answer: 2
+  },
+  {
+    level: 'A1-A2',
+    topicAr: 'المقارنة',
+    prompt: 'My brother is ___ than me.',
+    options: ['tall', 'more tall', 'taller', 'tallest'],
+    answer: 2
+  },
+  {
+    level: 'B1-B2',
+    topicAr: 'المضارع التام',
+    prompt: 'I ___ in this city since 2020.',
+    options: ['live', 'lived', 'am living', 'have lived'],
+    answer: 3
+  },
+  {
+    level: 'B1-B2',
+    topicAr: 'الجملة الشرطية الثانية',
+    prompt: 'If I ___ more time, I would learn another language.',
+    options: ['have', 'had', 'will have', 'would have'],
+    answer: 1
+  },
+  {
+    level: 'C1',
+    topicAr: 'الشرط المتقدّم',
+    prompt: 'Had I known about the traffic, I ___ earlier.',
+    options: ['would leave', 'will leave', 'would have left', 'left'],
+    answer: 2
+  },
+  {
+    level: 'C1',
+    topicAr: 'القلب النحوي (Inversion)',
+    prompt: 'Not only ___ the report, but she also presented it clearly.',
+    options: ['she finished', 'did she finish', 'she did finish', 'finished she'],
+    answer: 1
+  }
+];
+
+const GRAMMAR_PLACEMENT_LEVEL_META = {
+  'A1-A2': {
+    title: 'تأسيسي (A1–A2)',
+    desc: 'نقطة بداية ممتازة لترسيخ الأزمنة الأساسية والجمل اليومية والمقارنات.'
+  },
+  'B1-B2': {
+    title: 'متوسط (B1–B2)',
+    desc: 'لديك أساس جيد؛ نقترح التركيز على الأزمنة التامة والشرط والربط المتوسط.'
+  },
+  C1: {
+    title: 'متقدّم (C1)',
+    desc: 'مستواك قوي في القواعد؛ نقترح التركيز على التراكيب المتقدّمة والقلب النحوي.'
+  }
+};
+
+function loadGrammarPlacementResult() {
+  try {
+    const raw = localStorage.getItem(GRAMMAR_PLACEMENT_RESULT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !GRAMMAR_PLACEMENT_LEVEL_META[parsed.level]) return null;
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveGrammarPlacementResult(level, score, total) {
+  const payload = {
+    level: GRAMMAR_PLACEMENT_LEVEL_META[level] ? level : 'A1-A2',
+    score: Number(score) || 0,
+    total: Number(total) || GRAMMAR_PLACEMENT_QUESTIONS.length,
+    updatedAt: Date.now()
+  };
+  try {
+    localStorage.setItem(GRAMMAR_PLACEMENT_RESULT_KEY, JSON.stringify(payload));
+  } catch (_) {}
+  return payload;
+}
+
+function evaluateGrammarPlacement(answers) {
+  const total = GRAMMAR_PLACEMENT_QUESTIONS.length;
+  let score = 0;
+  GRAMMAR_PLACEMENT_QUESTIONS.forEach((q, idx) => {
+    if (answers[idx] === q.answer) score += 1;
+  });
+  let level = 'A1-A2';
+  if (score >= 6) level = 'C1';
+  else if (score >= 4) level = 'B1-B2';
+  return { level, score, total };
+}
+
+const _savedPlacementInit = loadGrammarPlacementResult();
 
 const grammarUiState = {
   _category: 'ALL',
@@ -181,12 +288,13 @@ const grammarUiState = {
     this.placementModalOpen = false;
   },
   search: '',
-  levelFilter: 'ALL',
+  levelFilter: _savedPlacementInit ? _savedPlacementInit.level : 'ALL',
   openGroups: null,
   activeLessonId: null,
   drillRunner: null,
   groupQuiz: null,
   placementModalOpen: false,
+  placementQuiz: null,
   lastLegacyCount: 0
 };
 
@@ -238,11 +346,47 @@ function dismissPlacementBanner(ev) {
 
 function openPlacementModal() {
   grammarUiState.placementModalOpen = true;
+  grammarUiState.placementQuiz = { idx: 0, answers: [], selected: null, result: null };
   if (typeof pushNavOverlayHistory === 'function') pushNavOverlayHistory();
   if (typeof render === 'function') render();
 }
 
 function closePlacementModal() {
+  grammarUiState.placementModalOpen = false;
+  if (typeof render === 'function') render();
+}
+
+function answerPlacementQuestion(optIdx) {
+  const pq = grammarUiState.placementQuiz;
+  if (!pq || pq.result || pq.selected !== null) return;
+  const q = GRAMMAR_PLACEMENT_QUESTIONS[pq.idx];
+  if (!q) return;
+  pq.selected = optIdx;
+  pq.answers[pq.idx] = optIdx;
+  if (typeof render === 'function') render();
+}
+
+function nextPlacementQuestion() {
+  const pq = grammarUiState.placementQuiz;
+  if (!pq || pq.selected === null) return;
+  if (pq.idx < GRAMMAR_PLACEMENT_QUESTIONS.length - 1) {
+    pq.idx += 1;
+    pq.selected = null;
+  } else {
+    const res = evaluateGrammarPlacement(pq.answers);
+    pq.result = saveGrammarPlacementResult(res.level, res.score, res.total);
+    grammarUiState.levelFilter = pq.result.level;
+  }
+  if (typeof render === 'function') render();
+}
+
+function restartPlacementQuiz() {
+  grammarUiState.placementQuiz = { idx: 0, answers: [], selected: null, result: null };
+  if (typeof render === 'function') render();
+}
+
+function applyPlacementFilterAndClose(levelId) {
+  grammarUiState.levelFilter = levelId || 'ALL';
   grammarUiState.placementModalOpen = false;
   if (typeof render === 'function') render();
 }
@@ -814,17 +958,82 @@ function renderGrammarAccordionList() {
 
 function renderPlacementModal() {
   if (!grammarUiState.placementModalOpen) return '';
+  const pq = grammarUiState.placementQuiz || { idx: 0, answers: [], selected: null, result: null };
+  const total = GRAMMAR_PLACEMENT_QUESTIONS.length;
+
+  if (pq.result) {
+    const lv = pq.result.level;
+    const meta = GRAMMAR_PLACEMENT_LEVEL_META[lv] || GRAMMAR_PLACEMENT_LEVEL_META['A1-A2'];
+    return `
+      <div class="qabas-g-modal-backdrop" onclick="closePlacementModal()" role="dialog" aria-modal="true" aria-label="نتيجة اختبار تحديد المستوى">
+        <div class="qabas-g-modal-card" onclick="event.stopPropagation()">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-extrabold text-slate-900 dark:text-white">🎯 نتيجتك المقترحة</div>
+            <button type="button" onclick="closePlacementModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-500 font-extrabold" aria-label="إغلاق">×</button>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/25 text-center space-y-1.5">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-500 text-slate-950 text-xs font-extrabold en-text">${escapeHtml(lv)}</div>
+            <div class="text-sm font-extrabold text-slate-900 dark:text-white">${escapeHtml(meta.title)}</div>
+            <div class="text-xs font-bold text-teal-700 dark:text-teal-300">أجبت بشكل صحيح على ${pq.result.score} من ${pq.result.total}</div>
+            <p class="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed pt-1">${escapeHtml(meta.desc)}</p>
+          </div>
+          <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed text-center">
+            النتيجة إرشادية فقط — تم تفعيل فلتر <span class="en-text font-extrabold">${escapeHtml(lv)}</span> مع إبقاء جميع الدروس والمجموعات مفتوحة بالكامل.
+          </p>
+          <div class="space-y-2">
+            <button type="button" onclick="applyPlacementFilterAndClose('${escapeAttr(lv)}')" class="w-full min-h-[44px] py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">ابدأ بمستوى ${escapeHtml(lv)}</button>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="applyPlacementFilterAndClose('ALL')" class="min-h-[44px] py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-xs font-extrabold border border-slate-200 dark:border-[#24324a]">عرض الكل</button>
+              <button type="button" onclick="restartPlacementQuiz()" class="min-h-[44px] py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-xs font-extrabold border border-slate-200 dark:border-[#24324a]">إعادة الاختبار</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const q = GRAMMAR_PLACEMENT_QUESTIONS[pq.idx] || GRAMMAR_PLACEMENT_QUESTIONS[0];
+  const pct = Math.round(((pq.idx + (pq.selected !== null ? 1 : 0)) / total) * 100);
+  const isLast = pq.idx >= total - 1;
+  const promptHtml = escapeHtml(q.prompt).replace('___', '<span class="inline-block px-2 mx-0.5 rounded-md bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 font-extrabold">___</span>');
+
   return `
     <div class="qabas-g-modal-backdrop" onclick="closePlacementModal()" role="dialog" aria-modal="true" aria-label="اختبار تحديد المستوى">
       <div class="qabas-g-modal-card" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between gap-2">
-          <div class="text-sm font-extrabold text-slate-900 dark:text-white">🎯 اختبار تحديد المستوى (دقيقتان)</div>
-          <button type="button" onclick="closePlacementModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-500 font-extrabold">×</button>
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-sm font-extrabold text-slate-900 dark:text-white truncate">🎯 اختبر مستواك</span>
+            <span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/25 shrink-0">${escapeHtml(q.level)}</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">${pq.idx + 1} / ${total}</span>
+            <button type="button" onclick="closePlacementModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-500 font-extrabold" aria-label="إغلاق">×</button>
+          </div>
         </div>
-        <p class="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-          اختبار تحديد المستوى السريع قادم قريباً! سيساعدك في معرفة مستواك (A1–C1) واقتراح نقطة البداية المناسبة لك تلقائياً.
-        </p>
-        <button type="button" onclick="closePlacementModal()" class="w-full py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">حسناً</button>
+
+        <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-[#1c2840] overflow-hidden">
+          <div class="h-full bg-teal-500 transition-all duration-300" style="width:${pct}%"></div>
+        </div>
+
+        <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400">اختر الإجابة الصحيحة — ${escapeHtml(q.topicAr)}</div>
+        <div dir="ltr" class="en-text text-sm sm:text-base font-extrabold text-slate-900 dark:text-white p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-left leading-relaxed">${promptHtml}</div>
+
+        <div class="space-y-2">
+          ${q.options.map((opt, idx) => {
+            const answered = pq.selected !== null;
+            let cls = 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-800 dark:text-slate-100 hover:border-teal-500/50';
+            if (answered) {
+              if (idx === q.answer) cls = 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300';
+              else if (idx === pq.selected) cls = 'bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300';
+              else cls = 'bg-slate-50 dark:bg-[#0f172a] border-slate-200/60 dark:border-[#24324a]/60 text-slate-400 dark:text-slate-500';
+            }
+            return `<button type="button" ${answered ? 'disabled' : ''} onclick="answerPlacementQuestion(${idx})" dir="ltr" class="qabas-g-placement-opt en-text w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-extrabold transition ${cls}">${escapeHtml(opt)}</button>`;
+          }).join('')}
+        </div>
+
+        ${pq.selected !== null ? `
+          <button type="button" onclick="nextPlacementQuestion()" class="w-full min-h-[44px] py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">${isLast ? 'عرض النتيجة المقترحة ←' : 'السؤال التالي ←'}</button>
+        ` : ''}
       </div>
     </div>
   `;
@@ -839,7 +1048,8 @@ function renderGrammarSection(legacyList) {
   }
 
   const levelFilter = grammarUiState.levelFilter || 'ALL';
-  const showPlacementBanner = !isPlacementBannerDismissed();
+  const savedPlacement = loadGrammarPlacementResult();
+  const showPlacementBanner = !savedPlacement && !isPlacementBannerDismissed();
   const hasSearch = !!grammarUiState.search.trim();
 
   return `
@@ -857,9 +1067,24 @@ function renderGrammarSection(legacyList) {
           const active = levelFilter === f.id;
           return `<button type="button" onclick="selectGrammarLevelFilter('${escapeAttr(f.id)}')" class="qabas-g-level-pill ${active ? 'is-active' : ''}">${escapeHtml(f.label)}</button>`;
         }).join('')}
+        ${!savedPlacement && !showPlacementBanner ? `<button type="button" onclick="openPlacementModal()" class="qabas-g-level-pill">🎯 اختبر مستواك</button>` : ''}
       </div>
 
-      ${showPlacementBanner ? `
+      ${savedPlacement ? `
+        <div class="qabas-g-banner flex-wrap gap-2">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="text-base shrink-0">🎯</span>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-teal-900 dark:text-teal-200">المستوى المقترح: <span class="en-text">${escapeHtml(savedPlacement.level)}</span> <span class="font-semibold opacity-75">(${savedPlacement.score}/${savedPlacement.total})</span></div>
+              <div class="text-[11px] font-semibold text-teal-700/80 dark:text-teal-300/75">جميع الدروس مفتوحة بالكامل</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${levelFilter !== 'ALL' ? `<button type="button" onclick="selectGrammarLevelFilter('ALL')" class="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#131c2e] text-teal-800 dark:text-teal-200 border border-teal-500/25 text-[11px] font-extrabold">الكل</button>` : ''}
+            <button type="button" onclick="openPlacementModal()" class="px-2.5 py-1.5 rounded-lg bg-teal-500/15 text-teal-800 dark:text-teal-200 text-[11px] font-extrabold">إعادة الاختبار</button>
+          </div>
+        </div>
+      ` : (showPlacementBanner ? `
         <div role="button" tabindex="0" onclick="openPlacementModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPlacementModal();}" class="qabas-g-banner">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="text-lg shrink-0">🎯</span>
@@ -870,7 +1095,7 @@ function renderGrammarSection(legacyList) {
           </div>
           <button type="button" onclick="dismissPlacementBanner(event)" class="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-700 dark:text-teal-300 text-sm font-extrabold shrink-0" aria-label="إغلاق التنبيه">×</button>
         </div>
-      ` : ''}
+      ` : '')}
 
       <div id="gIndexBody" class="space-y-2.5">
         ${renderGrammarAccordionList()}

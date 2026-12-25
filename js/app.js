@@ -737,6 +737,11 @@ async function clearLocalArchiveDataOnly() {
     setStoredContentVersion(0);
   }
   await clearLocalArchiveAudioStoreAsync();
+  if (typeof clearTtsCacheOnly === 'function') {
+    await clearTtsCacheOnly({ silent: true });
+  } else if (typeof ttsMemClear === 'function') {
+    ttsMemClear();
+  }
 
   activeSentenceGroup = null;
   activeWordGroup = null;
@@ -1673,9 +1678,7 @@ function applyNavEntry(entry) {
 
   stopAutoListen();
   stopDialogueSequence(false);
-  if (activeDialogueId && (view !== 'section' || (p.dialogueId || null) !== activeDialogueId)) {
-    if (typeof clearLastRecording === 'function') clearLastRecording();
-  }
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   if (typeof TTSEngine !== 'undefined' && TTSEngine && typeof TTSEngine.stop === 'function') {
     TTSEngine.stop();
   }
@@ -2330,6 +2333,7 @@ function initHorizontalScrollStrips() {
 }
 
 function exitReviewSession() {
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   if (!isPoppingState && navStack.length > 1 && navStack[navStack.length - 1]?.params?.reviewSessionActive) {
     navBack();
     return;
@@ -3221,6 +3225,7 @@ function startStudySession(sec, topic, group = '', level = '') {
 }
 
 function exitStudySession() {
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   if (!isPoppingState && navStack.length > 1 && navStack[navStack.length - 1]?.params?.studySessionActive) {
     navBack();
     return;
@@ -3232,6 +3237,7 @@ function exitStudySession() {
 
 function prevStudyCard() {
   if (!studySession.active || studySession.idx <= 0) return;
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   TTSEngine.stop();
   studySession.idx -= 1;
   if (!tryUpdateStudySessionInPlace({ pulse: true })) render();
@@ -3239,6 +3245,7 @@ function prevStudyCard() {
 
 function nextStudyCard() {
   if (!studySession.active || studySession.idx >= studySession.queueIds.length - 1) return;
+  if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   TTSEngine.stop();
   studySession.idx += 1;
   if (!tryUpdateStudySessionInPlace({ pulse: true })) render();
@@ -3944,6 +3951,11 @@ function stopShadowSpeechAttempt(shouldRender = true) {
   if (shouldRender && wasActive) setTimeout(() => render(), 60);
 }
 
+function cleanupSpeechOnCardChange() {
+  stopShadowSpeechAttempt(false);
+  if (typeof clearLastRecording === 'function') clearLastRecording();
+}
+
 function finishShadowSpeechAttempt() {
   if (speechEvalState.listening && typeof stopListening === 'function') {
     stopListening(true);
@@ -4156,6 +4168,18 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
   return '';
 }
 
+function renderWordMicButtonHtml(evalKey, enText, extraCls = '') {
+  if (!canUseShadowMic() || !evalKey || !enText) return '';
+  const isActive = speechEvalState.activeKey === evalKey && (speechEvalState.listening || speechEvalState.recording);
+  return `<button type="button" data-mic-key="${escapeAttr(evalKey)}" data-mic-text="${escapeAttr(enText)}" onclick="event.stopPropagation(); toggleCardShadowMicFromBtn(this)" class="qabas-mic-btn qabas-word-mic-btn inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${isActive ? 'is-listening' : ''} ${extraCls}" title="جرّب نطقك بالميكروفون">${isActive ? '⏹ إيقاف' : '🎤 جرّب نطقك'}</button>`;
+}
+
+function renderWordMicFeedbackHtml(evalKey) {
+  if (!evalKey) return '';
+  const hasAudio = typeof hasLastRecording === 'function' && hasLastRecording(evalKey);
+  return renderShadowFeedbackStripHtml(evalKey, !hasAudio);
+}
+
 function renderStudyCard(sec, item, inSession = false) {
   const safeEn = escapeAttr(item.en).replace(/'/g, "\\'");
   const fontCls = settings.fontSize === 'large' ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl';
@@ -4194,6 +4218,14 @@ function renderStudyCard(sec, item, inSession = false) {
 
       <div class="en-text ${fontCls} font-bold leading-snug text-slate-900 dark:text-white">${escapeHtml(item.en)}</div>
       ${sec === 'sentences' ? renderShadowFeedbackStripHtml(`card_${item.id}`) : ''}
+      ${sec === 'words' && canUseShadowMic() ? `
+        <div class="space-y-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            ${renderWordMicButtonHtml(`word_${item.id}`, item.en)}
+          </div>
+          ${renderWordMicFeedbackHtml(`word_${item.id}`)}
+        </div>
+      ` : ''}
       ${item.formula ? `<div class="en-text text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300">${escapeHtml(item.formula)}</div>` : ''}
 
       <div class="space-y-1 text-sm">

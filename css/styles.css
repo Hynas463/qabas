@@ -935,6 +935,8 @@ html.dark .qabas-g-quiz-row {
 .qabas-g-modal-card {
   width: 100%;
   max-width: 24rem;
+  max-height: 90vh;
+  overflow-y: auto;
   padding: 1rem;
   border-radius: 1.25rem;
   background: #ffffff;

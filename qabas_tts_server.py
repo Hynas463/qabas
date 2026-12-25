@@ -656,18 +656,23 @@ def _assign_bg_dialogue_voices(lines: list) -> dict:
     return voice_map
 
 
-def _resolve_local_audio_target(existing_audio_url, default_filename: str):
-    """Return (rel_url, abs_path) strictly inside PACKS_AUDIO_DIR."""
+def _resolve_local_audio_target(existing_audio_url, default_filename: str, accent: str = "en-GB"):
+    """Return (rel_url, abs_path) strictly inside PACKS_AUDIO_DIR/<accent>/ (never root packs/audio/)."""
+    acc = accent if accent in SUPPORTED_AUDIO_ACCENTS else "en-GB"
     raw = str(existing_audio_url or "").strip().replace("\\", "/")
     fname = ""
     if raw.startswith("packs/audio/") and raw.lower().endswith(".mp3"):
-        candidate = raw[len("packs/audio/"):]
-        if candidate and "/" not in candidate and ".." not in candidate and os.path.basename(candidate) == candidate:
-            fname = candidate
+        rest = raw[len("packs/audio/"):]
+        parts = [p for p in rest.split("/") if p]
+        if len(parts) == 2 and parts[0] in SUPPORTED_AUDIO_ACCENTS and ".." not in parts[1] and os.path.basename(parts[1]) == parts[1]:
+            acc = parts[0]
+            fname = parts[1]
+        elif len(parts) == 1 and ".." not in parts[0] and os.path.basename(parts[0]) == parts[0]:
+            fname = parts[0]
     if not fname:
         fname = default_filename
-    rel_url = f"packs/audio/{fname}"
-    abs_path = os.path.join(PACKS_AUDIO_DIR, fname)
+    rel_url = f"packs/audio/{acc}/{fname}"
+    abs_path = os.path.join(PACKS_AUDIO_DIR, acc, fname)
     return rel_url, abs_path
 
 
@@ -1355,8 +1360,16 @@ def git_publish_cards(allow_empty_tenses: bool = False) -> dict:
             timeout=60,
         )
 
+    approved_paths = [
+        "packs/manifest.json",
+        "packs/public-pack.json",
+        "packs/audio-map.json",
+        "packs/audio/en-GB",
+        "packs/audio/en-US",
+    ]
+
     try:
-        status_proc = _run_git(["git", "status", "--porcelain", "--", "packs"])
+        status_proc = _run_git(["git", "status", "--porcelain", "--", *approved_paths])
         if status_proc.returncode != 0:
             err = (status_proc.stderr or status_proc.stdout or "").strip()
             raise RuntimeError(f"فشل فحص حالة Git في packs/: {err or 'خطأ غير معروف'}")
@@ -1371,7 +1384,7 @@ def git_publish_cards(allow_empty_tenses: bool = False) -> dict:
                 "message": "لا توجد تغييرات جديدة في packs/ للرفع إلى GitHub.",
             }
 
-        add_proc = _run_git(["git", "add", "-A", "--", "packs"])
+        add_proc = _run_git(["git", "add", "-A", "--", *approved_paths])
         if add_proc.returncode != 0:
             err = (add_proc.stderr or add_proc.stdout or "").strip()
             raise RuntimeError(f"فشل تجهيز ملفات packs/ عبر git add: {err or 'خطأ غير معروف'}")
@@ -1496,20 +1509,8 @@ def _background_sync_audio_worker():
 
 
 def trigger_background_sync_audio():
-    """Schedule non-blocking background MP3 generation in a daemon thread after a successful /sync."""
-    global _audio_rescan_pending
-    try:
-        with _AUDIO_RESCAN_LOCK:
-            _audio_rescan_pending = True
-        if AUDIO_GEN_LOCK.locked():
-            return
-        threading.Thread(
-            target=_background_sync_audio_worker,
-            name="qabas-bg-audio-gen",
-            daemon=True,
-        ).start()
-    except Exception as exc:  # noqa: BLE001
-        log(f"could not start background audio thread: {exc}")
+    """Disabled: flat root packs/audio/*.mp3 generation is retired in favor of explicit en-GB/en-US audio packs."""
+    return
 
 
 class QabasHandler(BaseHTTPRequestHandler):

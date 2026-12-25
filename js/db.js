@@ -302,21 +302,41 @@ function deleteAudioForCardRecordsAsync(deletedBySection, remainingItems) {
   });
 }
 
-function clearTtsCacheOnly() {
-  if (!db) return;
-  try {
-    const tx = db.transaction(IDB_TTS_STORE, 'readwrite');
-    tx.objectStore(IDB_TTS_STORE).clear();
-    tx.oncomplete = () => {
-      ttsCachedKeys.clear();
-      ttsMemClear();
-      ttsCacheStats = { count: 0, bytes: 0 };
-      updateCacheDotsOnly();
+function clearTtsCacheOnly(opts = {}) {
+  const silent = !!(opts && opts.silent);
+  const resetMemAndMeta = () => {
+    ttsCachedKeys.clear();
+    ttsMemClear();
+    ttsCacheStats = { count: 0, bytes: 0 };
+    updateCacheDotsOnly();
+    if (!silent) {
       checkStorageStatus(false);
       showToast('تم مسح كاش النطق الصوتي فقط ✓');
       if (currentView === 'offline' || currentView === 'settings') render();
-    };
-  } catch {}
+    }
+  };
+  return new Promise((resolve) => {
+    if (!db) {
+      resetMemAndMeta();
+      resolve(false);
+      return;
+    }
+    try {
+      const tx = db.transaction(IDB_TTS_STORE, 'readwrite');
+      tx.objectStore(IDB_TTS_STORE).clear();
+      tx.oncomplete = () => {
+        resetMemAndMeta();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        resetMemAndMeta();
+        resolve(false);
+      };
+    } catch {
+      resetMemAndMeta();
+      resolve(false);
+    }
+  });
 }
 
 function clearUploadedAudioOnly() {
@@ -2078,6 +2098,16 @@ function mergeSyncResponseIntoLocal(serverData) {
   });
 
   // 2. Merge dialogues by ID or normalized title using latest updatedAt (preserving device-local audioId)
+  let latestPackInstalledTs = 0;
+  if (typeof installedPacks !== 'undefined' && installedPacks && typeof installedPacks === 'object') {
+    Object.values(installedPacks).forEach(entry => {
+      const parsedTs = entry && entry.installedAt ? Date.parse(entry.installedAt) : NaN;
+      if (Number.isFinite(parsedTs) && parsedTs > latestPackInstalledTs) {
+        latestPackInstalledTs = Math.floor(parsedTs);
+      }
+    });
+  }
+
   const locDlgs = Array.isArray(items.dialogues) ? items.dialogues : (items.dialogues = []);
   const dlgById = new Map();
   const dlgByTitle = new Map();
@@ -2108,8 +2138,9 @@ function mergeSyncResponseIntoLocal(serverData) {
       if (tk) dlgByTitle.set(tk, cleanDlg);
       localAdded++;
     } else {
-      const locTs = getItemUpdatedAt(locD);
-      if (incTs > locTs) {
+      const rawLocTs = getItemUpdatedAt(locD);
+      const locTs = rawLocTs > 0 ? rawLocTs : latestPackInstalledTs;
+      if (incTs > 0 && incTs > locTs) {
         const keepId = locD.id;
         const keepAudioId = locD.audioId || null;
         Object.assign(locD, cleanDlg, {
@@ -2120,6 +2151,7 @@ function mergeSyncResponseIntoLocal(serverData) {
         });
         localUpdated++;
       } else {
+        if (rawLocTs === 0 && locTs > 0) locD.updatedAt = locTs;
         fillMissingDialogueLineFields(locD, cleanDlg, true);
       }
     }
