@@ -1099,3 +1099,141 @@ html.dark .qabas-g-modal-card {
     transform: none !important;
   }
 }
+
+/* Leech Clinic (v36) */
+.qabas-leech-clinic {
+  margin-top: 0.75rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgba(244, 63, 94, 0.22);
+  background: rgba(244, 63, 94, 0.04);
+  text-align: right;
+  overflow: hidden;
+}
+html.dark .qabas-leech-clinic {
+  border-color: rgba(251, 113, 133, 0.24);
+  background: rgba(244, 63, 94, 0.07);
+}
+.qabas-leech-clinic-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #be123c;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+.qabas-leech-clinic-summary::-webkit-details-marker {
+  display: none;
+}
+.qabas-leech-clinic-summary::after {
+  content: '▾';
+  font-size: 0.75rem;
+  opacity: 0.7;
+  transition: transform 0.15s ease;
+}
+.qabas-leech-clinic[open] .qabas-leech-clinic-summary::after {
+  transform: rotate(180deg);
+}
+html.dark .qabas-leech-clinic-summary {
+  color: #fda4af;
+}
+.qabas-leech-clinic-body {
+  padding: 0 0.8rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.qabas-leech-saved-mnemonic {
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.5;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.65rem;
+  background: rgba(20, 184, 166, 0.1);
+  color: #0f766e;
+  border: 1px solid rgba(20, 184, 166, 0.22);
+  word-break: break-word;
+}
+html.dark .qabas-leech-saved-mnemonic {
+  background: rgba(20, 184, 166, 0.14);
+  color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.25);
+}
+.qabas-leech-form {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.qabas-leech-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.48rem 0.65rem;
+  border-radius: 0.65rem;
+  font-size: 0.75rem;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  outline: none;
+}
+.qabas-leech-input:focus {
+  border-color: #14b8a6;
+}
+html.dark .qabas-leech-input {
+  background: #0d1424;
+  color: #f1f5f9;
+  border-color: #24324a;
+}
+.qabas-leech-save-btn {
+  padding: 0.48rem 0.8rem;
+  border-radius: 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: rgba(20, 184, 166, 0.16);
+  color: #0f766e;
+  border: 1px solid rgba(20, 184, 166, 0.28);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+html.dark .qabas-leech-save-btn {
+  background: rgba(20, 184, 166, 0.2);
+  color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.3);
+}
+.qabas-leech-compare {
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.7rem;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+html.dark .qabas-leech-compare {
+  background: rgba(13, 20, 36, 0.72);
+  border-color: #24324a;
+}
+.qabas-leech-compare-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #d97706;
+}
+html.dark .qabas-leech-compare-label {
+  color: #fbbf24;
+}
+.qabas-leech-compare-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.qabas-leech-compare-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+

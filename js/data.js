@@ -29,7 +29,8 @@ const LS_KEYS = {
   reviewDirection: 'qabas_review_direction_v1',
   speechRate: 'qabas_speech_rate_v1',
   roleplayAutoAdvance: 'qabas_roleplay_auto_advance_v1',
-  roleplayHandsFree: 'qabas_roleplay_hands_free_v1'
+  roleplayHandsFree: 'qabas_roleplay_hands_free_v1',
+  mnemonics: 'qabas_mnemonics_v1'
 };
 
 const DEFAULT_RELEASE_NOTES = [
@@ -1350,5 +1351,167 @@ function getLinkedArchiveItemsForGrammar(grammarItem, limit = 5) {
     }
   }
   return out;
+}
+
+/*************************************************************************
+ * LEECH CLINIC — PERSONAL MNEMONICS & SIMILAR CARD DETECTION (v36)
+ *************************************************************************/
+let cardMnemonicsMap = (() => {
+  const raw = safeJsonGet(LS_KEYS.mnemonics, {});
+  return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+})();
+
+function persistCardMnemonics() {
+  safeJsonSet(LS_KEYS.mnemonics, cardMnemonicsMap);
+}
+
+function getCardMnemonic(cardId) {
+  const key = String(cardId ?? '').trim();
+  if (!key) return '';
+  const val = cardMnemonicsMap[key];
+  return typeof val === 'string' ? val : '';
+}
+
+function setCardMnemonic(cardId, text) {
+  const key = String(cardId ?? '').trim();
+  if (!key) return '';
+  const cleaned = String(text ?? '').trim().slice(0, 280);
+  if (!cleaned) {
+    delete cardMnemonicsMap[key];
+  } else {
+    cardMnemonicsMap[key] = cleaned;
+  }
+  persistCardMnemonics();
+  return cleaned;
+}
+
+function _normalizeLeechText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9'\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function _levenshteinDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = new Array(n + 1);
+  let curr = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      const del = prev[j] + 1;
+      const ins = curr[j - 1] + 1;
+      const sub = prev[j - 1] + cost;
+      curr[j] = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[n];
+}
+
+function _charBigramDice(a, b) {
+  if (a.length < 2 || b.length < 2) return 0;
+  const counts = new Map();
+  let totalA = 0;
+  for (let i = 0; i < a.length - 1; i++) {
+    const bg = a.slice(i, i + 2);
+    counts.set(bg, (counts.get(bg) || 0) + 1);
+    totalA++;
+  }
+  let shared = 0;
+  let totalB = 0;
+  for (let i = 0; i < b.length - 1; i++) {
+    const bg = b.slice(i, i + 2);
+    const c = counts.get(bg) || 0;
+    if (c > 0) {
+      shared++;
+      counts.set(bg, c - 1);
+    }
+    totalB++;
+  }
+  return (2 * shared) / (totalA + totalB);
+}
+
+function _scoreLeechSimilarity(normA, normB, sec) {
+  if (!normA || !normB || normA === normB) return 0;
+  const maxLen = Math.max(normA.length, normB.length);
+  const minLen = Math.min(normA.length, normB.length);
+  if (minLen < 3) return 0;
+
+  if (sec === 'sentences') {
+    const toksA = normA.split(' ').filter(Boolean);
+    const toksB = normB.split(' ').filter(Boolean);
+    if (toksA.length < 2 || toksB.length < 2) return 0;
+    const setB = new Set(toksB);
+    let shared = 0;
+    for (let i = 0; i < toksA.length; i++) {
+      if (setB.has(toksA[i])) shared++;
+    }
+    if (shared < 2) return 0;
+    const tokenDice = (2 * shared) / (toksA.length + toksB.length);
+    if (maxLen <= 120) {
+      const levSim = 1 - (_levenshteinDistance(normA, normB) / maxLen);
+      return (tokenDice * 0.55) + (levSim * 0.45);
+    }
+    return tokenDice;
+  }
+
+  if (Math.abs(normA.length - normB.length) > Math.max(3, Math.ceil(maxLen * 0.45))) return 0;
+  const dist = _levenshteinDistance(normA, normB);
+  const levSim = 1 - (dist / maxLen);
+  const bigramSim = _charBigramDice(normA, normB);
+
+  let pref = 0;
+  while (pref < minLen && normA.charCodeAt(pref) === normB.charCodeAt(pref)) pref++;
+  let suff = 0;
+  while (suff < minLen && normA.charCodeAt(normA.length - 1 - suff) === normB.charCodeAt(normB.length - 1 - suff)) suff++;
+  const edgeSim = Math.max(pref, suff) / maxLen;
+
+  return (levSim * 0.65) + (bigramSim * 0.25) + (edgeSim * 0.10);
+}
+
+function findSimilarCardForLeech(targetItem, sectionHint = '') {
+  if (!targetItem || typeof targetItem !== 'object') return null;
+  const normTarget = _normalizeLeechText(targetItem.en);
+  if (normTarget.length < 3) return null;
+
+  let sec = (sectionHint === 'words' || sectionHint === 'sentences') ? sectionHint : '';
+  if (!sec && targetItem.id != null) {
+    const entry = typeof getArchiveItemById === 'function' ? getArchiveItemById(targetItem.id) : null;
+    if (entry && (entry.sec === 'words' || entry.sec === 'sentences')) sec = entry.sec;
+  }
+  if (!sec) {
+    sec = normTarget.split(' ').length <= 2 ? 'words' : 'sentences';
+  }
+
+  const pool = Array.isArray(items?.[sec]) ? items[sec] : [];
+  if (!pool.length) return null;
+
+  const targetIdStr = targetItem.id != null ? String(targetItem.id) : '';
+  const threshold = sec === 'sentences' ? 0.55 : 0.58;
+  let bestItem = null;
+  let bestScore = threshold;
+
+  for (let i = 0; i < pool.length; i++) {
+    const cand = pool[i];
+    if (!cand || (targetIdStr && String(cand.id) === targetIdStr)) continue;
+    const normCand = _normalizeLeechText(cand.en);
+    if (!normCand || normCand === normTarget) continue;
+    const score = _scoreLeechSimilarity(normTarget, normCand, sec);
+    if (score >= bestScore) {
+      bestScore = score;
+      bestItem = cand;
+    }
+  }
+  return bestItem;
 }
 

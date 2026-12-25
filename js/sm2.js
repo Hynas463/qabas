@@ -772,6 +772,7 @@ function renderReviewUI(scope) {
             ` : ''}
             ${sec === 'words' && typeof renderRelatedSentencesHtml === 'function' ? renderRelatedSentencesHtml(item, 3) : ''}
             ${item.note ? `<div class="text-xs text-slate-400 pt-1">💡 ${escapeHtml(item.note)}</div>` : ''}
+            ${isLeech ? renderLeechClinicHtml(sec, item) : ''}
           </div>
         ` : `<button type="button" onclick="flipReviewCard(true)" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">إظهار الإجابة</button>`}
         </div>
@@ -786,6 +787,58 @@ function renderReviewUI(scope) {
         </div>
       ` : `<button onclick="flipReviewCard(true)" class="w-full py-3.5 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm">إظهار الإجابة</button>`}
     </div>
+  `;
+}
+
+function saveLeechMnemonicFromBtn(btn) {
+  const cardId = btn?.dataset?.cardId;
+  if (!cardId || typeof setCardMnemonic !== 'function') return;
+  const input = document.getElementById('leechMnemonicInput');
+  const saved = setCardMnemonic(cardId, input ? input.value : '');
+  if (typeof showToast === 'function') {
+    showToast(saved ? 'تم حفظ الرابط الذهني' : 'تم مسح الرابط الذهني', 1800);
+  }
+  render();
+}
+
+function renderLeechClinicHtml(sec, item) {
+  if (!item || !item.id) return '';
+  const savedMnemonic = typeof getCardMnemonic === 'function' ? getCardMnemonic(item.id) : '';
+  const similarCard = typeof findSimilarCardForLeech === 'function' ? findSimilarCardForLeech(item, sec) : null;
+  let simBlock = '';
+  if (similarCard) {
+    const simResolved = typeof resolveCardMeanings === 'function'
+      ? resolveCardMeanings(similarCard)
+      : { primary: { msa: similarCard.msa || '', iraqi: similarCard.iraqi || '' } };
+    const simMsa = simResolved?.primary?.msa || similarCard.msa || '';
+    const simIraqi = simResolved?.primary?.iraqi || similarCard.iraqi || '';
+    simBlock = `
+      <div class="qabas-leech-compare">
+        <div class="qabas-leech-compare-label">انتبه للتداخل مع:</div>
+        <div class="qabas-leech-compare-row">
+          <div class="qabas-leech-compare-text">
+            <div class="en-text text-sm font-extrabold text-slate-900 dark:text-white" dir="ltr">${escapeHtml(similarCard.en || '')}</div>
+            ${simMsa ? `<div class="text-xs font-bold text-teal-600 dark:text-teal-400">${escapeHtml(simMsa)}</div>` : ''}
+            ${simIraqi ? `<div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">${escapeHtml(simIraqi)}</div>` : ''}
+          </div>
+          <button type="button" data-tts-id="${escapeAttr(similarCard.id)}" data-tts-text="${escapeAttr(similarCard.en || '')}" onclick="speakFromBtn(this)" class="w-9 h-9 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold shrink-0" title="استماع للبطاقة المتشابهة" aria-label="استماع للبطاقة المتشابهة">🔊</button>
+        </div>
+      </div>
+    `;
+  }
+  const summaryBadge = savedMnemonic ? ' · محفوظ' : (similarCard ? ' · بطاقة متشابهة' : '');
+  return `
+    <details class="qabas-leech-clinic" ${savedMnemonic ? 'open' : ''}>
+      <summary class="qabas-leech-clinic-summary">🩺 عيادة هذه البطاقة${summaryBadge}</summary>
+      <div class="qabas-leech-clinic-body">
+        ${savedMnemonic ? `<div class="qabas-leech-saved-mnemonic">🧠 ${escapeHtml(savedMnemonic)}</div>` : ''}
+        <div class="qabas-leech-form">
+          <input id="leechMnemonicInput" type="text" maxlength="280" value="${escapeAttr(savedMnemonic)}" placeholder="أضف رابطاً ذهنياً أو تلميحاً شخصياً يثبّتها..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveLeechMnemonicFromBtn(this.nextElementSibling);}" class="qabas-leech-input" />
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="saveLeechMnemonicFromBtn(this)" class="qabas-leech-save-btn">حفظ</button>
+        </div>
+        ${simBlock}
+      </div>
+    </details>
   `;
 }
 
