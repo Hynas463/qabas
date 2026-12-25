@@ -1,38 +1,39 @@
 {
-  "appVersion": "1.4.0",
-  "updatedAt": "2026-12-24T22:24:49Z",
-  "releaseNotes": [
-    "v1.4.0 — المزامنة السحابية الاختيارية عبر الإيميل (Supabase Email OTP بـ 6 أرقام) للبطاقات المخصصة وتقدّم SM-2 مع بقاء الصوتيات محلية.",
-    "v1.4.0 — مشاركة وتصدير أي قسم أو تصنيف مخصّص كملف JSON نظيف، مع إظهار قبس في قائمة «مشاركة» على أندرويد للاستيراد المباشر.",
-    "v1.3.2 — إعادة ترتيب الإعدادات ونقل خيارات المطور خلف 7 نقرات ورمز PIN، مع ملف شخصي مدمج وتبويب الحساب في القائمة الجانبية.",
-    "v1.3.2 — دعم اللهجتين (en-GB و en-US) مع زر «تنزيل اللهجة» ودليل إنشاء بطاقات JSON الخاصة بالتصنيف التلقائي."
-  ],
-  "packs": [
-    {
-      "id": "public-pack",
-      "title": "حزمة الأرشيف العام المختارة",
-      "description": "البطاقات والتصنيفات العامة المنشورة من قِبل المالك بدون بيانات التقدّم الشخصي.",
-      "version": "1.0.8",
-      "contentVersion": 9,
-      "itemCount": 442,
-      "url": "packs/public-pack.json"
-    }
-  ],
-  "audioPacks": {
-    "en-GB": {
-      "version": "1.0.15",
-      "accent": "en-GB",
-      "count": 470,
-      "mapUrl": "packs/audio-map.json",
-      "basePath": "packs/audio/en-GB/"
-    },
-    "en-US": {
-      "version": "1.0.10",
-      "accent": "en-US",
-      "count": 470,
-      "mapUrl": "packs/audio-map.json",
-      "basePath": "packs/audio/en-US/"
-    }
-  },
-  "contentVersion": 9
+    "appVersion":  "1.9.1",
+    "updatedAt":  "2026-12-25T00:23:42Z",
+    "releaseNotes":  [
+                         "v1.9.1 — إعادة تصميم قسم القواعد بواجهتين انسيابيتين: بحث، فلاتر مستوى، قوائم قابلة للطي، شريط إتقان، وتدريبات متتابعة (1/3–3/3).",
+                         "v1.8.3 — تطوير المحادثات وطبقة النطق المعزولة (Play All، تقمص الأدوار، التظليل، A/B Playback، وحل تعارض الميكروفون على أندرويد).",
+                         "v1.7.0 — ترقية قسم الكلمات بالتصنيفات الـ 10 الثابتة، وفلاتر وشارات المستوى ونوع الكلمة، وأمثلة ناطقة في المراجعة.",
+                         "v1.6.0 — خوارزمية FSRS بإعدادات حفظ مرنة، هدف يومي وStreak، توقعات الأسبوع، بطاقات صعبة، وتحكم بسرعة الصوت (0.75x / 1x).",
+                         "v1.4.0 — المزامنة السحابية الاختيارية عبر Supabase Email OTP، ومشاركة وتصدير الأقسام كملف JSON، ودعم اللهجتين (en-GB و en-US)."
+                     ],
+    "packs":  [
+                  {
+                      "id":  "public-pack",
+                      "title":  "حزمة الأرشيف العام المختارة",
+                      "description":  "البطاقات والتصنيفات العامة المنشورة من قِبل المالك بدون بيانات التقدّم الشخصي.",
+                      "version":  "1.0.8",
+                      "contentVersion":  9,
+                      "itemCount":  442,
+                      "url":  "packs/public-pack.json"
+                  }
+              ],
+    "audioPacks":  {
+                       "en-GB":  {
+                                     "version":  "1.0.15",
+                                     "accent":  "en-GB",
+                                     "count":  470,
+                                     "mapUrl":  "packs/audio-map.json",
+                                     "basePath":  "packs/audio/en-GB/"
+                                 },
+                       "en-US":  {
+                                     "version":  "1.0.10",
+                                     "accent":  "en-US",
+                                     "count":  470,
+                                     "mapUrl":  "packs/audio-map.json",
+                                     "basePath":  "packs/audio/en-US/"
+                                 }
+                   },
+    "contentVersion":  9
 }
