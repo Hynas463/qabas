@@ -437,6 +437,7 @@ function sanitizeAudioAssetUrl(rawUrl) {
 function isAudioUrlCompatibleWithAccent(rawUrl, accent) {
   const s = String(rawUrl ?? '');
   if (!s) return false;
+  if (/(?:^|\/)packs\/audio\/(?!en-GB\/|en-US\/)[^/?#]+\.mp3(?:[?#]|$)/i.test(s)) return false;
   if (accent === 'en-US' && /\/packs\/audio\/en-GB\//i.test(s)) return false;
   if (accent === 'en-GB' && /\/packs\/audio\/en-US\//i.test(s)) return false;
   return true;

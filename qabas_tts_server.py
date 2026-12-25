@@ -14,6 +14,7 @@ Safe to run under pythonw.exe (no console): stdout/stderr are redirected to a lo
 """
 import argparse
 import asyncio
+import hashlib
 import hmac
 import json
 import os
@@ -941,6 +942,26 @@ def _build_audio_map_items(mp3_entries: list, accent: str = None) -> dict:
     return items_map
 
 
+def _compute_audio_content_hash(mp3_entries: list, accent: str = None) -> str:
+    """Compute a deterministic SHA-256 content hash from sorted filenames and each MP3's SHA-256 bytes."""
+    target_dir = os.path.join(PACKS_AUDIO_DIR, accent) if accent in SUPPORTED_AUDIO_ACCENTS else PACKS_AUDIO_DIR
+    master = hashlib.sha256()
+    for name, _size in sorted(mp3_entries, key=lambda x: x[0]):
+        full = os.path.join(target_dir, name)
+        file_hash = hashlib.sha256()
+        try:
+            with open(full, "rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    file_hash.update(chunk)
+        except OSError:
+            continue
+        master.update(name.encode("utf-8"))
+        master.update(b":")
+        master.update(file_hash.hexdigest().encode("ascii"))
+        master.update(b"\n")
+    return master.hexdigest()
+
+
 def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_stems=None) -> dict:
     """Rebuild packs/audio-map.json and update per-accent audioPacks metadata in packs/manifest.json.
 
@@ -949,12 +970,14 @@ def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_st
     """
     per_accent_entries = {}
     per_accent_items = {}
+    per_accent_hashes = {}
     for acc in SUPPORTED_AUDIO_ACCENTS:
         entries = _list_valid_audio_mp3s(acc)
         if allowed_stems is not None:
             entries = [(name, sz) for (name, sz) in entries if name[:-4] in allowed_stems]
         per_accent_entries[acc] = entries
         per_accent_items[acc] = _build_audio_map_items(entries, acc)
+        per_accent_hashes[acc] = _compute_audio_content_hash(entries, acc)
 
     total_clips = sum(len(per_accent_entries[acc]) for acc in SUPPORTED_AUDIO_ACCENTS)
     total_bytes = sum(sz for acc in SUPPORTED_AUDIO_ACCENTS for _, sz in per_accent_entries[acc])
@@ -962,6 +985,7 @@ def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_st
 
     with MANIFEST_LOCK:
         existing_accents_map = {}
+        existing_accents_hash = {}
         if os.path.isfile(PACKS_AUDIO_MAP_PATH):
             try:
                 with open(PACKS_AUDIO_MAP_PATH, "r", encoding="utf-8") as fh:
@@ -969,10 +993,14 @@ def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_st
                 if isinstance(old_map, dict) and isinstance(old_map.get("accents"), dict):
                     for acc in SUPPORTED_AUDIO_ACCENTS:
                         acc_node = old_map["accents"].get(acc)
-                        if isinstance(acc_node, dict) and isinstance(acc_node.get("items"), dict):
-                            existing_accents_map[acc] = acc_node["items"]
+                        if isinstance(acc_node, dict):
+                            if isinstance(acc_node.get("items"), dict):
+                                existing_accents_map[acc] = acc_node["items"]
+                            if isinstance(acc_node.get("contentHash"), str) and acc_node["contentHash"].strip():
+                                existing_accents_hash[acc] = acc_node["contentHash"].strip()
             except Exception:  # noqa: BLE001
                 existing_accents_map = {}
+                existing_accents_hash = {}
 
         manifest = {}
         if os.path.isfile(PACKS_MANIFEST_PATH):
@@ -992,10 +1020,14 @@ def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_st
         for acc in SUPPORTED_AUDIO_ACCENTS:
             entries = per_accent_entries[acc]
             items_map = per_accent_items[acc]
+            content_hash = per_accent_hashes[acc]
             count = len(entries)
             base_path = f"packs/audio/{acc}/"
             old_pack = old_packs.get(acc) if isinstance(old_packs.get(acc), dict) else None
             map_changed = existing_accents_map.get(acc) != items_map
+            prev_hash = existing_accents_hash.get(acc)
+            hash_changed = bool(prev_hash) and (prev_hash != content_hash)
+            hash_missing = not prev_hash
             pack_diff = (
                 old_pack is None
                 or old_pack.get("count") != count
@@ -1005,11 +1037,11 @@ def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_st
             )
 
             if old_pack and old_pack.get("version"):
-                acc_version = _bump_patch_version(old_pack["version"]) if map_changed else str(old_pack["version"])
+                acc_version = _bump_patch_version(old_pack["version"]) if (map_changed or hash_changed) else str(old_pack["version"])
             else:
                 acc_version = "1.0.0"
 
-            if map_changed or pack_diff:
+            if map_changed or hash_changed or hash_missing or pack_diff:
                 any_changed = True
 
             new_packs[acc] = {
@@ -1023,6 +1055,7 @@ def reindex_audio_pack(accent: str = None, force_write: bool = False, allowed_st
                 "version": acc_version,
                 "count": count,
                 "basePath": base_path,
+                "contentHash": content_hash,
                 "items": items_map,
             }
 
