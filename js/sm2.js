@@ -50,12 +50,72 @@ let reviewDirection = (() => {
   }
 })();
 
+let reviewAudioRevealed = false;
+let activeReviewCloze = { cardId: null, sentence: null, clozeHtml: '', total: 0, forceSingleWord: false };
+const lastClozeSentenceByWord = {};
+
+function resetReviewCardTransientState() {
+  reviewAudioRevealed = false;
+  activeReviewCloze = { cardId: null, sentence: null, clozeHtml: '', total: 0, forceSingleWord: false };
+}
+
+function isAudioFirstReview() {
+  return !!(typeof settings !== 'undefined' && settings && settings.audioFirstReview);
+}
+
+function toggleAudioFirstReview() {
+  if (typeof settings !== 'undefined' && settings) {
+    settings.audioFirstReview = !isAudioFirstReview();
+    if (typeof persistSettings === 'function') persistSettings();
+  }
+  reviewAudioRevealed = false;
+  render();
+  showToast(isAudioFirstReview() ? 'وضع الاستماع أولاً: مفعّل 🎧' : 'وضع الاستماع أولاً: متوقف');
+}
+
+function revealAudioFirstText() {
+  reviewAudioRevealed = true;
+  render();
+}
+
+function showClozeSingleWord() {
+  activeReviewCloze.forceSingleWord = true;
+  render();
+}
+
+function getOrPickReviewCloze(item) {
+  if (!item || !item.id || typeof pickClozeSentenceForWord !== 'function') return null;
+  if (activeReviewCloze.cardId === item.id) return activeReviewCloze;
+  const prevSentId = lastClozeSentenceByWord[item.id] || '';
+  const picked = pickClozeSentenceForWord(item, prevSentId);
+  if (picked && picked.sentence) {
+    lastClozeSentenceByWord[item.id] = picked.sentence.id;
+    activeReviewCloze = {
+      cardId: item.id,
+      sentence: picked.sentence,
+      clozeHtml: picked.clozeHtml,
+      total: picked.total || 1,
+      forceSingleWord: false
+    };
+  } else {
+    activeReviewCloze = {
+      cardId: item.id,
+      sentence: null,
+      clozeHtml: '',
+      total: 0,
+      forceSingleWord: false
+    };
+  }
+  return activeReviewCloze;
+}
+
 function toggleReviewDirection() {
   if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
   reviewDirection = reviewDirection === 'ar-en' ? 'en-ar' : 'ar-en';
   try { localStorage.setItem(LS_KEYS.reviewDirection, reviewDirection); } catch {}
   if (reviewDirection === 'ar-en' && autoListenActive) stopAutoListen();
   reviewFlipped = false;
+  resetReviewCardTransientState();
   TTSEngine.stop();
   render();
   showToast(reviewDirection === 'ar-en' ? 'اتجاه المراجعة: عربي ← إنجليزي' : 'اتجاه المراجعة: إنجليزي ← عربي');
@@ -295,6 +355,7 @@ function applySm2(cardId, quality) {
   persistStats();
 
   reviewFlipped = false;
+  resetReviewCardTransientState();
   reviewIdx += 1;
   render();
 }
@@ -321,6 +382,7 @@ function undoLastReview() {
 
   reviewIdx = last.idx;
   reviewFlipped = false;
+  resetReviewCardTransientState();
   render();
   showToast('تم التراجع ↩️');
 }
@@ -335,6 +397,7 @@ function toggleSuspendCard(cardId) {
   showToast(p.suspended ? 'تم تعليق البطاقة ⏸️' : 'تم إلغاء تعليق البطاقة ▶️');
   reviewIdx += 1;
   reviewFlipped = false;
+  resetReviewCardTransientState();
   render();
 }
 
@@ -488,6 +551,7 @@ function startReview(scope) {
   reviewQueue = list.slice(0, settings.dailyReviewCap || 40);
   reviewIdx = 0;
   reviewFlipped = false;
+  resetReviewCardTransientState();
   reviewUndoStack = [];
   reviewSessionActive = true;
 }
@@ -595,6 +659,12 @@ function renderReviewUI(scope) {
   const isSlow = speechRate === 0.75;
   const kindLabel = getCardKindLabel(item);
   const isArEn = reviewDirection === 'ar-en';
+  const audioFirstOn = isAudioFirstReview();
+  const audioFirstMasked = audioFirstOn && !isArEn && !reviewFlipped && !reviewAudioRevealed;
+  const clozeState = (!isArEn && !reviewFlipped && !audioFirstMasked && sec === 'words')
+    ? getOrPickReviewCloze(item)
+    : null;
+  const showCloze = !!(clozeState && clozeState.clozeHtml && !clozeState.forceSingleWord);
   let reviewCtx = {};
   if (scope && typeof scope === 'object' && scope.type === 'custom' && Array.isArray(scope.topics) && scope.topics.length) {
     const matched = scope.topics.find(x => x && x.sec === sec && (
@@ -614,6 +684,7 @@ function renderReviewUI(scope) {
         <span>البطاقة ${reviewIdx + 1} / ${reviewQueue.length}</span>
         <div class="flex gap-1.5 flex-wrap items-center">
           <button type="button" onclick="toggleReviewDirection()" class="en-text px-2.5 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 text-[11px] font-extrabold border border-slate-300/70 dark:border-[#24324a]" title="تبديل اتجاه المراجعة">${isArEn ? 'AR ← EN' : 'EN ← AR'}</button>
+          <button type="button" onclick="toggleAudioFirstReview()" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${audioFirstOn ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="وضع الاستماع أولاً: إخفاء النص الإنجليزي قبل كشف الإجابة">👂 استماع أولاً</button>
           ${!autoListenActive
             ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 استماع تلقائي</button>`
             : `<button type="button" onclick="togglePauseAutoListen()" class="px-2.5 h-8 rounded-xl bg-amber-500/15 text-amber-500 font-bold text-[11px]">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
@@ -646,11 +717,28 @@ function renderReviewUI(scope) {
               <div class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(primary.msa)}</div>
               ${primary.iraqi ? `<div class="text-sm text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
             </div>
+          ` : audioFirstMasked ? `
+            <div class="qabas-audio-first-cover w-full max-w-md flex flex-col items-center justify-center gap-2.5">
+              <div class="text-xs font-bold text-slate-500 dark:text-slate-400">اضغط للاستماع أو إظهار النص</div>
+              <div class="flex items-center justify-center gap-2 flex-wrap">
+                <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shadow-sm active:scale-95 transition">🔊 استماع</button>
+                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+                <button type="button" onclick="revealAudioFirstText()" class="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-bold">👁 إظهار النص</button>
+              </div>
+            </div>
+          ` : showCloze ? `
+            <div class="w-full space-y-2">
+              <div class="text-[11px] font-bold text-teal-600 dark:text-teal-400">فجوة سياقية — خمّن الكلمة المفقودة</div>
+              <div class="en-text text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-relaxed">${clozeState.clozeHtml}</div>
+              <div class="flex items-center justify-center pt-0.5">
+                <button type="button" onclick="showClozeSingleWord()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-[11px] font-bold">عرض الكلمة منفردة</button>
+              </div>
+            </div>
           ` : `
             <div class="en-text text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">${reviewFlipped && sec === 'sentences' && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(item.en) : escapeHtml(item.en)}</div>
           `}
         </div>
-        ${!isArEn ? `
+        ${!isArEn && !audioFirstMasked ? `
           <div class="w-full space-y-2">
             <div class="flex items-center justify-center gap-2 flex-wrap">
               <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>

@@ -586,6 +586,7 @@ let settings = Object.assign({
   dailyNewCap: 15,
   dailyGoal: 10,
   fsrsRetention: 0.90,
+  audioFirstReview: false,
   autoListenDelaySec: 2,
   silentFallback: true,
   voicePref: { 'en-US': '', 'en-GB': '' },
@@ -1048,6 +1049,83 @@ function highlightWordFormsInSentence(sentenceText, wordItem) {
     result += escapeHtml(raw.slice(lastIdx));
   }
   return result;
+}
+
+function buildClozeHtmlForSentence(sentenceText, wordItem) {
+  const raw = String(sentenceText || '');
+  if (!raw || !wordItem) return { html: escapeHtml(raw), matchedCount: 0 };
+  const { singleForms, phrases } = getWordMatchCriteria(wordItem);
+  const patterns = [];
+
+  phrases.forEach((ph) => {
+    patterns.push(ph.tokens.map(escapeRegexChars).join("[\\s\\-'’]+"));
+  });
+  Array.from(singleForms)
+    .sort((a, b) => b.length - a.length)
+    .forEach((form) => {
+      patterns.push(escapeRegexChars(form));
+    });
+
+  if (!patterns.length) return { html: escapeHtml(raw), matchedCount: 0 };
+
+  const re = new RegExp(`(^|[^A-Za-z])(${patterns.join('|')})(?=[^A-Za-z]|$)`, 'gi');
+  let html = '';
+  let lastIdx = 0;
+  let matchedCount = 0;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    const prefix = m[1] || '';
+    const matched = m[2] || '';
+    const matchStart = m.index + prefix.length;
+    const matchEnd = matchStart + matched.length;
+    if (matchStart > lastIdx) {
+      html += escapeHtml(raw.slice(lastIdx, matchStart));
+    }
+    html += '<span class="qabas-cloze-blank" aria-label="فراغ">_____</span>';
+    matchedCount += 1;
+    lastIdx = matchEnd;
+    if (re.lastIndex === m.index) re.lastIndex++;
+  }
+  if (lastIdx < raw.length) {
+    html += escapeHtml(raw.slice(lastIdx));
+  }
+  return { html, matchedCount };
+}
+
+function pickClozeSentenceForWord(wordItem, excludeId) {
+  if (!wordItem) return null;
+  const candidates = getRelatedSentencesForWord(wordItem, Infinity);
+  if (!candidates.length) return null;
+
+  const valid = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const sent = candidates[i];
+    if (!sent || !sent.en) continue;
+    const res = buildClozeHtmlForSentence(sent.en, wordItem);
+    if (res.matchedCount > 0) {
+      valid.push({ sentence: sent, clozeHtml: res.html });
+    }
+  }
+  if (!valid.length) return null;
+
+  const excl = (excludeId !== undefined && excludeId !== null && String(excludeId) !== '')
+    ? String(excludeId)
+    : '';
+  let pool = valid;
+  if (excl && valid.length > 1) {
+    const filtered = valid.filter((entry) => String(entry.sentence.id) !== excl);
+    if (filtered.length) pool = filtered;
+  }
+
+  const picked = pool.length === 1
+    ? pool[0]
+    : pool[Math.floor(Math.random() * pool.length)];
+
+  return {
+    sentence: picked.sentence,
+    clozeHtml: picked.clozeHtml,
+    total: valid.length
+  };
 }
 
 function renderRelatedSentencesHtml(wordItem, limit = 3) {

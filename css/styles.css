@@ -405,6 +405,35 @@ html.dark .qabas-rel-mark {
   color: #5eead4;
 }
 
+/* Audio-First Review Cover & Dynamic Contextual Cloze */
+.qabas-audio-first-cover {
+  padding: 16px 14px;
+  border-radius: 16px;
+  background-color: #f8fafc;
+  border: 1.5px dashed #cbd5e1;
+}
+html.dark .qabas-audio-first-cover {
+  background-color: #0f172a;
+  border-color: #24324a;
+}
+.qabas-cloze-blank {
+  display: inline-block;
+  min-width: 3.4ch;
+  padding: 0 6px;
+  margin: 0 2px;
+  border-radius: 6px;
+  background-color: rgba(20, 184, 166, 0.16);
+  border-bottom: 2px solid #0d9488;
+  color: #0f766e;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+html.dark .qabas-cloze-blank {
+  background-color: rgba(45, 212, 191, 0.16);
+  border-bottom-color: #2dd4bf;
+  color: #5eead4;
+}
+
 /* Live Card Linking (Phase 2) — Interactive Words & Quick Popover */
 .qabas-linked-word {
   border-bottom: 1.5px dotted rgba(13, 148, 136, 0.55);
