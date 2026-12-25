@@ -156,6 +156,152 @@ function idbInvalidateCardTts(cardId) {
   });
 }
 
+function collectCardTtsIdsFromMap(itemsMap) {
+  const ids = new Set();
+  if (!itemsMap || typeof itemsMap !== 'object') return ids;
+  ['sentences', 'words', 'tenses'].forEach(sec => {
+    (itemsMap[sec] || []).forEach(it => {
+      if (!it || it.id == null) return;
+      const base = String(it.id).trim();
+      if (!base) return;
+      ids.add(base);
+      if (Array.isArray(it.examples)) {
+        it.examples.forEach((_, idx) => ids.add(`${base}_ex${idx}`));
+      }
+    });
+  });
+  (itemsMap.dialogues || []).forEach(d => {
+    if (!d || d.id == null) return;
+    const base = String(d.id).trim();
+    if (!base) return;
+    ids.add(base);
+    if (Array.isArray(d.lines)) {
+      d.lines.forEach((_, idx) => {
+        ids.add(`${base}_L${idx}`);
+        ids.add(`${base}_${idx}`);
+      });
+    }
+  });
+  return ids;
+}
+
+function deleteAudioForCardRecordsAsync(deletedBySection, remainingItems) {
+  return new Promise((resolve) => {
+    if (!db || !deletedBySection || typeof deletedBySection !== 'object') {
+      resolve({ ttsDeleted: 0, audioDeleted: 0 });
+      return;
+    }
+
+    const remainingTtsIds = collectCardTtsIdsFromMap(remainingItems);
+    const deletedTtsIds = collectCardTtsIdsFromMap(deletedBySection);
+    const targetTtsIds = Array.from(deletedTtsIds).filter(id => !remainingTtsIds.has(id));
+
+    const deletedBasePrefixes = [];
+    ['sentences', 'words', 'tenses', 'dialogues'].forEach(sec => {
+      (deletedBySection[sec] || []).forEach(it => {
+        const base = String(it?.id ?? '').trim();
+        if (base && !remainingTtsIds.has(base)) deletedBasePrefixes.push(base);
+      });
+    });
+
+    const remainingAudioIds = new Set(
+      (remainingItems?.dialogues || [])
+        .map(d => String(d?.audioId || '').trim())
+        .filter(Boolean)
+    );
+    const targetAudioIds = [...new Set(
+      (deletedBySection.dialogues || [])
+        .map(d => String(d?.audioId || '').trim())
+        .filter(aid => aid && !remainingAudioIds.has(aid))
+    )];
+
+    const deleteTtsPromise = new Promise((resTts) => {
+      if (typeof IDB_TTS_STORE === 'undefined' || (!targetTtsIds.length && !deletedBasePrefixes.length)) {
+        resTts(0);
+        return;
+      }
+      let ttsDeleted = 0;
+      try {
+        const tx = db.transaction(IDB_TTS_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_TTS_STORE);
+        const idx = store.index('cardId');
+        const deletedKeys = new Set();
+
+        const removeKeys = (keys) => {
+          (keys || []).forEach(k => {
+            if (deletedKeys.has(k)) return;
+            deletedKeys.add(k);
+            store.delete(k);
+            ttsCachedKeys.delete(k);
+            ttsMemDrop(k);
+            ttsDeleted += 1;
+          });
+        };
+
+        targetTtsIds.forEach(cid => {
+          const req = idx.getAllKeys(cid);
+          req.onsuccess = () => removeKeys(req.result);
+        });
+
+        deletedBasePrefixes.forEach(base => {
+          ['_ex', '_L'].forEach(suffix => {
+            try {
+              const range = IDBKeyRange.bound(`${base}${suffix}`, `${base}${suffix}\uffff`);
+              const cursorReq = idx.openKeyCursor(range);
+              cursorReq.onsuccess = (ev) => {
+                const cur = ev.target.result;
+                if (!cur) return;
+                const cid = String(cur.key || '');
+                if (!remainingTtsIds.has(cid)) removeKeys([cur.primaryKey]);
+                cur.continue();
+              };
+            } catch {}
+          });
+        });
+
+        tx.oncomplete = () => {
+          refreshTtsCacheIndex();
+          resTts(ttsDeleted);
+        };
+        tx.onerror = () => resTts(ttsDeleted);
+      } catch {
+        resTts(ttsDeleted);
+      }
+    });
+
+    const deleteUploadedPromise = new Promise((resAud) => {
+      if (typeof IDB_AUDIO_STORE === 'undefined' || !targetAudioIds.length) {
+        resAud(0);
+        return;
+      }
+      let audioDeleted = 0;
+      try {
+        const tx = db.transaction(IDB_AUDIO_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_AUDIO_STORE);
+        targetAudioIds.forEach(aid => {
+          store.delete(aid);
+          audioDeleted += 1;
+          if (typeof activeMiniAudioId !== 'undefined' && activeMiniAudioId === aid && typeof closeMiniAudio === 'function') {
+            try { closeMiniAudio(); } catch {}
+          }
+        });
+        tx.oncomplete = () => {
+          refreshAudioList();
+          resAud(audioDeleted);
+        };
+        tx.onerror = () => resAud(audioDeleted);
+      } catch {
+        resAud(audioDeleted);
+      }
+    });
+
+    Promise.all([deleteTtsPromise, deleteUploadedPromise]).then(([ttsDeleted, audioDeleted]) => {
+      checkStorageStatus(false);
+      resolve({ ttsDeleted, audioDeleted });
+    });
+  });
+}
+
 function clearTtsCacheOnly() {
   if (!db) return;
   try {

@@ -769,6 +769,325 @@ async function confirmClearLocalArchive() {
   showToast('تم مسح الأرشيف المحلي بالكامل ✓', 4000);
 }
 
+const SELECTIVE_DELETE_UNCATEGORIZED_ID = '__uncategorized__';
+let selectiveDeleteOpen = false;
+let selectiveDeleteBusy = false;
+let selectiveDeleteState = { sections: {}, topics: {} };
+
+function resetSelectiveArchiveDeleteState() {
+  selectiveDeleteState = { sections: {}, topics: {} };
+}
+
+function resolveSelectiveDeleteItemCategories(sec, it) {
+  const cats = resolvePublicArchiveItemCategories(sec, it);
+  return cats.length ? cats : [SELECTIVE_DELETE_UNCATEGORIZED_ID];
+}
+
+function getSelectiveDeleteCategories(sec) {
+  const base = getPublicArchiveCategories(sec).slice();
+  const list = Array.isArray(items?.[sec]) ? items[sec] : [];
+  const hasUncategorized = list.some(it => resolvePublicArchiveItemCategories(sec, it).length === 0);
+  if (hasUncategorized && !base.some(c => c.id === SELECTIVE_DELETE_UNCATEGORIZED_ID)) {
+    base.push({ id: SELECTIVE_DELETE_UNCATEGORIZED_ID, label: 'غير مصنّف / قديم', icon: '📦' });
+  }
+  return base;
+}
+
+function getSelectiveDeleteCategoryCounts(sec) {
+  const counts = new Map();
+  const cats = getSelectiveDeleteCategories(sec);
+  cats.forEach(c => counts.set(String(c.id).trim().toLowerCase(), 0));
+  const list = Array.isArray(items?.[sec]) ? items[sec] : [];
+  list.forEach(it => {
+    const itemCats = resolveSelectiveDeleteItemCategories(sec, it);
+    itemCats.forEach(catId => {
+      const k = String(catId).trim().toLowerCase();
+      if (counts.has(k)) counts.set(k, (counts.get(k) || 0) + 1);
+    });
+  });
+  return counts;
+}
+
+function isSelectiveDeleteTopicSelected(sec, catId) {
+  const key = String(catId || '').trim().toLowerCase();
+  if (!key) return false;
+  return selectiveDeleteState.topics?.[sec]?.[key] === true;
+}
+
+function isSelectiveDeleteSectionChecked(sec) {
+  const cats = getSelectiveDeleteCategories(sec);
+  if (!cats.length) return selectiveDeleteState.sections?.[sec] === true;
+  return cats.every(c => isSelectiveDeleteTopicSelected(sec, c.id));
+}
+
+function toggleSelectiveDeleteSection(sec, checked) {
+  if (!PUBLIC_ARCHIVE_SECTIONS.includes(sec)) return;
+  selectiveDeleteState.sections[sec] = !!checked;
+  selectiveDeleteState.topics[sec] = {};
+  const cats = getSelectiveDeleteCategories(sec);
+  cats.forEach(c => {
+    const key = String(c.id).trim().toLowerCase();
+    selectiveDeleteState.topics[sec][key] = !!checked;
+  });
+  refreshSelectiveArchiveDeleteBox();
+}
+
+function toggleSelectiveDeleteTopic(sec, catId, checked) {
+  if (!PUBLIC_ARCHIVE_SECTIONS.includes(sec)) return;
+  if (!selectiveDeleteState.topics[sec] || typeof selectiveDeleteState.topics[sec] !== 'object') {
+    selectiveDeleteState.topics[sec] = {};
+  }
+  const key = String(catId || '').trim().toLowerCase();
+  if (!key) return;
+  selectiveDeleteState.topics[sec][key] = !!checked;
+  const cats = getSelectiveDeleteCategories(sec);
+  selectiveDeleteState.sections[sec] = cats.length > 0 && cats.every(c => {
+    const k = String(c.id).trim().toLowerCase();
+    return selectiveDeleteState.topics[sec][k] === true;
+  });
+  refreshSelectiveArchiveDeleteBox();
+}
+
+function setAllSelectiveDeleteTopics(checked) {
+  PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
+    selectiveDeleteState.sections[sec] = !!checked;
+    selectiveDeleteState.topics[sec] = {};
+    const cats = getSelectiveDeleteCategories(sec);
+    cats.forEach(c => {
+      const key = String(c.id).trim().toLowerCase();
+      selectiveDeleteState.topics[sec][key] = !!checked;
+    });
+  });
+  refreshSelectiveArchiveDeleteBox();
+}
+
+function computeSelectiveArchiveDeletePlan() {
+  const matchedBySection = { sentences: [], words: [], dialogues: [], tenses: [] };
+  const remainingBySection = { sentences: [], words: [], dialogues: [], tenses: [] };
+  const counts = { sentences: 0, words: 0, dialogues: 0, tenses: 0, total: 0 };
+  const summaryLines = [];
+  let totalAll = 0;
+
+  PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
+    const list = Array.isArray(items?.[sec]) ? items[sec] : [];
+    totalAll += list.length;
+    const secCats = getSelectiveDeleteCategories(sec);
+    const secAllChecked = isSelectiveDeleteSectionChecked(sec);
+    const selectedCats = secCats.filter(c => isSelectiveDeleteTopicSelected(sec, c.id));
+
+    list.forEach(it => {
+      const itemCats = resolveSelectiveDeleteItemCategories(sec, it);
+      const isMatched = secAllChecked || itemCats.some(catId => isSelectiveDeleteTopicSelected(sec, catId));
+      if (isMatched) matchedBySection[sec].push(it);
+      else remainingBySection[sec].push(it);
+    });
+
+    counts[sec] = matchedBySection[sec].length;
+    counts.total += counts[sec];
+
+    if (counts[sec] > 0) {
+      const meta = SECTION_META?.[sec] || { label: sec, icon: '📁' };
+      const allInSectionMatched = counts[sec] === list.length && secAllChecked;
+      summaryLines.push({
+        sec,
+        icon: meta.icon || '📁',
+        label: meta.label || sec,
+        count: counts[sec],
+        allInSection: allInSectionMatched,
+        catLabels: allInSectionMatched ? [] : selectedCats.map(c => c.label)
+      });
+    }
+  });
+
+  return {
+    matchedBySection,
+    remainingBySection,
+    counts,
+    totalAll,
+    isFullArchive: totalAll > 0 && counts.total === totalAll,
+    summaryLines
+  };
+}
+
+function renderSelectiveArchiveDeleteInner() {
+  const plan = computeSelectiveArchiveDeletePlan();
+
+  const sectionsHtml = PUBLIC_ARCHIVE_SECTIONS.map(sec => {
+    const meta = SECTION_META?.[sec] || { label: sec, icon: '📁' };
+    const secCats = getSelectiveDeleteCategories(sec);
+    const catCounts = getSelectiveDeleteCategoryCounts(sec);
+    const secChecked = isSelectiveDeleteSectionChecked(sec);
+    const secSelectedCount = plan.counts[sec] || 0;
+    const secTotalCount = (items?.[sec] || []).length;
+
+    const catsHtml = secCats.map(c => {
+      const checked = isSelectiveDeleteTopicSelected(sec, c.id);
+      const cnt = catCounts.get(String(c.id).trim().toLowerCase()) || 0;
+      return `
+        <label class="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer select-none transition ${checked ? 'bg-rose-500/15 border-rose-500/45 text-rose-700 dark:text-rose-300' : 'bg-white dark:bg-[#0b1220] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}">
+          <input type="checkbox" class="accent-rose-500 w-3.5 h-3.5 shrink-0" data-sec="${escapeAttr(sec)}" data-topic="${escapeAttr(c.id)}" ${checked ? 'checked' : ''} onchange="toggleSelectiveDeleteTopic(this.dataset.sec, this.dataset.topic, this.checked)" />
+          <span>${c.icon ? `${escapeHtml(c.icon)} ` : ''}${escapeHtml(c.label)}</span>
+          <span class="text-[10px] opacity-75">(${cnt})</span>
+        </label>
+      `;
+    }).join('');
+
+    return `
+      <div class="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#0b1220] border border-rose-500/20 space-y-2">
+        <label class="flex items-center justify-between gap-2 min-h-[32px] cursor-pointer text-xs font-extrabold">
+          <span class="inline-flex items-center gap-2">
+            <input type="checkbox" class="accent-rose-500 w-4 h-4 shrink-0" data-sec="${escapeAttr(sec)}" ${secChecked ? 'checked' : ''} onchange="toggleSelectiveDeleteSection(this.dataset.sec, this.checked)" />
+            <span>${escapeHtml(meta.icon)} ${escapeHtml(meta.label)}</span>
+          </span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${secSelectedCount > 0 ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${secSelectedCount} / ${secTotalCount}</span>
+        </label>
+        <div class="flex flex-wrap gap-1.5">${catsHtml}</div>
+      </div>
+    `;
+  }).join('');
+
+  const canDelete = plan.counts.total > 0 && !selectiveDeleteBusy;
+
+  return `
+    <div class="text-[11px] leading-relaxed text-slate-600 dark:text-[#94a3b8]">
+      حدّد قسماً كاملاً أو تصنيفات محددة لحذف بطاقاتها وتنظيف صوتياتها من هذا الجهاز فقط، دون المساس بالإعدادات أو رابط الخادم المحلي أو جلسة Supabase أو تقدّم القواعد.
+    </div>
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="setAllSelectiveDeleteTopics(true)" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1c2840] hover:bg-slate-200 dark:hover:bg-[#24324a] text-[11px] font-extrabold transition">تحديد الكل</button>
+        <button type="button" onclick="setAllSelectiveDeleteTopics(false)" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1c2840] hover:bg-slate-200 dark:hover:bg-[#24324a] text-[11px] font-extrabold transition">إلغاء الكل</button>
+      </div>
+      <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full ${plan.counts.total > 0 ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-slate-400'}">${plan.counts.total} / ${plan.totalAll} بطاقة</span>
+    </div>
+    <div class="space-y-2 max-h-72 overflow-y-auto pl-0.5">${sectionsHtml}</div>
+    <button type="button" id="btnSelectiveArchiveDelete" onclick="openSelectiveArchiveDeleteConfirm()" ${canDelete ? '' : 'disabled'} class="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold transition disabled:opacity-45 disabled:cursor-not-allowed">
+      ${selectiveDeleteBusy ? '⏳ جاري الحذف وتنظيف الصوتيات...' : `🗑️ حذف المحدد (${plan.counts.total} بطاقة)`}
+    </button>
+  `;
+}
+
+function renderSelectiveArchiveDeleteCardHtml() {
+  const totalAll = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+  return `
+    <details id="selectiveArchiveDeleteCard" ${selectiveDeleteOpen ? 'open' : ''} ontoggle="selectiveDeleteOpen=this.open" class="rounded-2xl bg-rose-500/[0.04] dark:bg-[#131c2e] border border-rose-500/30 overflow-hidden">
+      <summary class="px-4 py-3 flex items-center justify-between gap-2 cursor-pointer select-none min-h-[46px]">
+        <span class="text-xs sm:text-sm font-extrabold text-rose-600 dark:text-rose-400">🗑️ إدارة وحذف الأرشيف الانتقائي</span>
+        <span id="selectiveArchiveDeleteSummaryBadge" class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 shrink-0">${totalAll} بطاقة</span>
+      </summary>
+      <div id="selectiveArchiveDeleteBox" class="px-3.5 pb-3.5 pt-2.5 border-t border-rose-500/20 space-y-3">
+        ${renderSelectiveArchiveDeleteInner()}
+      </div>
+    </details>
+  `;
+}
+
+function refreshSelectiveArchiveDeleteBox() {
+  const box = document.getElementById('selectiveArchiveDeleteBox');
+  if (box) box.innerHTML = renderSelectiveArchiveDeleteInner();
+  const badge = document.getElementById('selectiveArchiveDeleteSummaryBadge');
+  if (badge) {
+    const totalAll = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+    badge.textContent = `${totalAll} بطاقة`;
+  }
+}
+
+async function openSelectiveArchiveDeleteConfirm() {
+  if (selectiveDeleteBusy) return;
+  const plan = computeSelectiveArchiveDeletePlan();
+  if (!plan.counts.total) return;
+
+  if (plan.isFullArchive) {
+    await confirmClearLocalArchive();
+    const totalNow = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+    if (totalNow === 0) resetSelectiveArchiveDeleteState();
+    return;
+  }
+
+  const box = document.getElementById('modalBox');
+  const overlay = document.getElementById('modalOverlay');
+  if (!box || !overlay) return;
+
+  const summaryHtml = plan.summaryLines.map(line => `
+    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/80 dark:border-[#24324a] space-y-1">
+      <div class="flex items-center justify-between gap-2 text-xs font-extrabold">
+        <span>${escapeHtml(line.icon)} ${escapeHtml(line.label)}${line.allInSection ? ' (القسم بالكامل)' : ''}</span>
+        <span class="text-rose-600 dark:text-rose-400 shrink-0">${line.count} بطاقة</span>
+      </div>
+      ${line.catLabels.length ? `<div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] leading-relaxed">التصنيفات: ${line.catLabels.map(lbl => escapeHtml(lbl)).join('، ')}</div>` : ''}
+    </div>
+  `).join('');
+
+  box.innerHTML = `
+    <div id="selectiveArchiveDeleteModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-extrabold text-sm sm:text-base text-rose-600 dark:text-rose-400">⚠️ تأكيد الحذف الانتقائي</h3>
+        <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <div class="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+        سيتم حذف <span class="text-rose-600 dark:text-rose-400 font-extrabold">${plan.counts.total} بطاقة</span> مع صوتياتها المرتبطة فقط من الأرشيف المحلي:
+      </div>
+      <div class="space-y-1.5 max-h-48 overflow-y-auto">${summaryHtml}</div>
+      <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] font-bold text-rose-700 dark:text-rose-300 leading-relaxed">
+        لا يمكن التراجع عن هذا الحذف إلا باستيراد نسخة احتياطية. لن تتأثر البطاقات المتبقية ولا صوتياتها، ولن تتأثر الإعدادات أو رابط الخادم المحلي أو جلسة Supabase أو تقدّم القواعد.
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+        <button type="button" onclick="executeSelectiveArchiveDelete()" class="min-h-[44px] py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white transition">حذف (${plan.counts.total} بطاقة)</button>
+        <button type="button" onclick="closeModal()" class="min-h-[44px] py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] transition">تراجع</button>
+      </div>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+  if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
+}
+
+async function executeSelectiveArchiveDelete() {
+  if (selectiveDeleteBusy) return;
+  const plan = computeSelectiveArchiveDeletePlan();
+  if (typeof closeModal === 'function') closeModal();
+  if (!plan.counts.total) return;
+
+  if (plan.isFullArchive) {
+    await confirmClearLocalArchive();
+    const totalNow = PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+    if (totalNow === 0) resetSelectiveArchiveDeleteState();
+    return;
+  }
+
+  selectiveDeleteBusy = true;
+  refreshSelectiveArchiveDeleteBox();
+  try {
+    PUBLIC_ARCHIVE_SECTIONS.forEach(sec => {
+      items[sec] = plan.remainingBySection[sec];
+    });
+    if (typeof persistItems === 'function') persistItems();
+    else if (typeof safeJsonSet === 'function' && typeof LS_KEYS !== 'undefined') safeJsonSet(LS_KEYS.items, items);
+
+    if (typeof deleteAudioForCardRecordsAsync === 'function') {
+      await deleteAudioForCardRecordsAsync(plan.matchedBySection, items);
+    }
+
+    if (plan.counts.sentences > 0) activeSentenceGroup = null;
+    if (plan.counts.words > 0) {
+      activeWordGroup = null;
+      activeWordLevel = null;
+    }
+    if (plan.counts.dialogues > 0) activeDialogueGroup = null;
+    cachedShuffleKey = '';
+    cachedShuffleIds = [];
+
+    resetSelectiveArchiveDeleteState();
+    if (typeof checkStorageStatus === 'function') {
+      try { checkStorageStatus(false); } catch {}
+    }
+    refreshPublicArchivePublisherBox();
+    render();
+    showToast(`تم حذف ${plan.counts.total} بطاقة وتنظيف صوتياتها بنجاح ✓`, 4000);
+  } finally {
+    selectiveDeleteBusy = false;
+    refreshSelectiveArchiveDeleteBox();
+  }
+}
+
 async function handleOwnerReplaceImportPack(ev) {
   const input = ev && ev.target;
   const file = input && input.files && input.files[0];

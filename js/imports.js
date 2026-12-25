@@ -425,6 +425,7 @@ function renderArchive() {
         <button onclick="archiveTab='import'; render()" class="py-2 rounded-xl transition ${archiveTab==='import'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📤 الاستيراد</button>
       </div>
       ${tabBody}
+      ${typeof renderSelectiveArchiveDeleteCardHtml === 'function' ? renderSelectiveArchiveDeleteCardHtml() : ''}
     </div>
   `;
 }
