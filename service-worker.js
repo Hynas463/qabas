@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v44';
+const CACHE_NAME = 'qabas-shell-v45';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -7,6 +7,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './css/tailwind.min.css',
   './css/styles.css',
   './js/security.js',
   './js/data.js',
@@ -30,7 +31,6 @@ const OPTIONAL_ASSETS = [
 ];
 
 const UI_CDN_HOSTS = new Set([
-  'cdn.tailwindcss.com',
   'fonts.googleapis.com',
   'fonts.gstatic.com'
 ]);

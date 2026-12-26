@@ -26,25 +26,11 @@
       if (_mt) _mt.setAttribute('content', _isLight ? '#ffffff' : '#0b1220');
     } catch (e) {}
   </script>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            ar: ['Cairo', 'sans-serif'],
-            en: ['Inter', 'sans-serif']
-          }
-        }
-      }
-    };
-  </script>
   <!-- Google Fonts: Cairo & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tailwind.min.css" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-[#0b1220] dark:text-[#f8fafc] min-h-screen flex flex-col">

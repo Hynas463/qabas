@@ -96,7 +96,6 @@ body {
 }
 .gpu-anim {
   will-change: transform, opacity;
-  transform: translateZ(0);
 }
 
 /* Gentle non-flashing transitions (never drop to opacity: 0 on card switches) */
