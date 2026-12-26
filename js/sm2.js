@@ -207,10 +207,13 @@ function grammarMatchesReviewScope(scope, lesson) {
   return false;
 }
 
-function isGrammarLessonDueForFsrs(lesson, nowMs = Date.now(), todayStr = todayIso()) {
+function isGrammarLessonDueForFsrs(lesson, nowMs = Date.now(), todayStr = todayIso(), bypassCefr = false) {
   if (!lesson || !lesson.id) return false;
   const p = progressMap[lesson.id];
-  if (!p) return true;
+  if (!p) {
+    if (!bypassCefr && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(lesson)) return false;
+    return true;
+  }
   if (p.suspended) return false;
   if (typeof p.dueAt === 'number' && p.dueAt > 0) {
     return nowMs >= p.dueAt;
@@ -675,6 +678,7 @@ function getWeeklyReviewForecast() {
       if (!lesson || !lesson.id) return;
       const p = progressMap[lesson.id];
       if (!p) {
+        if (typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(lesson)) return;
         days[0].count += 1;
         return;
       }
@@ -698,6 +702,7 @@ function getWeeklyReviewForecast() {
 function getDueItems(scope) {
   const nowMs = Date.now();
   const t = todayIso();
+  const isCustom = !!(scope && typeof scope === 'object' && scope.type === 'custom');
   const includeGrammar = isGrammarInReviewEnabled() && typeof GRAMMAR_LESSONS !== 'undefined' && Array.isArray(GRAMMAR_LESSONS);
   if (reviewLeechOnly) {
     const dueLeeches = [];
@@ -713,7 +718,7 @@ function getDueItems(scope) {
       GRAMMAR_LESSONS.forEach(lesson => {
         if (!grammarMatchesReviewScope(scope, lesson) || !isCardLeech(lesson.id)) return;
         const card = buildGrammarReviewCard(lesson);
-        if (isGrammarLessonDueForFsrs(lesson, nowMs, t)) dueLeeches.push({ sec: 'tenses', item: card });
+        if (isGrammarLessonDueForFsrs(lesson, nowMs, t, true)) dueLeeches.push({ sec: 'tenses', item: card });
         else otherLeeches.push({ sec: 'tenses', item: card });
       });
     }
@@ -727,7 +732,7 @@ function getDueItems(scope) {
   });
   if (includeGrammar) {
     GRAMMAR_LESSONS.forEach(lesson => {
-      if (grammarMatchesReviewScope(scope, lesson) && isGrammarLessonDueForFsrs(lesson, nowMs, t)) {
+      if (grammarMatchesReviewScope(scope, lesson) && isGrammarLessonDueForFsrs(lesson, nowMs, t, isCustom)) {
         list.push({ sec: 'tenses', item: buildGrammarReviewCard(lesson) });
       }
     });
@@ -1273,7 +1278,30 @@ function startFluencySprint(count = FLUENCY_CARD_COUNT_DEFAULT) {
     FLUENCY_CARD_COUNT_MIN,
     Math.min(FLUENCY_CARD_COUNT_MAX, Math.round(Number(count) || FLUENCY_CARD_COUNT_DEFAULT))
   );
-  const picked = shuffleInPlace(mastered.slice()).slice(0, Math.min(targetCount, mastered.length));
+  let picked = [];
+  let adjacentFillCount = 0;
+  if (typeof isCefrFilterActive === 'function' && isCefrFilterActive()) {
+    const activeLevels = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels() : [];
+    const matched = mastered.filter(x => typeof itemMatchesCefrFilter === 'function' ? itemMatchesCefrFilter(x.item) : true);
+    const others = mastered.filter(x => !(typeof itemMatchesCefrFilter === 'function' ? itemMatchesCefrFilter(x.item) : true));
+    shuffleInPlace(matched);
+    if (matched.length >= targetCount) {
+      picked = matched.slice(0, targetCount);
+    } else {
+      shuffleInPlace(others);
+      others.sort((a, b) => {
+        const da = typeof cefrLevelDistance === 'function' ? cefrLevelDistance(getCardCefrLevel(a.item), activeLevels) : 99;
+        const db = typeof cefrLevelDistance === 'function' ? cefrLevelDistance(getCardCefrLevel(b.item), activeLevels) : 99;
+        return da - db;
+      });
+      const need = Math.min(targetCount, mastered.length) - matched.length;
+      const fill = others.slice(0, Math.max(0, need));
+      adjacentFillCount = fill.length;
+      picked = shuffleInPlace(matched.concat(fill));
+    }
+  } else {
+    picked = shuffleInPlace(mastered.slice()).slice(0, Math.min(targetCount, mastered.length));
+  }
   fluencySprintState = {
     active: true,
     queue: picked,
@@ -1288,12 +1316,16 @@ function startFluencySprint(count = FLUENCY_CARD_COUNT_DEFAULT) {
     skipped: 0,
     totalResponseMs: 0,
     answered: 0,
+    adjacentFillCount,
     finished: false
   };
   reviewSessionActive = true;
   if (typeof pushNavState === 'function') pushNavState();
   render();
   startFluencyCardTimer();
+  if (adjacentFillCount > 0 && typeof showToast === 'function') {
+    showToast(`أُكملت الجولة بـ ${adjacentFillCount} بطاقة من المستويات المجاورة`, 3200);
+  }
   window.scrollTo({ top: 0, behavior: 'auto' });
   return true;
 }
@@ -1413,6 +1445,12 @@ function renderFluencySprintUI() {
           <button type="button" onclick="exitFluencySprint()" class="px-3 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">خروج</button>
         </div>
       </div>
+
+      ${st.adjacentFillCount > 0 ? `
+        <div id="fluencyAdjacentNotice" class="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] font-bold text-amber-700 dark:text-amber-300 text-center">
+          تم إكمال الجولة تلقائياً بـ ${st.adjacentFillCount} بطاقة من المستويات المجاورة.
+        </div>
+      ` : ''}
 
       ${st.timerEnabled ? `
         <div class="space-y-1">

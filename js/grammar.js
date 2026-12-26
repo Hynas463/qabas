@@ -835,11 +835,15 @@ function renderGrammarLinkedArchiveHtml(lesson, limit = 5) {
             ? renderInteractiveEnglishText(enText)
             : escapeHtml(enText);
           const badge = typeLabels[sec] || '';
+          const itemLv = typeof getCardCefrLevel === 'function'
+            ? getCardCefrLevel(item)
+            : String(item.level || item.cefr || '').trim().toUpperCase();
           return `
             <div class="qabas-related-item flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1 space-y-0.5">
                 <div class="flex items-center gap-1.5 justify-end" dir="ltr">
                   <div class="en-text text-xs font-medium text-slate-800 dark:text-slate-100 leading-relaxed text-left flex-1 min-w-0">${enHtml}</div>
+                  ${itemLv ? `<span class="en-text px-1.5 py-0.5 rounded-md bg-teal-500/15 text-teal-600 dark:text-teal-400 text-[10px] font-extrabold shrink-0">${escapeHtml(itemLv)}</span>` : ''}
                   ${badge ? `<span dir="rtl" class="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] text-[10px] font-bold text-slate-500 dark:text-slate-300 shrink-0">${escapeHtml(badge)}</span>` : ''}
                 </div>
                 ${arText ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">${escapeHtml(arText)}</div>` : ''}
@@ -941,11 +945,19 @@ function renderGrammarAccordionList() {
   const openGroups = ensureGrammarOpenGroups();
   const q = grammarUiState.search.trim();
   const levelFilter = grammarUiState.levelFilter || 'ALL';
-  const hasFilter = !!q || levelFilter !== 'ALL';
+  const cefrActive = typeof isCefrFilterActive === 'function' && isCefrFilterActive();
+  const hasFilter = !!q || levelFilter !== 'ALL' || cefrActive;
 
   return GRAMMAR_CATEGORIES.map((cat, idx) => {
     const allInCat = GRAMMAR_LESSONS.filter(l => l.category === cat.id);
-    const visibleLessons = allInCat.filter(l => matchesGrammarLevelFilter(l.level, levelFilter) && matchesGrammarSearch(l, q));
+    const visibleLessons = allInCat.filter(l => {
+      if (levelFilter !== 'ALL') {
+        if (!matchesGrammarLevelFilter(l.level, levelFilter)) return false;
+      } else if (cefrActive && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(l)) {
+        return false;
+      }
+      return matchesGrammarSearch(l, q);
+    });
     const masteredCount = allInCat.filter(l => isGrammarLessonMastered(l.id, progress)).length;
     const totalCount = allInCat.length;
     const pct = totalCount > 0 ? Math.round((masteredCount / totalCount) * 100) : 0;

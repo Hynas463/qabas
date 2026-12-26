@@ -2029,7 +2029,8 @@ const CLOUD_LEARNING_SETTING_KEYS = [
   'leechesClinic',
   'fsrsRetention',
   'dailyGoal',
-  'showPronAr'
+  'showPronAr',
+  'cefrLevels'
 ];
 
 function readSyncLocalJson(key, fallbackVal) {
@@ -2098,6 +2099,22 @@ function extractSafeLearningSettings(src) {
     if (key === 'dailyGoal') {
       const n = Number(val);
       if (Number.isFinite(n) && n >= 1) out[key] = Math.max(1, Math.min(500, Math.round(n)));
+      return;
+    }
+    if (key === 'cefrLevels') {
+      if (Array.isArray(val)) {
+        if (typeof normalizeCefrLevels === 'function') {
+          out[key] = normalizeCefrLevels(val);
+        } else {
+          const allowed = ['A1', 'A2', 'B1', 'B2', 'C1'];
+          const seen = new Set();
+          val.forEach(v => {
+            const lv = String(v || '').trim().toUpperCase();
+            if (allowed.includes(lv)) seen.add(lv);
+          });
+          out[key] = (seen.size === 0 || seen.size >= allowed.length) ? [] : allowed.filter(lv => seen.has(lv));
+        }
+      }
       return;
     }
     if (typeof val === 'boolean') out[key] = val;
@@ -2343,8 +2360,11 @@ function mergeSyncResponseIntoLocal(serverData) {
     const safeRemote = extractSafeLearningSettings(serverData.learningSettings);
     let lsChanged = false;
     Object.entries(safeRemote).forEach(([k, val]) => {
-      if (settings[k] === undefined || (remoteIsNewer && settings[k] !== val)) {
-        settings[k] = val;
+      const differs = Array.isArray(val)
+        ? (!Array.isArray(settings[k]) || settings[k].length !== val.length || settings[k].some((x, idx) => x !== val[idx]))
+        : (settings[k] !== val);
+      if (settings[k] === undefined || (remoteIsNewer && differs)) {
+        settings[k] = Array.isArray(val) ? val.slice() : val;
         lsChanged = true;
       }
     });

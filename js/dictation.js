@@ -59,6 +59,7 @@ function resolveDictationScope(cleanFilter) {
 function getDictationPool(filter = dictState.filter, scopeMode = getDictationScopeMode()) {
   const cleanFilter = normalizeDictationFilter(filter);
   const scope = resolveDictationScope(cleanFilter);
+  const isCustom = !!(scope && typeof scope === 'object' && scope.type === 'custom');
   const pool = [];
   REVIEW_SECS.forEach(sec => {
     (items[sec] || []).forEach(it => {
@@ -69,6 +70,7 @@ function getDictationPool(filter = dictState.filter, scopeMode = getDictationSco
       } else if (!itemMatchesScope(scope, sec, it)) {
         return;
       }
+      if (!isCustom && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(it)) return;
       if (progressMap[it.id]?.suspended) return;
       if (scopeMode === 'review' && isCardNew(it)) return;
       pool.push({ sec, item: it });

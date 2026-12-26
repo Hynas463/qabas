@@ -2857,8 +2857,26 @@ function renderGlobalReviewTab() {
   `;
 }
 
+function renderCefrFilterStatusBarHtml(matchedCount, totalCount, contextLabel = '') {
+  if (typeof isCefrFilterActive !== 'function' || !isCefrFilterActive()) return '';
+  const label = typeof getCefrFilterLabel === 'function' ? getCefrFilterLabel() : '';
+  return `
+    <div id="cefrActiveFilterBar" class="px-3.5 py-2 rounded-2xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-between gap-2 text-[11px] font-bold">
+      <div class="min-w-0 truncate text-teal-700 dark:text-teal-300">
+        <span>🎯 مستوى:</span>
+        <span class="en-text font-extrabold">${escapeHtml(label)}</span>
+        ${contextLabel ? `<span class="opacity-85"> • ${escapeHtml(contextLabel)}</span>` : ''}
+        <span class="en-text font-extrabold opacity-90"> (${matchedCount} / ${totalCount})</span>
+      </div>
+      <button type="button" id="btnCefrShowAll" onclick="clearCefrLevelFilter()" class="px-2.5 py-1 rounded-lg bg-teal-500 text-slate-950 text-[11px] font-extrabold shrink-0 active:scale-95 transition">إظهار الكل</button>
+    </div>
+  `;
+}
+
 function renderHome() {
   const totalItems = Object.values(items || {}).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
+  const allNewCardsTotal = ['sentences', 'words', 'tenses'].reduce((s, k) => s + (items[k] || []).filter(isCardNew).length, 0);
+  const allNewCardsMatched = ['sentences', 'words', 'tenses'].reduce((s, k) => s + (items[k] || []).filter(it => isCardNew(it) && itemMatchesCefrFilter(it)).length, 0);
   const emptyStateHtml = totalItems === 0 ? `
       <div id="homeEmptyStateCard" class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
         <div class="space-y-1">
@@ -2882,11 +2900,13 @@ function renderHome() {
         <div class="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-500/30 text-2xl flex items-center justify-center shrink-0">🔥</div>
       </div>
       ${emptyStateHtml}
+      ${renderCefrFilterStatusBarHtml(allNewCardsMatched, allNewCardsTotal, 'بطاقات جديدة')}
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${Object.entries(SECTION_META).map(([key, m]) => {
-          const cnt = (items[key] || []).length;
-          const newCnt = key === 'dialogues' ? 0 : (items[key] || []).filter(isCardNew).length;
+          const secList = (items[key] || []).filter(itemMatchesCefrFilter);
+          const cnt = secList.length;
+          const newCnt = key === 'dialogues' ? 0 : secList.filter(isCardNew).length;
           return `
             <button onclick="navigate('section','${key}')" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right transition flex items-center justify-between gap-3 active:scale-[0.99]">
               <div class="flex items-center gap-3 min-w-0">
@@ -2974,7 +2994,7 @@ function renderSection() {
 }
 
 function getSectionTopicsSummary(sec) {
-  const list = items[sec] || [];
+  const list = (items[sec] || []).filter(itemMatchesCefrFilter);
   const map = new Map();
   list.forEach(it => {
     const t = String(it.topic || 'عام').trim() || 'عام';
@@ -2988,7 +3008,7 @@ function getSectionTopicsSummary(sec) {
 }
 
 function getSentenceGroupsSummary() {
-  const list = items.sentences || [];
+  const list = (items.sentences || []).filter(itemMatchesCefrFilter);
   const statsMap = new Map();
   SENTENCE_GROUPS.forEach(g => {
     statsMap.set(g.id, { id: g.id, label: g.label, icon: g.icon, total: 0, studiedCount: 0, newCount: 0 });
@@ -3011,7 +3031,7 @@ function getSentenceGroupsSummary() {
 }
 
 function getSentenceGroupTopicsSummary(groupName) {
-  const list = items.sentences || [];
+  const list = (items.sentences || []).filter(itemMatchesCefrFilter);
   const map = new Map();
   list.forEach(it => {
     const groups = getCardGroups(it).map(g => (SENTENCE_GROUP_SET.has(g) ? g : SENTENCE_FALLBACK_GROUP));
@@ -3045,6 +3065,7 @@ function renderSentenceSearchResultsHtml(qRaw) {
   const q = String(qRaw || '').trim().toLowerCase();
   if (!q) return '';
   const list = (items.sentences || []).filter(it => {
+    if (!itemMatchesCefrFilter(it)) return false;
     if (
       String(it.en || '').toLowerCase().includes(q) ||
       String(it.msa || '').toLowerCase().includes(q) ||
@@ -3093,6 +3114,8 @@ function matchesWordFilters(card) {
   if (wordLevelFilter && wordLevelFilter !== 'ALL') {
     const lv = String(card.level || '').trim().toUpperCase();
     if (lv !== wordLevelFilter) return false;
+  } else if (!itemMatchesCefrFilter(card)) {
+    return false;
   }
   if (wordPosFilter && wordPosFilter !== 'ALL') {
     const p = normalizeWordPos(card.pos);
@@ -3304,6 +3327,7 @@ function startStudySession(sec, topic, group = '', level = '') {
   TTSEngine.stop();
   const base = (items[sec] || []).filter(it => {
     if (sec === 'sentences' && group) {
+      if (!itemMatchesCefrFilter(it)) return false;
       const groups = getCardGroups(it).map(g => (SENTENCE_GROUP_SET.has(g) ? g : SENTENCE_FALLBACK_GROUP));
       if (!groups.includes(group)) return false;
       if (!topic || topic === '__ALL__') return true;
@@ -3328,6 +3352,7 @@ function startStudySession(sec, topic, group = '', level = '') {
       const t = String(it.topic || 'عام').trim() || 'عام';
       return t === topic;
     }
+    if (!itemMatchesCefrFilter(it)) return false;
     if (!topic || topic === '__ALL__') return true;
     const t = String(it.topic || 'عام').trim() || 'عام';
     return t === topic;
@@ -3470,7 +3495,8 @@ function renderGroupedCardsWithEmptyToggle(entries, renderCardFn, opts = {}) {
 }
 
 function renderStudyTopicsView() {
-  const allList = items[currentSection] || [];
+  const allRawList = items[currentSection] || [];
+  const allList = allRawList.filter(itemMatchesCefrFilter);
   if (currentSection === 'sentences') {
     const hasSearch = !!sentenceGroupSearch.trim();
     const groupsSummary = getSentenceGroupsSummary();
@@ -3835,6 +3861,8 @@ function getFilteredStudyItems() {
   let list = base.slice();
   if (currentSection === 'words') {
     list = list.filter(matchesWordFilters);
+  } else {
+    list = list.filter(itemMatchesCefrFilter);
   }
   if (topicFilter && topicFilter !== 'ALL_RANDOM') {
     list = list.filter(x => currentSection === 'tenses' ? x.en === topicFilter : x.topic === topicFilter);
@@ -3863,7 +3891,8 @@ function getFilteredStudyItems() {
     });
   }
   if (isShuffled) {
-    const key = `${currentSection}|${topicFilter}|${wordLevelFilter}|${wordPosFilter}|${q}|${list.length}`;
+    const cefrKey = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels().join(',') : '';
+    const key = `${currentSection}|${topicFilter}|${wordLevelFilter}|${wordPosFilter}|${cefrKey}|${q}|${list.length}`;
     if (cachedShuffleKey !== key) {
       cachedShuffleKey = key;
       const ids = list.map(x => x.id);
@@ -4445,6 +4474,8 @@ function getFilteredDialogues() {
     if (dialogueLevelFilter && dialogueLevelFilter !== 'ALL') {
       const lv = String(d.level || '').trim().toUpperCase();
       if (lv !== dialogueLevelFilter) return false;
+    } else if (!itemMatchesCefrFilter(d)) {
+      return false;
     }
     if (!q) return true;
     return (
@@ -5194,35 +5225,142 @@ function openSettingsSubPage(sub) {
 let drawerNewCardsBusy = false;
 let dialectAudioDownloading = false;
 let dialectAudioMissingCount = 0;
+const PACK_LEVEL_META_LS_KEY = 'qabas_pack_level_meta_v1';
+let packLevelMetaCache = safeJsonGet(PACK_LEVEL_META_LS_KEY, {});
+if (!packLevelMetaCache || typeof packLevelMetaCache !== 'object' || Array.isArray(packLevelMetaCache)) {
+  packLevelMetaCache = {};
+}
+let packLevelMetaFetching = new Set();
+
+function persistPackLevelMetaCache() {
+  safeJsonSet(PACK_LEVEL_META_LS_KEY, packLevelMetaCache);
+}
+
+function computeLevelCountsFromPackJson(packJson) {
+  const counts = { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0, unlabeled: 0, total: 0 };
+  const root = (packJson && typeof packJson === 'object' && packJson.items && typeof packJson.items === 'object')
+    ? packJson.items
+    : packJson;
+  const secs = (typeof PUBLIC_ARCHIVE_SECTIONS !== 'undefined' && Array.isArray(PUBLIC_ARCHIVE_SECTIONS))
+    ? PUBLIC_ARCHIVE_SECTIONS
+    : ['sentences', 'words', 'tenses', 'dialogues'];
+  secs.forEach(s => {
+    const arr = Array.isArray(root?.[s]) ? root[s] : [];
+    arr.forEach(it => {
+      if (!it || typeof it !== 'object') return;
+      counts.total += 1;
+      const lv = typeof getCardCefrLevel === 'function' ? getCardCefrLevel(it) : '';
+      if (lv && Object.prototype.hasOwnProperty.call(counts, lv)) counts[lv] += 1;
+      else counts.unlabeled += 1;
+    });
+  });
+  return counts;
+}
+
+function prefetchPendingPackLevelCounts(packs) {
+  if (!navigator.onLine || !Array.isArray(packs)) return;
+  packs.forEach(p => {
+    if (!p || !p.id || !p.url) return;
+    const st = getPackInstallState(p);
+    if (st.code === 'up_to_date') return;
+    const cached = packLevelMetaCache[p.id];
+    if (cached && cached.version === p.version && cached.counts) return;
+    if (packLevelMetaFetching.has(p.id)) return;
+    const safeUrl = sanitizePackFetchUrl(p.url);
+    if (!safeUrl) return;
+    packLevelMetaFetching.add(p.id);
+    fetch(`${safeUrl}${safeUrl.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(json => {
+        if (!json || typeof json !== 'object') return;
+        packLevelMetaCache[p.id] = {
+          version: p.version || '1.0.0',
+          counts: computeLevelCountsFromPackJson(json)
+        };
+        persistPackLevelMetaCache();
+        updateDrawerNewCardsBadge();
+      })
+      .catch(() => {})
+      .finally(() => {
+        packLevelMetaFetching.delete(p.id);
+      });
+  });
+}
+
+function countMatchedInLevelCounts(counts, activeLevels) {
+  if (!counts || typeof counts !== 'object') return null;
+  if (!Array.isArray(activeLevels) || !activeLevels.length) return Number(counts.total) || 0;
+  let sum = Number(counts.unlabeled) || 0;
+  activeLevels.forEach(lv => {
+    sum += Number(counts[lv]) || 0;
+  });
+  return sum;
+}
 
 function getPendingNewCardsInfo() {
   const packs = Array.isArray(updatesState?.catalog?.packs) ? updatesState.catalog.packs : [];
-  const localTotal = (typeof PUBLIC_ARCHIVE_SECTIONS !== 'undefined' && Array.isArray(PUBLIC_ARCHIVE_SECTIONS))
-    ? PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0)
-    : 0;
+  const secs = (typeof PUBLIC_ARCHIVE_SECTIONS !== 'undefined' && Array.isArray(PUBLIC_ARCHIVE_SECTIONS))
+    ? PUBLIC_ARCHIVE_SECTIONS
+    : ['sentences', 'words', 'tenses', 'dialogues'];
+  const activeLevels = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels() : [];
+  const cefrActive = activeLevels.length > 0;
+  const localTotal = secs.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
+  const localMatched = cefrActive
+    ? secs.reduce((acc, s) => acc + ((items?.[s] || []).filter(itemMatchesCefrFilter).length), 0)
+    : localTotal;
   let pendingPacks = 0;
-  let pendingItems = 0;
+  let pendingItemsAll = 0;
+  let pendingItemsMatched = 0;
+  let hasLevelBreakdown = false;
+
   packs.forEach(p => {
     const st = getPackInstallState(p);
     if (st.code === 'up_to_date') return;
     const remoteCount = Math.max(0, Number(p.itemCount) || 0);
+    const cached = packLevelMetaCache[p.id];
+    const levelCounts = (cached && cached.version === p.version && cached.counts) ? cached.counts : null;
+    const remoteMatched = (cefrActive && levelCounts) ? countMatchedInLevelCounts(levelCounts, activeLevels) : null;
+    if (remoteMatched !== null) hasLevelBreakdown = true;
+
     if (st.code === 'update_available') {
       const entry = installedPacks && installedPacks[p.id];
       const prevCount = (entry && typeof entry === 'object') ? Math.max(0, Number(entry.itemCount) || 0) : 0;
       const baseline = Math.max(prevCount, p.id === 'public-pack' ? localTotal : 0);
+      const diffAll = Math.max(0, remoteCount - baseline);
       pendingPacks += 1;
-      pendingItems += Math.max(0, remoteCount - baseline);
+      pendingItemsAll += diffAll;
+      if (remoteMatched !== null) {
+        const baselineMatched = p.id === 'public-pack' ? localMatched : 0;
+        pendingItemsMatched += Math.max(0, Math.min(diffAll, remoteMatched - baselineMatched));
+      } else {
+        pendingItemsMatched += diffAll;
+      }
       return;
     }
     if (p.id === 'public-pack' && remoteCount > 0 && localTotal >= remoteCount) {
       return;
     }
-    pendingPacks += 1;
-    pendingItems += (p.id === 'public-pack' && localTotal > 0)
+    const diffAll = (p.id === 'public-pack' && localTotal > 0)
       ? Math.max(0, remoteCount - localTotal)
       : remoteCount;
+    pendingPacks += 1;
+    pendingItemsAll += diffAll;
+    if (remoteMatched !== null) {
+      pendingItemsMatched += (p.id === 'public-pack' && localMatched > 0)
+        ? Math.max(0, remoteMatched - localMatched)
+        : remoteMatched;
+    } else {
+      pendingItemsMatched += diffAll;
+    }
   });
-  return { totalPacks: packs.length, pendingPacks, pendingItems, hasUpdate: pendingPacks > 0 };
+  return {
+    totalPacks: packs.length,
+    pendingPacks,
+    pendingItems: cefrActive ? pendingItemsMatched : pendingItemsAll,
+    pendingItemsAll,
+    hasLevelBreakdown,
+    hasUpdate: pendingPacks > 0
+  };
 }
 
 async function refreshDialectAudioMissingStatus(reloadIdb = true) {
@@ -5250,6 +5388,7 @@ function updateDrawerNewCardsBadge() {
   const icon = document.getElementById('drawerNewCardsIcon');
   const badge = document.getElementById('drawerNewCardsBadge');
   const dialectBtn = document.getElementById('drawerDownloadDialectBtn');
+  const filterMeta = document.getElementById('drawerNewCardsFilterMeta');
 
   if (dialectBtn) {
     const showDialectBtn = dialectAudioDownloading || dialectAudioMissingCount > 0;
@@ -5272,8 +5411,12 @@ function updateDrawerNewCardsBadge() {
 
   icon.textContent = '✨';
   const info = getPendingNewCardsInfo();
+  const cefrActive = typeof isCefrFilterActive === 'function' && isCefrFilterActive();
+  if (info.hasUpdate && cefrActive && !info.hasLevelBreakdown && Array.isArray(updatesState?.catalog?.packs)) {
+    prefetchPendingPackLevelCounts(updatesState.catalog.packs);
+  }
   if (info.hasUpdate) {
-    badge.textContent = info.pendingItems > 0 ? `+${info.pendingItems}` : 'جديد';
+    badge.textContent = info.pendingItems > 0 ? `+${info.pendingItems}` : (cefrActive ? '0' : 'جديد');
     badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 bg-teal-500 text-slate-950';
   } else if (info.totalPacks > 0 && updatesState.lastCheckedAt) {
     badge.textContent = 'محدّث';
@@ -5281,6 +5424,31 @@ function updateDrawerNewCardsBadge() {
   } else {
     badge.textContent = '';
     badge.className = 'hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0';
+  }
+
+  if (filterMeta) {
+    if (cefrActive) {
+      const label = typeof getCefrFilterLabel === 'function' ? getCefrFilterLabel() : '';
+      let matchedCnt = 0;
+      let totalCnt = 0;
+      if (info.hasUpdate && info.pendingItemsAll > 0) {
+        matchedCnt = info.pendingItems;
+        totalCnt = info.pendingItemsAll;
+      } else {
+        ['sentences', 'words', 'tenses'].forEach(k => {
+          (items[k] || []).forEach(it => {
+            if (!isCardNew(it)) return;
+            totalCnt += 1;
+            if (itemMatchesCefrFilter(it)) matchedCnt += 1;
+          });
+        });
+      }
+      filterMeta.innerHTML = `<span class="truncate">المستوى: <span class="en-text font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(label)}</span> <span class="en-text">(${matchedCnt} / ${totalCnt})</span></span><button type="button" id="btnDrawerCefrShowAll" onclick="clearCefrLevelFilter()" class="text-teal-600 dark:text-teal-400 font-extrabold hover:underline shrink-0">إظهار الكل</button>`;
+      filterMeta.classList.remove('hidden');
+    } else {
+      filterMeta.innerHTML = '';
+      filterMeta.classList.add('hidden');
+    }
   }
 }
 
@@ -5634,6 +5802,7 @@ async function checkUpdatesAndPacks(silentAuto = false) {
     updatesState.catalog = catalog;
     try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}
     updatesState.lastCheckedAt = new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
+    prefetchPendingPackLevelCounts(catalog.packs);
 
     const hasNewerApp = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting) || (catalog.appVersion && compareVersions(catalog.appVersion, APP_VERSION) > 0));
     updatesState.statusText = hasNewerApp
@@ -5918,8 +6087,60 @@ function applyLearningPreset(key) {
   showToast(`تم تطبيق وضع «${preset.label}» ✓`);
 }
 
+let _cefrSyncTimer = null;
+
+function scheduleCefrCloudSync() {
+  clearTimeout(_cefrSyncTimer);
+  _cefrSyncTimer = setTimeout(() => {
+    if (
+      navigator.onLine &&
+      typeof isSupabaseSignedIn === 'function' &&
+      isSupabaseSignedIn() &&
+      typeof runSupabaseCloudSync === 'function'
+    ) {
+      runSupabaseCloudSync({ silent: true });
+    }
+  }, 800);
+}
+
+function toggleCefrLevelFilter(level) {
+  const code = String(level || '').trim().toUpperCase();
+  if (code === 'ALL') {
+    settings.cefrLevels = [];
+  } else if (typeof CEFR_LEVELS !== 'undefined' && CEFR_LEVELS.includes(code)) {
+    const cur = getActiveCefrLevels();
+    const next = cur.includes(code)
+      ? cur.filter(x => x !== code)
+      : cur.concat(code);
+    settings.cefrLevels = normalizeCefrLevels(next);
+  } else {
+    return;
+  }
+  persistSettings();
+  cachedShuffleKey = '';
+  studyRenderLimit = PAGE_SIZE;
+  if (typeof updateDrawerNewCardsBadge === 'function') updateDrawerNewCardsBadge();
+  render();
+  scheduleCefrCloudSync();
+}
+
+function clearCefrLevelFilter() {
+  if (!isCefrFilterActive()) return;
+  settings.cefrLevels = [];
+  persistSettings();
+  cachedShuffleKey = '';
+  studyRenderLimit = PAGE_SIZE;
+  if (typeof updateDrawerNewCardsBadge === 'function') updateDrawerNewCardsBadge();
+  render();
+  scheduleCefrCloudSync();
+  showToast('تم إظهار جميع المستويات (الكل) ✓');
+}
+
 function renderLearningSettingsSubPage() {
   const activePreset = getActiveLearningPresetKey();
+  const activeCefr = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels() : [];
+  const cefrAllSelected = activeCefr.length === 0;
+  const cefrLabel = typeof getCefrFilterLabel === 'function' ? getCefrFilterLabel(activeCefr) : 'الكل';
   const retVal = typeof getFsrsRetention === 'function' ? getFsrsRetention() : (Number(settings.fsrsRetention) || 0.90);
   const goalVal = Number(settings.dailyGoal) || 10;
   const capVal = Number(settings.dailyReviewCap) || 40;
@@ -5936,6 +6157,22 @@ function renderLearningSettingsSubPage() {
 
   return `
     <div id="settingsLearningPage" class="space-y-4 animate-fade">
+      <!-- مستويات اللغة (CEFR) — منفصل تماماً عن القوالب -->
+      <section id="cefrFilterSettingsSection" class="qabas-learning-group p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
+        <div class="flex items-center justify-between gap-2">
+          <div class="qabas-learning-group-title">🎯 مستويات اللغة (CEFR)</div>
+          <span id="cefrActiveSummaryBadge" class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(cefrLabel)}</span>
+        </div>
+        <div id="cefrFilterButtons" class="grid grid-cols-6 gap-1.5" role="group" aria-label="مستويات اللغة CEFR">
+          <button type="button" data-cefr="ALL" onclick="toggleCefrLevelFilter('ALL')" aria-pressed="${cefrAllSelected ? 'true' : 'false'}" class="py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${cefrAllSelected ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">الكل</button>
+          ${(typeof CEFR_LEVELS !== 'undefined' ? CEFR_LEVELS : ['A1', 'A2', 'B1', 'B2', 'C1']).map(lv => {
+            const isAct = activeCefr.includes(lv);
+            return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" aria-pressed="${isAct ? 'true' : 'false'}" class="en-text py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${lv}</button>`;
+          }).join('')}
+        </div>
+        <div class="qabas-setting-micro">يخصّ هذا الفلتر البطاقات الجديدة والمحتوى الافتراضي فقط، ولا يوقف مراجعة البطاقات المستحقة في FSRS.</div>
+      </section>
+
       <!-- المجموعة 1 — الجرعة والجدولة اليومية -->
       <section class="qabas-learning-group p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
         <div class="qabas-learning-group-title">📅 الجرعة والجدولة اليومية</div>

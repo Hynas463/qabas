@@ -646,6 +646,19 @@ let items = (_storedItems && typeof _storedItems === 'object' && !Array.isArray(
   if (changed) safeJsonSet(LS_KEYS.items, items);
 })();
 let progressMap = safeJsonGet(LS_KEYS.progress, {});
+const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+
+function normalizeCefrLevels(val) {
+  if (!Array.isArray(val) || !val.length) return [];
+  const allowed = new Set();
+  for (let i = 0; i < val.length; i++) {
+    const lv = String(val[i] || '').trim().toUpperCase();
+    if (CEFR_LEVELS.includes(lv)) allowed.add(lv);
+  }
+  if (allowed.size === 0 || allowed.size >= CEFR_LEVELS.length) return [];
+  return CEFR_LEVELS.filter(lv => allowed.has(lv));
+}
+
 const DEFAULT_SETTINGS = {
   theme: 'dark',
   dialect: 'en-US',
@@ -668,10 +681,53 @@ const DEFAULT_SETTINGS = {
   dialogueAutoAdvance: false,
   dialogueHandsFree: false,
   includeGrammarInReview: false,
-  smartInterleaving: false
+  smartInterleaving: false,
+  cefrLevels: []
 };
 let settings = Object.assign({}, DEFAULT_SETTINGS, safeJsonGet(LS_KEYS.settings, {}));
 if ('dailyNewCap' in settings) delete settings.dailyNewCap;
+settings.cefrLevels = normalizeCefrLevels(settings.cefrLevels);
+
+function getActiveCefrLevels() {
+  return normalizeCefrLevels(settings && settings.cefrLevels);
+}
+
+function isCefrFilterActive() {
+  return getActiveCefrLevels().length > 0;
+}
+
+function getCardCefrLevel(item) {
+  if (!item || typeof item !== 'object') return '';
+  const lv = String(item.level || item.cefr || '').trim().toUpperCase();
+  return CEFR_LEVELS.includes(lv) ? lv : '';
+}
+
+function itemMatchesCefrFilter(item) {
+  const active = getActiveCefrLevels();
+  if (!active.length) return true;
+  const lv = getCardCefrLevel(item);
+  if (!lv) return true; // Keep unlabeled cards visible safely
+  return active.includes(lv);
+}
+
+function getCefrFilterLabel(levels = getActiveCefrLevels()) {
+  const clean = normalizeCefrLevels(levels);
+  return clean.length ? clean.join(' + ') : 'الكل';
+}
+
+function cefrLevelDistance(level, activeLevels = getActiveCefrLevels()) {
+  const idx = CEFR_LEVELS.indexOf(String(level || '').trim().toUpperCase());
+  if (idx < 0 || !Array.isArray(activeLevels) || !activeLevels.length) return 99;
+  let minD = 99;
+  for (let i = 0; i < activeLevels.length; i++) {
+    const aIdx = CEFR_LEVELS.indexOf(activeLevels[i]);
+    if (aIdx >= 0) {
+      const d = Math.abs(idx - aIdx);
+      if (d < minD) minD = d;
+    }
+  }
+  return minD;
+}
 let stats = Object.assign({
   streak: 1,
   lastStudyDate: todayIso(),
@@ -1254,10 +1310,16 @@ function renderRelatedSentencesHtml(wordItem, limit = 3) {
           const arText = (typeof resolveCardMeanings === 'function')
             ? (resolveCardMeanings(sent).primary.msa || resolveCardMeanings(sent).primary.iraqi || '')
             : String(sent.msa || sent.iraqi || '');
+          const sentLv = typeof getCardCefrLevel === 'function'
+            ? getCardCefrLevel(sent)
+            : String(sent.level || sent.cefr || '').trim().toUpperCase();
           return `
             <div class="qabas-related-item flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="en-text text-xs font-medium text-slate-800 dark:text-slate-100 leading-relaxed text-left" dir="ltr">${highlightWordFormsInSentence(sent.en, wordItem)}</div>
+                <div class="flex items-center gap-1.5 justify-end" dir="ltr">
+                  <div class="en-text text-xs font-medium text-slate-800 dark:text-slate-100 leading-relaxed text-left flex-1 min-w-0">${highlightWordFormsInSentence(sent.en, wordItem)}</div>
+                  ${sentLv ? `<span class="en-text px-1.5 py-0.5 rounded-md bg-teal-500/15 text-teal-600 dark:text-teal-400 text-[10px] font-extrabold shrink-0">${escapeHtml(sentLv)}</span>` : ''}
+                </div>
                 ${arText ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">${escapeHtml(arText)}</div>` : ''}
               </div>
               <button type="button" data-tts-id="${escapeAttr(sent.id)}" data-tts-text="${escapeAttr(sent.en)}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للجملة">🔊</button>
