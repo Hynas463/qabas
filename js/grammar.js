@@ -257,9 +257,7 @@ function saveGrammarPlacementResult(level, score, total) {
     total: Number(total) || GRAMMAR_PLACEMENT_QUESTIONS.length,
     updatedAt: Date.now()
   };
-  try {
-    localStorage.setItem(GRAMMAR_PLACEMENT_RESULT_KEY, JSON.stringify(payload));
-  } catch (_) {}
+  safeJsonSet(GRAMMAR_PLACEMENT_RESULT_KEY, payload);
   return payload;
 }
 
@@ -317,9 +315,7 @@ function saveGrammarLessonProgress(lessonId, score, total) {
     total,
     updatedAt: Date.now()
   };
-  try {
-    localStorage.setItem(GRAMMAR_PROGRESS_KEY, JSON.stringify(prog));
-  } catch (_) {}
+  safeJsonSet(GRAMMAR_PROGRESS_KEY, prog);
   return prog;
 }
 
@@ -338,9 +334,7 @@ function isPlacementBannerDismissed() {
 
 function dismissPlacementBanner(ev) {
   if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
-  try {
-    localStorage.setItem(GRAMMAR_PLACEMENT_DISMISSED_KEY, '1');
-  } catch (_) {}
+  safeStorageSet(GRAMMAR_PLACEMENT_DISMISSED_KEY, '1');
   if (typeof render === 'function') render();
 }
 

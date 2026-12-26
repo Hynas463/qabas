@@ -474,19 +474,87 @@ function safeJsonGet(key, fallback) {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
   catch { return fallback; }
 }
-function safeJsonSet(key, val) {
+function safeStorageSet(key, rawVal) {
   try {
-    localStorage.setItem(key, JSON.stringify(val));
+    localStorage.setItem(key, String(rawVal));
     return true;
   } catch (err) {
     if (err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)) {
-      showToast('مساحة التخزين ممتلئة — احذف بعض الصوتيات أو كاش النطق من شاشة التخزين', 4500);
-    } else {
+      if (typeof showToast === 'function') {
+        showToast('مساحة التخزين ممتلئة — احذف بعض الصوتيات أو كاش النطق من شاشة التخزين', 4500);
+      }
+    } else if (typeof showToast === 'function') {
       showToast('تعذّر الحفظ محلياً.');
     }
     return false;
   }
 }
+function safeJsonSet(key, val) {
+  try {
+    return safeStorageSet(key, JSON.stringify(val));
+  } catch (err) {
+    console.warn('[Qabas Storage]', err);
+    if (typeof showToast === 'function') showToast('تعذّر الحفظ محلياً.');
+    return false;
+  }
+}
+function safeDeepClone(value, fallback = null) {
+  if (value === undefined || value === null) return fallback;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch (err) {
+    console.warn('[Qabas Clone]', err);
+    return fallback;
+  }
+}
+function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const ms = Number(timeoutMs);
+  if (typeof AbortController !== 'function' || !Number.isFinite(ms) || ms <= 0) {
+    return fetch(url, options);
+  }
+  const ctrl = new AbortController();
+  const extSignal = options && options.signal;
+  let onExtAbort = null;
+  if (extSignal) {
+    if (extSignal.aborted) {
+      ctrl.abort(extSignal.reason);
+    } else {
+      onExtAbort = () => ctrl.abort(extSignal.reason);
+      extSignal.addEventListener('abort', onExtAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => ctrl.abort(new Error(`Request timeout (${ms}ms)`)), ms);
+  const merged = Object.assign({}, options, { signal: ctrl.signal });
+  return fetch(url, merged).finally(() => {
+    clearTimeout(timer);
+    if (extSignal && onExtAbort) {
+      try { extSignal.removeEventListener('abort', onExtAbort); } catch {}
+    }
+  });
+}
+
+(function bindQabasGlobalErrorSafetyNet() {
+  if (typeof window === 'undefined' || window.__qabasGlobalErrorBound) return;
+  window.__qabasGlobalErrorBound = true;
+  let lastErrorToastAt = 0;
+  const ERROR_TOAST_THROTTLE_MS = 8000;
+  const notifyQuietly = () => {
+    const now = Date.now();
+    if (now - lastErrorToastAt < ERROR_TOAST_THROTTLE_MS) return;
+    lastErrorToastAt = now;
+    if (typeof showToast === 'function') {
+      showToast('حدث خطأ غير متوقّع — يمكنك المتابعة أو تحديث الصفحة.', 3500);
+    }
+  };
+  window.addEventListener('error', (event) => {
+    console.error('[Qabas Error]', event?.error || event?.message || event);
+    notifyQuietly();
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    console.error('[Qabas UnhandledRejection]', event?.reason || event);
+    notifyQuietly();
+  });
+})();
 
 function fnv1aHash(str) {
   let h = 0x811c9dc5;

@@ -677,7 +677,10 @@ async function handleUploadAudioFile(event) {
     const rec = { id: 'aud_' + Date.now(), name: file.name, size: file.size, type: file.type || 'audio/mpeg', blob: file, createdAt: new Date().toISOString() };
     await putAudioRecord(rec);
     showToast('تم حفظ الملف الصوتي محلياً ✓');
-  } catch {}
+  } catch (err) {
+    console.error('[Qabas Audio Upload]', err);
+    showToast('تعذّر حفظ الملف الصوتي محلياً — تحقق من مساحة التخزين أو صيغة الملف', 4000);
+  }
 }
 
 function deleteItem(sec, id) {
@@ -877,7 +880,7 @@ function saveItemModal(sec, id) {
   showToast('تم الحفظ بنجاح ✓');
 }
 
-function closeModal() { imgEd = null; document.getElementById('modalOverlay').classList.add('hidden'); }
+function closeModal() { imgEd = null; document.getElementById('modalOverlay')?.classList.add('hidden'); }
 
 function openAIModal(sec) {
   aiTargetSection = sec;
@@ -896,7 +899,7 @@ function openAIModal(sec) {
     <div id="aiPreviewSlot" class="space-y-2"></div>
     <button onclick="runAiParse()" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-sm">استخراج الآن</button>
   `;
-  document.getElementById('modalOverlay').classList.remove('hidden');
+  document.getElementById('modalOverlay')?.classList.remove('hidden');
   if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
 }
 
@@ -1421,11 +1424,11 @@ async function runAiParse() {
   if (aiImageBase64) parts.push({ inlineData: { mimeType: aiImageMime, data: aiImageBase64 } });
 
   try {
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+    const res = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
       body: JSON.stringify({ contents: [{ parts }] })
-    });
+    }, 45000);
     if (!res.ok) {
       let rawMsg = '';
       try { const e = await res.json(); rawMsg = e?.error?.message || ''; } catch {}
@@ -1569,28 +1572,28 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
     if (typeof r.example === 'string') {
       if (r.example.trim()) obj.example = r.example.trim();
     } else if (typeof r.example === 'object') {
-      obj.example = JSON.parse(JSON.stringify(r.example));
+      obj.example = safeDeepClone(r.example, {});
     }
   }
   if (Array.isArray(r.meanings)) {
     const ms = r.meanings.filter(Boolean);
-    if (ms.length) obj.meanings = JSON.parse(JSON.stringify(ms));
+    if (ms.length) obj.meanings = safeDeepClone(ms, []);
   } else if (r.meanings !== undefined && String(r.meanings).trim()) {
     obj.meanings = String(r.meanings).trim();
   }
   if (r.formula !== undefined && r.formula !== null) {
     if (Array.isArray(r.formula)) {
-      if (r.formula.length) obj.formula = JSON.parse(JSON.stringify(r.formula));
+      if (r.formula.length) obj.formula = safeDeepClone(r.formula, []);
     } else if (String(r.formula).trim()) {
       obj.formula = String(r.formula).trim();
     }
   }
   if (Array.isArray(r.examples)) {
     obj.examples = r.examples
-      .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+      .map(x => (x && typeof x === 'object') ? safeDeepClone(x, null) : String(x || '').trim())
       .filter(Boolean);
   } else if (r.examples && typeof r.examples === 'object' && Object.keys(r.examples).length) {
-    obj.examples = JSON.parse(JSON.stringify(r.examples));
+    obj.examples = safeDeepClone(r.examples, {});
   }
   if (Array.isArray(r.exampleAudioUrls)) {
     const eau = r.exampleAudioUrls.map(x => String(x || '').trim());
@@ -1617,17 +1620,17 @@ function fillMissingCardTextFields(prev, r, keepTimestamp = false) {
     if (typeof r.example === 'string') {
       if (r.example.trim()) { prev.example = r.example.trim(); updated = true; }
     } else if (typeof r.example === 'object') {
-      prev.example = JSON.parse(JSON.stringify(r.example));
+      prev.example = safeDeepClone(r.example, {});
       updated = true;
     }
   }
   if ((!Array.isArray(prev.meanings) || !prev.meanings.length) && Array.isArray(r.meanings) && r.meanings.length) {
-    prev.meanings = JSON.parse(JSON.stringify(r.meanings.filter(Boolean)));
+    prev.meanings = safeDeepClone(r.meanings.filter(Boolean), []);
     updated = true;
   }
   if ((!prev.formula || (Array.isArray(prev.formula) && !prev.formula.length) || (typeof prev.formula === 'string' && !prev.formula.trim())) && r.formula !== undefined && r.formula !== null) {
     if (Array.isArray(r.formula) && r.formula.length) {
-      prev.formula = JSON.parse(JSON.stringify(r.formula));
+      prev.formula = safeDeepClone(r.formula, []);
       updated = true;
     } else if (typeof r.formula === 'string' && r.formula.trim()) {
       prev.formula = r.formula.trim();
@@ -1639,23 +1642,23 @@ function fillMissingCardTextFields(prev, r, keepTimestamp = false) {
   if (!prevHasExamples) {
     if (Array.isArray(r.examples)) {
       const ex = r.examples
-        .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+        .map(x => (x && typeof x === 'object') ? safeDeepClone(x, null) : String(x || '').trim())
         .filter(Boolean);
       if (ex.length) {
         prev.examples = ex;
         updated = true;
       }
     } else if (r.examples && typeof r.examples === 'object' && Object.keys(r.examples).length) {
-      prev.examples = JSON.parse(JSON.stringify(r.examples));
+      prev.examples = safeDeepClone(r.examples, {});
       updated = true;
     }
   }
   if ((!Array.isArray(prev.linkedIds) || !prev.linkedIds.length) && Array.isArray(r.linkedIds) && r.linkedIds.length) {
-    prev.linkedIds = JSON.parse(JSON.stringify(r.linkedIds));
+    prev.linkedIds = safeDeepClone(r.linkedIds, []);
     updated = true;
   }
   if ((!Array.isArray(prev.drills) || !prev.drills.length) && Array.isArray(r.drills) && r.drills.length) {
-    prev.drills = JSON.parse(JSON.stringify(r.drills));
+    prev.drills = safeDeepClone(r.drills, []);
     updated = true;
   }
   if ((!Array.isArray(prev.exampleAudioUrls) || !prev.exampleAudioUrls.some(Boolean)) && Array.isArray(r.exampleAudioUrls)) {
@@ -1979,28 +1982,28 @@ function sanitizePackCard(it, sec) {
     });
     if (it.formula !== undefined && it.formula !== null) {
       if (Array.isArray(it.formula)) {
-        if (it.formula.length) card.formula = JSON.parse(JSON.stringify(it.formula));
+        if (it.formula.length) card.formula = safeDeepClone(it.formula, []);
       } else if (String(it.formula).trim()) {
         card.formula = String(it.formula).trim();
       }
     }
     if (Array.isArray(it.examples)) {
       const ex = it.examples
-        .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+        .map(x => (x && typeof x === 'object') ? safeDeepClone(x, null) : String(x || '').trim())
         .filter(Boolean);
       if (ex.length) card.examples = ex;
     } else if (it.examples && typeof it.examples === 'object' && Object.keys(it.examples).length) {
-      card.examples = JSON.parse(JSON.stringify(it.examples));
+      card.examples = safeDeepClone(it.examples, {});
     }
     if (it.example !== undefined && it.example !== null) {
       if (typeof it.example === 'string') {
         if (it.example.trim()) card.example = it.example.trim();
       } else if (typeof it.example === 'object') {
-        card.example = JSON.parse(JSON.stringify(it.example));
+        card.example = safeDeepClone(it.example, {});
       }
     }
-    if (Array.isArray(it.linkedIds)) card.linkedIds = JSON.parse(JSON.stringify(it.linkedIds));
-    if (Array.isArray(it.drills)) card.drills = JSON.parse(JSON.stringify(it.drills));
+    if (Array.isArray(it.linkedIds)) card.linkedIds = safeDeepClone(it.linkedIds, []);
+    if (Array.isArray(it.drills)) card.drills = safeDeepClone(it.drills, []);
     if (Array.isArray(it.exampleAudioUrls)) {
       const eau = it.exampleAudioUrls.map(x => String(x || '').trim());
       if (eau.some(Boolean)) card.exampleAudioUrls = eau;
@@ -2027,12 +2030,12 @@ function sanitizePackCard(it, sec) {
     if (typeof it.example === 'string') {
       if (it.example.trim()) card.example = it.example.trim();
     } else if (typeof it.example === 'object') {
-      card.example = JSON.parse(JSON.stringify(it.example));
+      card.example = safeDeepClone(it.example, {});
     }
   }
   if (Array.isArray(it.meanings)) {
     const ms = it.meanings.filter(Boolean);
-    if (ms.length) card.meanings = JSON.parse(JSON.stringify(ms));
+    if (ms.length) card.meanings = safeDeepClone(ms, []);
   } else if (it.meanings !== undefined && String(it.meanings).trim()) {
     card.meanings = String(it.meanings).trim();
   }
@@ -2041,11 +2044,11 @@ function sanitizePackCard(it, sec) {
   if (it.formula !== undefined && String(it.formula).trim()) card.formula = String(it.formula).trim();
   if (Array.isArray(it.examples)) {
     const ex = it.examples
-      .map(x => (x && typeof x === 'object') ? JSON.parse(JSON.stringify(x)) : String(x || '').trim())
+      .map(x => (x && typeof x === 'object') ? safeDeepClone(x, null) : String(x || '').trim())
       .filter(Boolean);
     if (ex.length) card.examples = ex;
   } else if (it.examples && typeof it.examples === 'object' && Object.keys(it.examples).length) {
-    card.examples = JSON.parse(JSON.stringify(it.examples));
+    card.examples = safeDeepClone(it.examples, {});
   }
   if (Array.isArray(it.exampleAudioUrls)) {
     const eau = it.exampleAudioUrls.map(x => String(x || '').trim());
@@ -2298,7 +2301,7 @@ function mergeContentPackPayload(parsed, fileName = 'content_pack.json', opts = 
   if (hasSectionBuckets) {
     const packClone = {};
     ['sentences', 'words', 'tenses', 'dialogues', 'academic'].forEach(k => {
-      if (Array.isArray(rawContainer[k])) packClone[k] = JSON.parse(JSON.stringify(rawContainer[k]));
+      if (Array.isArray(rawContainer[k])) packClone[k] = safeDeepClone(rawContainer[k], []);
     });
     migrateLegacyAcademicItems(packClone, false);
 
@@ -2490,7 +2493,7 @@ function isFullBackupPayload(p) {
 
 // Settings -> comprehensive backup restore: items + progressMap + stats + settings + custom sessions (duplicate-safe merge).
 function restoreFullBackup(parsed, fileName) {
-  const bk = JSON.parse(JSON.stringify(parsed.items));
+  const bk = safeDeepClone(parsed.items, {});
   migrateLegacyAcademicItems(bk, false);
   const bProgress = (parsed.progressMap && typeof parsed.progressMap === 'object') ? parsed.progressMap : {};
   const existingMap = buildArchiveEnMap();
@@ -2514,7 +2517,8 @@ function restoreFullBackup(parsed, fileName) {
         skipped++;
         return;
       }
-      const clone = JSON.parse(JSON.stringify(it));
+      const clone = safeDeepClone(it, null);
+      if (!clone) return;
       let id = sanitizeId(clone.id, sec[0]);
       if (usedIds.has(id)) id = `${id}_r${Date.now().toString(36)}${added}`;
       usedIds.add(id);
@@ -2530,7 +2534,8 @@ function restoreFullBackup(parsed, fileName) {
     if (!d || !d.title) return;
     const dup = (items.dialogues || []).some(x => x.id === d.id || normalizeEnKey(x.title) === normalizeEnKey(d.title));
     if (dup) { skipped++; return; }
-    const clone = JSON.parse(JSON.stringify(d));
+    const clone = safeDeepClone(d, null);
+    if (!clone) return;
     clone.id = sanitizeId(clone.id, 'd');
     if (usedIds.has(clone.id)) clone.id = `${clone.id}_r${Date.now().toString(36)}`;
     usedIds.add(clone.id);
@@ -2739,11 +2744,11 @@ async function checkAutoImports() {
   let moved = 0;
   if (toAck.length) {
     try {
-      const r = await fetch(LOCAL_TTS_URL + '/imports/ack', {
+      const r = await fetchWithTimeout(LOCAL_TTS_URL + '/imports/ack', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ files: toAck })
-      });
+      }, 10000);
       if (r.ok) moved = ((await r.json()).moved || []).length;
     } catch {}
   }

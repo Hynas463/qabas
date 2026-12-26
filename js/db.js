@@ -20,7 +20,7 @@ function initIndexedDB() {
       refreshAudioList();
       refreshTtsCacheIndex();
     };
-  } catch {}
+  } catch (err) { console.warn('[Qabas DB]', err); }
 }
 
 function refreshAudioList() {
@@ -35,7 +35,7 @@ function refreshAudioList() {
       }));
       if (currentView === 'offline' || currentView === 'archive' || currentView === 'settings') render();
     };
-  } catch {}
+  } catch (err) { console.warn('[Qabas DB]', err); }
 }
 
 function getAudioRecord(id) {
@@ -94,7 +94,7 @@ function refreshTtsCacheIndex() {
       if (typeof refreshDialectAudioMissingStatus === 'function') refreshDialectAudioMissingStatus(false);
       if (currentView === 'offline' || currentView === 'settings') render();
     };
-  } catch {}
+  } catch (err) { console.warn('[Qabas DB]', err); }
 }
 
 function idbGetTtsCache(key) {
@@ -352,7 +352,7 @@ function clearUploadedAudioOnly() {
       showToast('تم مسح الصوتيات المرفوعة فقط ✓');
       if (currentView === 'offline' || currentView === 'settings') render();
     };
-  } catch {}
+  } catch (err) { console.warn('[Qabas DB]', err); }
 }
 
 async function checkStorageStatus(tryPersist = false) {
@@ -413,7 +413,7 @@ function getPregenAudioMapForAccent(accent = settings.dialect) {
 async function loadPregenAudioMap() {
   try {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-    const res = await fetch('./packs/audio-map.json', { cache: 'no-cache' });
+    const res = await fetchWithTimeout('./packs/audio-map.json', { cache: 'no-cache' }, 12000);
     if (!res.ok) return;
     const data = await res.json();
     const nextMap = {
@@ -436,7 +436,7 @@ async function loadPregenAudioMap() {
     }
     if (changed) {
       pregenAudioMap = nextMap;
-      try { localStorage.setItem(LS_KEYS.audioMapCache, JSON.stringify(pregenAudioMap)); } catch {}
+      safeJsonSet(LS_KEYS.audioMapCache, pregenAudioMap);
     }
   } catch {}
 }
@@ -664,7 +664,7 @@ async function syncMissingAudioFromPack(audioPackOrPacks, opts = {}) {
     [otherAccent]: Object.assign({}, getPregenAudioMapForAccent(otherAccent)),
     [packAccent]: Object.assign({}, remoteMap)
   };
-  try { localStorage.setItem(LS_KEYS.audioMapCache, JSON.stringify(pregenAudioMap)); } catch {}
+  safeJsonSet(LS_KEYS.audioMapCache, pregenAudioMap);
 
   const availableCount = Object.keys(remoteMap).length;
   if (!availableCount) {
@@ -845,15 +845,15 @@ async function testApiKey() {
     return;
   }
   apiKey = cleanKey;
-  try { localStorage.setItem(LS_KEYS.apiKey, apiKey); } catch {}
+  safeStorageSet(LS_KEYS.apiKey, apiKey);
   apiTestStatus = { ok: null, code: 0, title: 'جارٍ فحص المفتاح عبر x-goog-api-key...', detail: '' };
   renderApiTestStatusBox();
 
   try {
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
+    const res = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
       method: 'GET',
       headers: { 'x-goog-api-key': cleanKey }
-    });
+    }, 15000);
     if (res.ok) {
       apiTestStatus = {
         ok: true,
@@ -899,11 +899,11 @@ async function testApiKey() {
 
 async function probeGenerateContent(key) {
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+    const r = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 5 } })
-    });
+    }, 15000);
     return { ok: r.ok, status: r.status };
   } catch { return { ok: false, status: 0 }; }
 }
@@ -959,7 +959,7 @@ async function fetchGeminiTtsBlob(text, accent) {
     : `Say clearly in a natural American English accent: ${text}`;
 
   try {
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -974,7 +974,7 @@ async function fetchGeminiTtsBlob(text, accent) {
           }
         }
       })
-    });
+    }, 25000);
     if (!res.ok) {
       let rawMsg = '';
       try { const e = await res.json(); rawMsg = e?.error?.message || ''; } catch {}
@@ -1680,7 +1680,7 @@ async function startLocalBatchTts(opts = {}) {
   }
   localBatch.running = false;
   if (totalOk > 0) {
-    try { await fetch(LOCAL_TTS_URL + '/audio/reindex', { method: 'POST' }); } catch {}
+    try { await fetchWithTimeout(LOCAL_TTS_URL + '/audio/reindex', { method: 'POST' }, 20000); } catch {}
   }
   await fetchLocalDiskAudioIndex(true);
   refreshTtsCacheIndex();
@@ -1835,7 +1835,7 @@ function showInlineAudioNotice(msg, text) {
       <div class="flex gap-1.5">
         <a href="${escapeAttr(ygUrl)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold">YouGlish</a>
         <button onclick="navigate('settings')" class="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-[#1c2840] font-bold">الإعدادات</button>
-        <button onclick="document.getElementById('inlineAudioNoticeSlot').innerHTML=''" class="px-2 py-1 rounded-lg opacity-70">✕</button>
+        <button onclick="const s=document.getElementById('inlineAudioNoticeSlot');if(s)s.innerHTML=''" class="px-2 py-1 rounded-lg opacity-70">✕</button>
       </div>
     </div>
   `;
@@ -1897,39 +1897,46 @@ async function playLinkedDialogueAudio(audioId, title) {
   miniAudioRepeatCount = 0;
   audio.src = miniAudioObjectUrl;
   audio.playbackRate = speechRate;
-  document.getElementById('miniAudioTitle').textContent = title || rec.name || 'ملف صوتي';
-  document.getElementById('miniAudioRepeat').textContent = `تكرار: 0 / 10`;
-  document.getElementById('miniAudioPlayer').classList.remove('hidden');
+  const titleEl = document.getElementById('miniAudioTitle');
+  const repEl = document.getElementById('miniAudioRepeat');
+  const playerEl = document.getElementById('miniAudioPlayer');
+  const playBtn = document.getElementById('miniPlayBtn');
+  if (titleEl) titleEl.textContent = title || rec.name || 'ملف صوتي';
+  if (repEl) repEl.textContent = `تكرار: 0 / 10`;
+  if (playerEl) playerEl.classList.remove('hidden');
   audio.play().catch(() => {});
-  document.getElementById('miniPlayBtn').textContent = '⏸';
+  if (playBtn) playBtn.textContent = '⏸';
 }
 
 function toggleMiniAudio() {
   const audio = document.getElementById('globalAudioEl');
-  if (!audio.src) return;
+  if (!audio || !audio.src) return;
+  const playBtn = document.getElementById('miniPlayBtn');
   if (audio.paused) {
     audio.play().catch(() => {});
-    document.getElementById('miniPlayBtn').textContent = '⏸';
+    if (playBtn) playBtn.textContent = '⏸';
   } else {
     audio.pause();
-    document.getElementById('miniPlayBtn').textContent = '▶';
+    if (playBtn) playBtn.textContent = '▶';
   }
 }
 
 function seekMiniAudio(val) {
   const audio = document.getElementById('globalAudioEl');
-  if (Number.isFinite(audio.duration) && audio.duration > 0) {
+  if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
     audio.currentTime = (Number(val) / 100) * audio.duration;
   }
 }
 
 function closeMiniAudio() {
   const audio = document.getElementById('globalAudioEl');
-  audio.pause();
-  audio.removeAttribute('src');
+  if (audio) {
+    audio.pause();
+    audio.removeAttribute('src');
+  }
   if (miniAudioObjectUrl) { URL.revokeObjectURL(miniAudioObjectUrl); miniAudioObjectUrl = null; }
   activeMiniAudioId = null;
-  document.getElementById('miniAudioPlayer').classList.add('hidden');
+  document.getElementById('miniAudioPlayer')?.classList.add('hidden');
 }
 
 /*************************************************************************
@@ -2091,12 +2098,12 @@ function mergeSyncResponseIntoLocal(serverData) {
     const incPTs = getProgUpdatedAt(incP);
     const curP = progressMap[targetId];
     if (!curP) {
-      progressMap[targetId] = JSON.parse(JSON.stringify(incP));
+      progressMap[targetId] = safeDeepClone(incP, {});
       localAdded++;
     } else {
       const curPTs = getProgUpdatedAt(curP);
       if (incPTs > curPTs) {
-        progressMap[targetId] = JSON.parse(JSON.stringify(incP));
+        progressMap[targetId] = safeDeepClone(incP, {});
         localUpdated++;
       }
     }
@@ -2184,7 +2191,7 @@ function buildCloudSyncPayload() {
     .filter(Boolean);
 
   const customTopics = (settings && settings.customTopics && typeof settings.customTopics === 'object' && !Array.isArray(settings.customTopics))
-    ? JSON.parse(JSON.stringify(settings.customTopics))
+    ? safeDeepClone(settings.customTopics, {})
     : {};
 
   return {
@@ -2193,7 +2200,7 @@ function buildCloudSyncPayload() {
     syncedAt: Date.now(),
     items: cleanItems,
     customTopics,
-    progressMap: JSON.parse(JSON.stringify(progressMap || {}))
+    progressMap: safeDeepClone(progressMap || {}, {})
   };
 }
 

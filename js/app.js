@@ -127,7 +127,7 @@ function saveUserProfile(profile) {
     name: String(profile?.name || '').trim().slice(0, 40) || 'متعلّم قبس',
     avatar: (typeof profile?.avatar === 'string' && profile.avatar.startsWith('data:image/')) ? profile.avatar : ''
   };
-  try { localStorage.setItem(USER_PROFILE_STORAGE_KEY, JSON.stringify(clean)); } catch {}
+  safeJsonSet(USER_PROFILE_STORAGE_KEY, clean);
   updateDrawerProfileUi();
   return clean;
 }
@@ -530,7 +530,7 @@ function loadPublicArchiveFilter() {
 }
 
 function savePublicArchiveFilter(filter) {
-  try { localStorage.setItem(PUBLIC_ARCHIVE_FILTER_KEY, JSON.stringify(filter)); } catch {}
+  safeJsonSet(PUBLIC_ARCHIVE_FILTER_KEY, filter);
 }
 
 function isPublicArchiveSectionEnabled(sec, filter) {
@@ -1189,14 +1189,14 @@ async function publishPublicArchivePack() {
   refreshPublicArchivePublisherBox();
 
   try {
-    const res = await fetch(`${serverUrl}/publish-pack`, {
+    const res = await fetchWithTimeout(`${serverUrl}/publish-pack`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Qabas-Pin': pin
       },
       body: JSON.stringify(payload)
-    });
+    }, 30000);
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
       if (res.status === 401 && typeof settings !== 'undefined' && settings) {
@@ -1273,14 +1273,14 @@ async function publishAndPushCardsToGithub() {
   refreshPublicArchivePublisherBox();
 
   try {
-    const pubRes = await fetch(`${serverUrl}/publish-pack`, {
+    const pubRes = await fetchWithTimeout(`${serverUrl}/publish-pack`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Qabas-Pin': pin
       },
       body: JSON.stringify(payload)
-    });
+    }, 45000);
     const pubData = await pubRes.json().catch(() => ({}));
     if (!pubRes.ok || !pubData.ok) {
       if (pubRes.status === 401 && typeof settings !== 'undefined' && settings) {
@@ -1300,14 +1300,14 @@ async function publishAndPushCardsToGithub() {
     publicPublishMsg = '2/2 جاري فهرسة الصوتيات ورفع packs/ إلى GitHub...';
     refreshPublicArchivePublisherBox();
 
-    const gitRes = await fetch(`${serverUrl}/git-publish-cards`, {
+    const gitRes = await fetchWithTimeout(`${serverUrl}/git-publish-cards`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Qabas-Pin': pin
       },
       body: JSON.stringify({})
-    });
+    }, 45000);
     const gitData = await gitRes.json().catch(() => ({}));
     if (!gitRes.ok || !gitData.ok) {
       const errMsg = gitData.message || gitData.error || `HTTP ${gitRes.status}`;
@@ -2464,7 +2464,7 @@ function openRenameCustomSessionModal(id) {
       </div>
     </div>
   `;
-  document.getElementById('modalOverlay').classList.remove('hidden');
+  document.getElementById('modalOverlay')?.classList.remove('hidden');
   try {
     const inp = document.getElementById('renameCustomSessionInput');
     if (inp) { inp.focus(); inp.select(); }
@@ -2607,7 +2607,7 @@ function openCustomSessionModal() {
         <button type="button" onclick="closeModal()" class="py-3 rounded-xl bg-slate-200 dark:bg-[#1c2840]">إلغاء</button>
       </div>
     </div>`;
-  document.getElementById('modalOverlay').classList.remove('hidden');
+  document.getElementById('modalOverlay')?.classList.remove('hidden');
   pushNavOverlayHistory();
 }
 
@@ -6196,7 +6196,7 @@ function openResetConfirmModal(mode) {
       </div>
     </div>
   `;
-  document.getElementById('modalOverlay').classList.remove('hidden');
+  document.getElementById('modalOverlay')?.classList.remove('hidden');
   pushNavOverlayHistory();
 }
 
@@ -6522,7 +6522,7 @@ function openIosInstallHintModal() {
       <button type="button" onclick="closeModal()" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">حسناً، فهمت</button>
     </div>
   `;
-  document.getElementById('modalOverlay').classList.remove('hidden');
+  document.getElementById('modalOverlay')?.classList.remove('hidden');
 }
 
 async function triggerPwaInstall() {
@@ -6767,18 +6767,23 @@ window.addEventListener('DOMContentLoaded', () => {
   const gAudio = document.getElementById('globalAudioEl');
   if (gAudio) {
     gAudio.ontimeupdate = () => {
-      document.getElementById('miniCurTime').textContent = formatTime(gAudio.currentTime);
-      document.getElementById('miniDurTime').textContent = formatTime(gAudio.duration);
-      if (gAudio.duration > 0) document.getElementById('miniSeekBar').value = Math.round((gAudio.currentTime / gAudio.duration) * 100);
+      const curEl = document.getElementById('miniCurTime');
+      const durEl = document.getElementById('miniDurTime');
+      const seekEl = document.getElementById('miniSeekBar');
+      if (curEl) curEl.textContent = formatTime(gAudio.currentTime);
+      if (durEl) durEl.textContent = formatTime(gAudio.duration);
+      if (seekEl && gAudio.duration > 0) seekEl.value = Math.round((gAudio.currentTime / gAudio.duration) * 100);
     };
     gAudio.onended = () => {
       miniAudioRepeatCount += 1;
       if (miniAudioRepeatCount < 10) {
-        document.getElementById('miniAudioRepeat').textContent = `تكرار: ${miniAudioRepeatCount} / 10`;
+        const repEl = document.getElementById('miniAudioRepeat');
+        if (repEl) repEl.textContent = `تكرار: ${miniAudioRepeatCount} / 10`;
         gAudio.currentTime = 0;
         gAudio.play().catch(() => {});
       } else {
-        document.getElementById('miniPlayBtn').textContent = '▶';
+        const playBtn = document.getElementById('miniPlayBtn');
+        if (playBtn) playBtn.textContent = '▶';
       }
     };
   }

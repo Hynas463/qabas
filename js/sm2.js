@@ -452,7 +452,7 @@ function applySm2(cardId, quality) {
   reviewUndoStack.push({
     cardId,
     hadPrev,
-    prev: JSON.parse(JSON.stringify(p)),
+    prev: safeDeepClone(p, {}),
     idx: reviewIdx,
     reviewDate: t,
     quality

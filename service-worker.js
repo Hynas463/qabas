@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v39';
+const CACHE_NAME = 'qabas-shell-v40';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -22,7 +22,10 @@ const CORE_ASSETS = [
   './icons/favicon-32.png',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
-  './icons/icon-512.png',
+  './icons/icon-512.png'
+];
+
+const OPTIONAL_ASSETS = [
   './packs/audio-map.json'
 ];
 
@@ -77,19 +80,29 @@ function isExcludedRequest(request, url) {
 }
 
 self.addEventListener('install', (event) => {
-  // Pre-cache core app shell, then enter `waiting` politely until user clicks "تحديث الآن"
+  // Pre-cache core app shell strictly so an incomplete cache never activates; optional assets stay best-effort
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await Promise.all(
         CORE_ASSETS.map((asset) =>
+          fetch(new Request(asset, { cache: 'reload' })).then((res) => {
+            if (!res || !res.ok) {
+              throw new Error(`Failed to precache core asset: ${asset} (${res ? res.status : 'no-response'})`);
+            }
+            return cache.put(asset, res);
+          })
+        )
+      );
+      await Promise.all(
+        OPTIONAL_ASSETS.map((asset) =>
           fetch(new Request(asset, { cache: 'reload' }))
             .then((res) => {
               if (res && res.ok) return cache.put(asset, res);
             })
             .catch(() => {})
         )
-      )
-    )
+      );
+    })
   );
 });
 
