@@ -35,5 +35,135 @@
       "basePath": "packs/audio/en-US/"
     }
   },
-  "contentVersion": 9
+  "contentVersion": 9,
+  "schemaVersion": 2,
+  "audioBaseUrl": "",
+  "splitPacks": [
+    {
+      "id": "sentences-a1",
+      "section": "sentences",
+      "level": "A1",
+      "file": "packs/split/sentences-a1.json",
+      "itemCount": 84,
+      "sizeBytes": 37101,
+      "version": "1.0.8"
+    },
+    {
+      "id": "sentences-a2",
+      "section": "sentences",
+      "level": "A2",
+      "file": "packs/split/sentences-a2.json",
+      "itemCount": 123,
+      "sizeBytes": 61095,
+      "version": "1.0.8"
+    },
+    {
+      "id": "sentences-b1",
+      "section": "sentences",
+      "level": "B1",
+      "file": "packs/split/sentences-b1.json",
+      "itemCount": 105,
+      "sizeBytes": 56870,
+      "version": "1.0.8"
+    },
+    {
+      "id": "sentences-b2",
+      "section": "sentences",
+      "level": "B2",
+      "file": "packs/split/sentences-b2.json",
+      "itemCount": 75,
+      "sizeBytes": 42984,
+      "version": "1.0.8"
+    },
+    {
+      "id": "sentences-c1",
+      "section": "sentences",
+      "level": "C1",
+      "file": "packs/split/sentences-c1.json",
+      "itemCount": 14,
+      "sizeBytes": 9173,
+      "version": "1.0.8"
+    },
+    {
+      "id": "words-a2",
+      "section": "words",
+      "level": "A2",
+      "file": "packs/split/words-a2.json",
+      "itemCount": 3,
+      "sizeBytes": 1886,
+      "version": "1.0.8"
+    },
+    {
+      "id": "words-b1",
+      "section": "words",
+      "level": "B1",
+      "file": "packs/split/words-b1.json",
+      "itemCount": 11,
+      "sizeBytes": 5710,
+      "version": "1.0.8"
+    },
+    {
+      "id": "words-b2",
+      "section": "words",
+      "level": "B2",
+      "file": "packs/split/words-b2.json",
+      "itemCount": 6,
+      "sizeBytes": 3479,
+      "version": "1.0.8"
+    },
+    {
+      "id": "words-c1",
+      "section": "words",
+      "level": "C1",
+      "file": "packs/split/words-c1.json",
+      "itemCount": 10,
+      "sizeBytes": 5708,
+      "version": "1.0.8"
+    },
+    {
+      "id": "tenses-a1",
+      "section": "tenses",
+      "level": "A1",
+      "file": "packs/split/tenses-a1.json",
+      "itemCount": 2,
+      "sizeBytes": 5883,
+      "version": "1.0.8"
+    },
+    {
+      "id": "tenses-a2",
+      "section": "tenses",
+      "level": "A2",
+      "file": "packs/split/tenses-a2.json",
+      "itemCount": 2,
+      "sizeBytes": 5898,
+      "version": "1.0.8"
+    },
+    {
+      "id": "tenses-b1",
+      "section": "tenses",
+      "level": "B1",
+      "file": "packs/split/tenses-b1.json",
+      "itemCount": 3,
+      "sizeBytes": 9486,
+      "version": "1.0.8"
+    },
+    {
+      "id": "dialogues-a2",
+      "section": "dialogues",
+      "level": "A2",
+      "file": "packs/split/dialogues-a2.json",
+      "itemCount": 3,
+      "sizeBytes": 12330,
+      "version": "1.0.8"
+    },
+    {
+      "id": "dialogues-b1",
+      "section": "dialogues",
+      "level": "B1",
+      "file": "packs/split/dialogues-b1.json",
+      "itemCount": 1,
+      "sizeBytes": 6189,
+      "version": "1.0.8"
+    }
+  ]
 }

@@ -559,19 +559,33 @@ print(f"الملفات في: {os.path.abspath(args.out)}")
 if __name__ == "__main__":
 asyncio.run(main())`;
 
-function getAllTtsTargets() {
+function getAllTtsTargets(filterOpts = null) {
   const arr = [];
+  const wantSec = filterOpts && typeof filterOpts.section === 'string' ? filterOpts.section.trim() : '';
+  const wantLvl = filterOpts && typeof filterOpts.level === 'string' ? filterOpts.level.trim().toUpperCase() : '';
+  const matchesLvl = (it) => {
+    if (!wantLvl) return true;
+    const lv = (typeof getCardCefrLevel === 'function')
+      ? getCardCefrLevel(it)
+      : String(it?.level || '').trim().toUpperCase();
+    return lv === wantLvl;
+  };
   ['sentences', 'words', 'tenses'].forEach(sec => {
+    if (wantSec && wantSec !== sec) return;
     (items[sec] || []).forEach(it => {
+      if (!matchesLvl(it)) return;
       if (it.en) arr.push({ cardId: it.id, text: it.en });
       if (Array.isArray(it.examples)) {
         it.examples.forEach((ex, exIdx) => { if (ex) arr.push({ cardId: `${it.id}_ex${exIdx}`, text: ex }); });
       }
     });
   });
-  (items.dialogues || []).forEach(d => {
-    (d.lines || []).forEach((l, idx) => { if (l.en) arr.push({ cardId: `${d.id}_L${idx}`, text: l.en }); });
-  });
+  if (!wantSec || wantSec === 'dialogues') {
+    (items.dialogues || []).forEach(d => {
+      if (!matchesLvl(d)) return;
+      (d.lines || []).forEach((l, idx) => { if (l.en) arr.push({ cardId: `${d.id}_L${idx}`, text: l.en }); });
+    });
+  }
   return arr;
 }
 

@@ -1,0 +1,184 @@
+{
+  "type": "qabas-content-pack",
+  "app": "قبس",
+  "packId": "tenses-a1",
+  "section": "tenses",
+  "level": "A1",
+  "version": "1.0.8",
+  "contentVersion": 9,
+  "exportedAt": "2026-12-24T22:24:49Z",
+  "counts": {
+    "tenses": 2,
+    "total": 2
+  },
+  "items": {
+    "tenses": [
+      {
+        "id": "t_1",
+        "category": "الأزمنة",
+        "level": "A1",
+        "title": "Present Simple",
+        "titleAr": "المضارع البسيط",
+        "summaryAr": "نستخدمه للعادات اليومية والحقائق العلمية والثابتة.",
+        "noteAr": "مع he/she/it نضيف s أو es للفعل، وبعد does يعود الفعل إلى مصدره.",
+        "pronAr": "برِز - َنت - سِم - بَل",
+        "formula": [
+          {
+            "role": "subject",
+            "text": "Subject"
+          },
+          {
+            "role": "verb",
+            "text": "V1 (s/es)"
+          },
+          {
+            "role": "object",
+            "text": "Object"
+          }
+        ],
+        "examples": {
+          "positive": {
+            "en": "I study English every morning.",
+            "ar": "أدرس الإنجليزية كل صباح."
+          },
+          "negative": {
+            "en": "Ali doesn't drink coffee at night.",
+            "ar": "علي لا يشرب القهوة ليلاً."
+          },
+          "question": {
+            "en": "Does water boil at 100 degrees Celsius?",
+            "ar": "هل يغلي الماء عند 100 درجة مئوية؟"
+          }
+        },
+        "linkedIds": [],
+        "drills": [
+          {
+            "type": "cloze",
+            "prompt": "Water ___ at 100 degrees Celsius.",
+            "options": [
+              "boil",
+              "boils",
+              "boiling",
+              "boiled"
+            ],
+            "answer": "boils",
+            "explainAr": "الفاعل Water غير معدود يُعامل معاملة المفرد، لذا نضيف s للفعل."
+          },
+          {
+            "type": "order",
+            "prompt": "رتّب الكلمات لتكوين جملة صحيحة:",
+            "answerWords": [
+              "I",
+              "study",
+              "English",
+              "every",
+              "morning."
+            ],
+            "explainAr": "نبدأ بالفاعل ثم الفعل بالمصدر ثم المفعول به وظرف التكرار."
+          },
+          {
+            "type": "spot_error",
+            "prompt": "اضغط على الكلمة الخاطئة:",
+            "tokens": [
+              "Ali",
+              "don't",
+              "drink",
+              "coffee",
+              "at",
+              "night."
+            ],
+            "errorIndex": 1,
+            "correction": "doesn't",
+            "explainAr": "مع الفاعل المفرد الغائب Ali نستخدم doesn't وليس don't."
+          }
+        ]
+      },
+      {
+        "id": "t_2",
+        "category": "الأزمنة",
+        "level": "A1",
+        "title": "Present Continuous",
+        "titleAr": "المضارع المستمر",
+        "summaryAr": "نستخدمه لحدث يقع الآن لحظة الكلام أو لفترة مؤقتة.",
+        "noteAr": "لا يُستخدم عادةً مع أفعال الحالة والشعور مثل know و believe و understand.",
+        "pronAr": "برِز - َنت - كَن - تِن - يو - وَس",
+        "formula": [
+          {
+            "role": "subject",
+            "text": "Subject"
+          },
+          {
+            "role": "aux",
+            "text": "am / is / are"
+          },
+          {
+            "role": "verb",
+            "text": "V-ing"
+          },
+          {
+            "role": "object",
+            "text": "Object"
+          }
+        ],
+        "examples": {
+          "positive": {
+            "en": "Zainab is preparing the lab report right now.",
+            "ar": "زينب تُعدّ تقرير المختبر الآن."
+          },
+          "negative": {
+            "en": "They aren't working on the old model this week.",
+            "ar": "هم لا يعملون على النموذج القديم هذا الأسبوع."
+          },
+          "question": {
+            "en": "Are they working on a new approach this week?",
+            "ar": "هل يعملون على منهجية جديدة هذا الأسبوع؟"
+          }
+        },
+        "linkedIds": [],
+        "drills": [
+          {
+            "type": "cloze",
+            "prompt": "Zainab ___ the lab report right now.",
+            "options": [
+              "prepares",
+              "is preparing",
+              "prepared",
+              "are preparing"
+            ],
+            "answer": "is preparing",
+            "explainAr": "وجود right now يدل على المضارع المستمر، والفاعل مفرد فيأخذ is + V-ing."
+          },
+          {
+            "type": "order",
+            "prompt": "رتّب الكلمات لتكوين سؤال:",
+            "answerWords": [
+              "Are",
+              "they",
+              "working",
+              "on",
+              "a",
+              "new",
+              "approach?"
+            ],
+            "explainAr": "نبدأ السؤال بالفعل المساعد Are ثم الفاعل ثم الفعل المنتهي بـ ing."
+          },
+          {
+            "type": "spot_error",
+            "prompt": "اضغط على الكلمة الخاطئة:",
+            "tokens": [
+              "Zainab",
+              "are",
+              "writing",
+              "the",
+              "report",
+              "now."
+            ],
+            "errorIndex": 1,
+            "correction": "is",
+            "explainAr": "مع الفاعل المفرد Zainab نستخدم is بدلاً من are."
+          }
+        ]
+      }
+    ]
+  }
+}

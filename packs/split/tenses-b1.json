@@ -1,0 +1,282 @@
+{
+  "type": "qabas-content-pack",
+  "app": "قبس",
+  "packId": "tenses-b1",
+  "section": "tenses",
+  "level": "B1",
+  "version": "1.0.8",
+  "contentVersion": 9,
+  "exportedAt": "2026-12-24T22:24:49Z",
+  "counts": {
+    "tenses": 3,
+    "total": 3
+  },
+  "items": {
+    "tenses": [
+      {
+        "id": "t_4",
+        "category": "الأزمنة",
+        "level": "B1",
+        "title": "Present Perfect",
+        "titleAr": "المضارع التام",
+        "summaryAr": "نستخدمه لحدث وقع في الماضي وله أثر في الحاضر أو لم يُحدَّد وقته.",
+        "noteAr": "يُستخدم كثيراً مع already و yet و just و ever، وتأتي yet في نهاية النفي والسؤال.",
+        "pronAr": "برِز - َنت - بير - فِكت",
+        "formula": [
+          {
+            "role": "subject",
+            "text": "Subject"
+          },
+          {
+            "role": "aux",
+            "text": "have / has"
+          },
+          {
+            "role": "verb",
+            "text": "V3 (Past Participle)"
+          },
+          {
+            "role": "object",
+            "text": "Object"
+          }
+        ],
+        "examples": {
+          "positive": {
+            "en": "I have already checked the pressure readings.",
+            "ar": "لقد تحققتُ بالفعل من قراءات الضغط."
+          },
+          "negative": {
+            "en": "Fatima hasn't finished her summary notes yet.",
+            "ar": "لم تُنهِ فاطمة ملاحظاتها الملخّصة بعد."
+          },
+          "question": {
+            "en": "Has she just finished her summary notes?",
+            "ar": "هل أنهت ملاحظاتها الملخّصة للتو؟"
+          }
+        },
+        "linkedIds": [],
+        "drills": [
+          {
+            "type": "cloze",
+            "prompt": "Fatima has just ___ her summary notes.",
+            "options": [
+              "finish",
+              "finishes",
+              "finished",
+              "finishing"
+            ],
+            "answer": "finished",
+            "explainAr": "بعد has نستخدم التصريف الثالث للفعل (V3) وهو finished."
+          },
+          {
+            "type": "order",
+            "prompt": "رتّب الكلمات لتكوين جملة بالمضارع التام:",
+            "answerWords": [
+              "I",
+              "have",
+              "already",
+              "checked",
+              "the",
+              "readings."
+            ],
+            "explainAr": "تأتي already بين الفعل المساعد have والتصريف الثالث checked."
+          },
+          {
+            "type": "spot_error",
+            "prompt": "اضغط على الكلمة الخاطئة:",
+            "tokens": [
+              "They",
+              "has",
+              "already",
+              "finished",
+              "the",
+              "project."
+            ],
+            "errorIndex": 1,
+            "correction": "have",
+            "explainAr": "مع ضمير الجمع They نستخدم have وليس has."
+          }
+        ]
+      },
+      {
+        "id": "sp_t_1",
+        "category": "الأفعال الناقصة والمشروطة",
+        "level": "B1",
+        "title": "First Conditional",
+        "titleAr": "الجملة الشرطية الأولى",
+        "summaryAr": "نستخدمها للحديث عن شرط واقعي ومحتمل الحدوث في المستقبل ونتيجته.",
+        "noteAr": "لا نضع will في جملة الشرط بعد if، بل نستخدم المضارع البسيط فيها و will في جواب الشرط.",
+        "pronAr": "فيرست - كَن - دِش - َ - نَل",
+        "formula": [
+          {
+            "role": "aux",
+            "text": "If"
+          },
+          {
+            "role": "subject",
+            "text": "Subject"
+          },
+          {
+            "role": "verb",
+            "text": "V1 (s/es),"
+          },
+          {
+            "role": "subject",
+            "text": "Subject"
+          },
+          {
+            "role": "aux",
+            "text": "will"
+          },
+          {
+            "role": "verb",
+            "text": "V1"
+          }
+        ],
+        "examples": {
+          "positive": {
+            "en": "If the pressure drops, the alarm will sound automatically.",
+            "ar": "إذا انخفض الضغط، سيُطلق الإنذار تلقائياً."
+          },
+          "negative": {
+            "en": "If we don't finish early, we won't review the next topic.",
+            "ar": "إذا لم ننتهِ مبكراً، فلن نراجع الموضوع التالي."
+          },
+          "question": {
+            "en": "Will we review the next topic if we finish early?",
+            "ar": "هل سنراجع الموضوع التالي إذا انتهينا مبكراً؟"
+          }
+        },
+        "linkedIds": [],
+        "drills": [
+          {
+            "type": "cloze",
+            "prompt": "If we finish early, we ___ the next topic.",
+            "options": [
+              "review",
+              "reviewed",
+              "will review",
+              "reviewing"
+            ],
+            "answer": "will review",
+            "explainAr": "في جواب الشرط للنوع الأول نستخدم will + الفعل بالمصدر."
+          },
+          {
+            "type": "order",
+            "prompt": "رتّب الكلمات لتكوين جملة شرطية صحيحة:",
+            "answerWords": [
+              "If",
+              "the",
+              "pressure",
+              "drops,",
+              "the",
+              "alarm",
+              "will",
+              "sound."
+            ],
+            "explainAr": "نضع جملة If بالمضارع البسيط أولاً ثم فاصلة ثم جواب الشرط بـ will."
+          },
+          {
+            "type": "spot_error",
+            "prompt": "اضغط على الكلمة الخاطئة:",
+            "tokens": [
+              "If",
+              "the",
+              "pressure",
+              "drop",
+              "suddenly,",
+              "the",
+              "alarm",
+              "will",
+              "sound."
+            ],
+            "errorIndex": 3,
+            "correction": "drops",
+            "explainAr": "الفاعل the pressure مفرد في جملة الشرط بالمضارع البسيط، لذا نضيف s للفعل."
+          }
+        ]
+      },
+      {
+        "id": "sp_t_2",
+        "category": "التراكيب المتقدمة",
+        "level": "B1",
+        "title": "Passive Voice (Present)",
+        "titleAr": "المبني للمجهول في المضارع",
+        "summaryAr": "نستخدمه للتركيز على الحدث أو النتيجة بدلاً من الفاعل، ويكثر في التقارير العلمية.",
+        "noteAr": "نختار is للمفرد و are للجمع دائماً حسب المفعول به الذي أصبح في بداية الجملة.",
+        "pronAr": "با - سِف - فويس - برِز - َنت",
+        "formula": [
+          {
+            "role": "object",
+            "text": "Object"
+          },
+          {
+            "role": "aux",
+            "text": "am / is / are"
+          },
+          {
+            "role": "verb",
+            "text": "V3 (Past Participle)"
+          }
+        ],
+        "examples": {
+          "positive": {
+            "en": "Samples are tested at room temperature.",
+            "ar": "تُختبر العينات عند درجة حرارة الغرفة."
+          },
+          "negative": {
+            "en": "Porosity is not measured in kilograms.",
+            "ar": "لا تُقاس المسامية بالكيلوغرامات."
+          },
+          "question": {
+            "en": "Is porosity measured as a percentage?",
+            "ar": "هل تُقاس المسامية كنسبة مئوية؟"
+          }
+        },
+        "linkedIds": [],
+        "drills": [
+          {
+            "type": "cloze",
+            "prompt": "Porosity ___ as a percentage.",
+            "options": [
+              "measure",
+              "measures",
+              "is measured",
+              "are measured"
+            ],
+            "answer": "is measured",
+            "explainAr": "المبني للمجهول للمفرد Porosity يتكون من is + التصريف الثالث measured."
+          },
+          {
+            "type": "order",
+            "prompt": "رتّب الكلمات لتكوين جملة مبنية للمجهول:",
+            "answerWords": [
+              "Samples",
+              "are",
+              "tested",
+              "at",
+              "room",
+              "temperature."
+            ],
+            "explainAr": "نبدأ بالمفعول به Samples ثم الفعل المساعد are ثم التصريف الثالث tested."
+          },
+          {
+            "type": "spot_error",
+            "prompt": "اضغط على الكلمة الخاطئة:",
+            "tokens": [
+              "Samples",
+              "is",
+              "tested",
+              "at",
+              "room",
+              "temperature."
+            ],
+            "errorIndex": 1,
+            "correction": "are",
+            "explainAr": "الاسم Samples جمع، لذا نستخدم are بدلاً من is."
+          }
+        ]
+      }
+    ]
+  }
+}

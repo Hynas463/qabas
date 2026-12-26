@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v50';
+const CACHE_NAME = 'qabas-shell-v51';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -46,6 +46,7 @@ function isPacksDynamicOrAudio(url) {
   return (
     p === '/packs/manifest.json' ||
     p.endsWith('/packs/manifest.json') ||
+    p.includes('/packs/split/') ||
     p.startsWith('/packs/') ||
     p.includes('/packs/')
   );

@@ -1,0 +1,102 @@
+{
+  "type": "qabas-content-pack",
+  "app": "قبس",
+  "packId": "words-b2",
+  "section": "words",
+  "level": "B2",
+  "version": "1.0.8",
+  "contentVersion": 9,
+  "exportedAt": "2026-12-24T22:24:49Z",
+  "counts": {
+    "words": 6,
+    "total": 6
+  },
+  "items": {
+    "words": [
+      {
+        "id": "w_4",
+        "en": "Consistent",
+        "msa": "متّسق / ثابت",
+        "iraqi": "ثابت ومستمر",
+        "topic": "الصفات",
+        "note": "",
+        "pronAr": "كَن - سِس - تَنت",
+        "audioUrl": "",
+        "pos": "adj",
+        "level": "B2",
+        "group": "المشاعر والأفعال والصفات المجردة",
+        "example": "Consistent daily practice builds fluency."
+      },
+      {
+        "id": "a_1",
+        "en": "Exothermic Reaction",
+        "msa": "تفاعل طارد للحرارة",
+        "iraqi": "تفاعل يبعث حرارة",
+        "topic": "مصطلحات الدراسة",
+        "note": "تفاعل يُطلق طاقة إلى المحيط على شكل حرارة.",
+        "pronAr": "إك - سو - ثير - مِك - ري - آك - شَن",
+        "audioUrl": "",
+        "pos": "noun",
+        "level": "B2",
+        "group": "العمل والدراسة والمال",
+        "example": "Combustion is an exothermic reaction that releases heat."
+      },
+      {
+        "id": "a_6",
+        "en": "Pressure Drop",
+        "msa": "انخفاض الضغط / هبوط الضغط",
+        "iraqi": "نزول الضغط",
+        "topic": "مصطلحات الدراسة",
+        "note": "الفرق في الضغط الكلي بين نقطتين في مسار التدفق.",
+        "pronAr": "برِش - َر - دروب",
+        "audioUrl": "",
+        "pos": "noun",
+        "level": "B2",
+        "group": "العمل والدراسة والمال",
+        "example": "A sudden pressure drop can signal a leak in the pipeline."
+      },
+      {
+        "id": "a_7",
+        "en": "Evaluate",
+        "msa": "يُقيّم",
+        "iraqi": "يقيّم بالأرقام والأدلة",
+        "topic": "مصطلحات الدراسة",
+        "note": "",
+        "pronAr": "إ - فال - يو - إيت",
+        "audioUrl": "",
+        "pos": "verb",
+        "level": "B2",
+        "group": "العمل والدراسة والمال",
+        "example": "We need to evaluate the accuracy of our lab results."
+      },
+      {
+        "id": "a_9",
+        "en": "Justify",
+        "msa": "يُبرّر / يقدّم دليلاً منطقياً",
+        "iraqi": "يبرّر بالمنطق والدليل",
+        "topic": "مصطلحات الدراسة",
+        "note": "",
+        "pronAr": "جَس - تِ - فاي",
+        "audioUrl": "",
+        "pos": "verb",
+        "level": "B2",
+        "group": "العمل والدراسة والمال",
+        "example": "Please justify your conclusion with clear evidence."
+      },
+      {
+        "id": "sp_w_3",
+        "en": "Clarify",
+        "msa": "يوضّح / يبيّن",
+        "iraqi": "يوضّح الفكرة",
+        "topic": "التواصل والأفعال",
+        "note": "الاسم منها clarification (توضيح).",
+        "pronAr": "كلا - رِ - فاي",
+        "audioUrl": "",
+        "pos": "verb",
+        "level": "B2",
+        "group": "المشاعر والأفعال والصفات المجردة",
+        "example": "Could you clarify this point before we move on?"
+      }
+    ]
+  }
+}

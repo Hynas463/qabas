@@ -1,0 +1,60 @@
+{
+  "type": "qabas-content-pack",
+  "app": "قبس",
+  "packId": "words-a2",
+  "section": "words",
+  "level": "A2",
+  "version": "1.0.8",
+  "contentVersion": 9,
+  "exportedAt": "2026-12-24T22:24:49Z",
+  "counts": {
+    "words": 3,
+    "total": 3
+  },
+  "items": {
+    "words": [
+      {
+        "id": "w_3",
+        "en": "Schedule",
+        "msa": "جدول زمني / يجدول",
+        "iraqi": "جدول / يرتّب موعد",
+        "topic": "الوقت والتنظيم",
+        "note": "تُستخدم أيضاً كفعل بمعنى يجدول موعداً.",
+        "pronAr": "سكَج - وَل",
+        "audioUrl": "",
+        "pos": "noun",
+        "level": "A2",
+        "group": "الوقت والأرقام والقياس",
+        "example": "Check your schedule before confirming the meeting."
+      },
+      {
+        "id": "w_1797908138728_0_9",
+        "en": "Chapter",
+        "msa": "فصل دراسي / باب في كتاب",
+        "iraqi": "فصل / جابتر",
+        "topic": "الدراسة",
+        "note": "",
+        "pronAr": "تشاب - تَر",
+        "audioUrl": "",
+        "pos": "noun",
+        "level": "A2",
+        "group": "العمل والدراسة والمال",
+        "example": "We finished reviewing chapter three today."
+      },
+      {
+        "id": "w_1797908138728_0_11",
+        "en": "Grab",
+        "msa": "يأخذ بسرعة",
+        "iraqi": "ياخذ على السريع",
+        "topic": "الأفعال اليومية",
+        "note": "يُستخدم بشكل غير رسمي بمعنى يأخذ أو يتناول شيئاً بسرعة.",
+        "pronAr": "غراب",
+        "audioUrl": "",
+        "pos": "verb",
+        "level": "A2",
+        "group": "المشاعر والأفعال والصفات المجردة",
+        "example": "Let's grab a quick coffee before the lecture."
+      }
+    ]
+  }
+}

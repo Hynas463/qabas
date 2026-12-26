@@ -1,0 +1,252 @@
+{
+  "type": "qabas-content-pack",
+  "app": "قبس",
+  "packId": "dialogues-a2",
+  "section": "dialogues",
+  "level": "A2",
+  "version": "1.0.8",
+  "contentVersion": 9,
+  "exportedAt": "2026-12-24T22:24:49Z",
+  "counts": {
+    "dialogues": 3,
+    "total": 3
+  },
+  "items": {
+    "dialogues": [
+      {
+        "id": "d_1",
+        "title": "Coffee Shop Small Talk",
+        "arabicTitle": "حديث ودي في المقهى",
+        "group": "الحياة اليومية والمنزل",
+        "topic": "الحياة اليومية",
+        "level": "A2",
+        "setting": "مقهى هادئ في الصباح، يلتقي حسين وحيدر صدفةً قبل بدء الدوام.",
+        "note": "",
+        "lines": [
+          {
+            "speaker": "Hussein",
+            "name": "Hussein",
+            "en": "Hey Haider! How's your day going so far?",
+            "ar": "أهلاً حيدر! كيف يمضي يومك حتى الآن؟",
+            "msa": "أهلاً حيدر! كيف يمضي يومك حتى الآن؟",
+            "iraqi": "هلا حيدر! شلون ماشي يومك لحد هسه؟",
+            "pronAr": "هَي - حَي - دَر! - هاوز - يور - داي - غو - إنغ - سو - فار؟",
+            "gender": "M"
+          },
+          {
+            "speaker": "Haider",
+            "name": "Haider",
+            "en": "Pretty good, thanks! I'm grabbing a quick coffee before heading to the lab.",
+            "ar": "جيد جداً، شكراً! آخذ قهوة سريعة قبل الذهاب إلى المختبر.",
+            "msa": "جيد جداً، شكراً! آخذ قهوة سريعة قبل الذهاب إلى المختبر.",
+            "iraqi": "زين كلش، شكراً! دا آخذ قهوة على السريع قبل ما أروح للمختبر.",
+            "pronAr": "برِت - ي - غُد، - ثانكس! - آيم - غراب - إنغ - أَ - كوِك - كو - في - بي - فور - هَد - إنغ - تو - ذَ - لاب.",
+            "gender": "M",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Hussein",
+            "name": "Hussein",
+            "en": "Same here. Are we still meeting at noon to review the data?",
+            "ar": "وأنا كذلك. هل ما زلنا سنلتقي عند الظهر لمراجعة البيانات؟",
+            "msa": "وأنا كذلك. هل ما زلنا سنلتقي عند الظهر لمراجعة البيانات؟",
+            "iraqi": "أني هم نفس الشي. بعدنا على موعدنا الظهر حتى نراجع البيانات؟",
+            "pronAr": "سَيم - هير. - آر - وي - ستِل - مي - تِنغ - آت - نون - تو - ري - فيو - ذَ - دَي - تا؟",
+            "gender": "M",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Haider",
+            "name": "Haider",
+            "en": "Yes, let's confirm at eleven thirty just to be safe.",
+            "ar": "نعم، لنؤكد الموعد عند الحادية عشرة والنصف احتياطاً.",
+            "msa": "نعم، لنؤكد الموعد عند الحادية عشرة والنصف احتياطاً.",
+            "iraqi": "إي، خل نأكد الساعة ١١ ونص احتياطاً.",
+            "pronAr": "يَس، - لِتس - كَن - فيرم - آت - إ - لَف - ِن - ثير - تي - جَست - تو - بي - سَيف.",
+            "gender": "M",
+            "audioUrl": ""
+          }
+        ],
+        "newWords": [
+          {
+            "en": "Grab",
+            "pos": "verb",
+            "msa": "يأخذ بسرعة",
+            "iraqi": "ياخذ على السريع"
+          },
+          {
+            "en": "Head to",
+            "pos": "other",
+            "msa": "يتوجه إلى",
+            "iraqi": "يتجه لـ / يروح لـ"
+          }
+        ],
+        "phrases": [
+          {
+            "en": "Same here.",
+            "msa": "وأنا كذلك / نفس الشيء عندي."
+          },
+          {
+            "en": "Just to be safe.",
+            "msa": "من باب الاحتياط."
+          }
+        ],
+        "languageFocus": "استخدام \"grab a quick coffee\" للتعبير الطبيعي عن طلب شيء بسرعة في الحياة اليومية."
+      },
+      {
+        "id": "d_2",
+        "title": "Asking About Study Schedule",
+        "arabicTitle": "السؤال عن جدول الدراسة",
+        "group": "العمل والدراسة والمال",
+        "topic": "الدراسة",
+        "level": "A2",
+        "setting": "زينب تسأل علياً عن خطة المراجعة قبل الامتحان.",
+        "note": "",
+        "lines": [
+          {
+            "speaker": "Zainab",
+            "name": "Zainab",
+            "en": "Do you have a consistent study schedule this week?",
+            "ar": "هل لديك جدول دراسة ثابت هذا الأسبوع؟",
+            "msa": "هل لديك جدول دراسة ثابت هذا الأسبوع؟",
+            "iraqi": "عندك جدول دراسة ثابت هذا الأسبوع؟",
+            "pronAr": "دو - يو - هاف - أَ - كَن - سِس - تَنت - ستَ - دي - سكَج - وَل - ذِس - ويك؟",
+            "gender": "F",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Ali",
+            "name": "Ali",
+            "en": "I try to review two chapters every evening right after my commute.",
+            "ar": "أحاول مراجعة فصلين كل مساء مباشرةً بعد عودتي من الطريق.",
+            "msa": "أحاول مراجعة فصلين كل مساء مباشرةً بعد عودتي من الطريق.",
+            "iraqi": "أحاول أراجع فصلين كل مغرب أول ما أرجع من الطريق.",
+            "pronAr": "آي - تراي - تو - ري - فيو - تو - تشاب - تَرز - إف - ري - إي - فنِنغ - رايت - آف - تَر - ماي - كَ - ميوت.",
+            "gender": "M",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Zainab",
+            "name": "Zainab",
+            "en": "That sounds very efficient. Could you share your summary notes?",
+            "ar": "يبدو ذلك فعالاً جداً. هل يمكنك مشاركة ملاحظاتك الملخّصة؟",
+            "msa": "يبدو ذلك فعالاً جداً. هل يمكنك مشاركة ملاحظاتك الملخّصة؟",
+            "iraqi": "والله طريقة كلش فعّالة. تكدر تدزلي ملخصاتك؟",
+            "pronAr": "ذات - ساوندز - فَر - ي - إ - فِش - َنت. - كُد - يو - شير - يور - سَم - أَ - ري - نوتس؟",
+            "gender": "F",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Ali",
+            "name": "Ali",
+            "en": "Of course! I'll send you the updated file shortly.",
+            "ar": "بالتأكيد! سأرسل لك الملف المحدّث بعد قليل.",
+            "msa": "بالتأكيد! سأرسل لك الملف المحدّث بعد قليل.",
+            "iraqi": "أكيد! هسه شوية وأدزّلج الملف المعدّل.",
+            "pronAr": "أُف - كورس! - آيل - سِند - يو - ذي - أَب - دَي - تِد - فايل - شور - تلي.",
+            "gender": "M",
+            "audioUrl": ""
+          }
+        ],
+        "newWords": [
+          {
+            "en": "Chapter",
+            "pos": "noun",
+            "msa": "فصل دراسي / باب في كتاب",
+            "iraqi": "فصل / جابتر"
+          },
+          {
+            "en": "Summary",
+            "pos": "noun",
+            "msa": "ملخص",
+            "iraqi": "ملخص"
+          }
+        ],
+        "phrases": [
+          {
+            "en": "That sounds very efficient.",
+            "msa": "يبدو هذا فعالاً جداً."
+          }
+        ],
+        "languageFocus": "المزج بين المضارع البسيط للعادات (I try to review) والمستقبل البسيط للوعود السريعة (I'll send)."
+      },
+      {
+        "id": "sp_d_1",
+        "title": "At the Airport Check-in Desk",
+        "arabicTitle": "عند مكتب تسجيل الرحلة في المطار",
+        "group": "السفر والمواصلات",
+        "topic": "السفر",
+        "level": "A2",
+        "setting": "مصطفى يسجّل حقيبته ويختار مقعده عند موظفة الخطوط الجوية فاطمة في المطار.",
+        "note": "",
+        "lines": [
+          {
+            "speaker": "Fatima",
+            "name": "Fatima",
+            "en": "Good morning! May I see your passport and booking reference?",
+            "ar": "صباح الخير! هل يمكنني رؤية جواز سفرك ورقم الحجز؟",
+            "msa": "صباح الخير! هل يمكنني رؤية جواز سفرك ورقم الحجز؟",
+            "iraqi": "صباح الخير! ممكن أشوف جواز سفرك ورقم الحجز؟",
+            "pronAr": "غُد - مور - نِنغ! - مَي - آي - سي - يور - باس - بورت - آند - بُك - إنغ - رَف - رَنس؟",
+            "gender": "F",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Mustafa",
+            "name": "Mustafa",
+            "en": "Sure, here you go. I'd like a window seat if one is available.",
+            "ar": "بالتأكيد، تفضلي. أودّ مقعداً بجانب النافذة إن كان متاحاً.",
+            "msa": "بالتأكيد، تفضلي. أودّ مقعداً بجانب النافذة إن كان متاحاً.",
+            "iraqi": "أكيد، تفضلي. أريد مقعد يم الشباك إذا متوفّر.",
+            "pronAr": "شور، - هير - يو - غو. - آيد - لايك - أَ - وِن - دو - سيت - إف - وَن - إز - أَ - فَي - لَ - بَل.",
+            "gender": "M",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Fatima",
+            "name": "Fatima",
+            "en": "Seat 14A is free. Are you checking in any luggage today?",
+            "ar": "المقعد 14A شاغر. هل ستسجّل أي أمتعة اليوم؟",
+            "msa": "المقعد 14A شاغر. هل ستسجّل أي أمتعة اليوم؟",
+            "iraqi": "مقعد 14A فارغ. عندك جنط تريد تشحنها اليوم؟",
+            "pronAr": "سيت - فور - تين - أَي - إز - فري. - آر - يو - تشَك - إنغ - إن - أن - ي - لَغ - إج - تُ - داي؟",
+            "gender": "F",
+            "audioUrl": ""
+          },
+          {
+            "speaker": "Mustafa",
+            "name": "Mustafa",
+            "en": "Just this suitcase, and I'll take my backpack as carry-on.",
+            "ar": "هذه الحقيبة فقط، وسآخذ حقيبة الظهر معي إلى المقصورة.",
+            "msa": "هذه الحقيبة فقط، وسآخذ حقيبة الظهر معي إلى المقصورة.",
+            "iraqi": "بس هاي الجنطة، وجنطة الظهر آخذها وياي بالطيارة.",
+            "pronAr": "جَست - ذِس - سوت - كَيس، - آند - آيل - تَيك - ماي - باك - باك - آز - كار - ي - أون.",
+            "gender": "M",
+            "audioUrl": ""
+          }
+        ],
+        "newWords": [
+          {
+            "en": "Carry-on",
+            "pos": "noun",
+            "msa": "حقيبة يد محمولة داخل الطائرة",
+            "iraqi": "جنطة اليد بالطيارة"
+          },
+          {
+            "en": "Luggage",
+            "pos": "noun",
+            "msa": "أمتعة السفر",
+            "iraqi": "جنط السفر (غير معدود)"
+          }
+        ],
+        "phrases": [
+          {
+            "en": "Here you go.",
+            "msa": "تفضّل (عند مناولة شيء لشخص)."
+          }
+        ],
+        "languageFocus": "كلمة luggage اسم غير معدود في الإنجليزية، فلا نجمعها بـ s ونقول some luggage أو one piece of luggage."
+      }
+    ]
+  }
+}

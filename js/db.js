@@ -109,7 +109,8 @@ function idbGetTtsCache(key) {
   });
 }
 
-function idbPutTtsCache(record) {
+function idbPutTtsCache(record, opts = {}) {
+  const silentQuota = !!(opts && opts.silentQuota);
   return new Promise((resolve) => {
     if (!db) return resolve(false);
     try {
@@ -125,13 +126,13 @@ function idbPutTtsCache(record) {
       };
       tx.onerror = (ev) => {
         const err = ev?.target?.error || tx.error;
-        if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+        if (!silentQuota && err && (err.name === 'QuotaExceededError' || err.code === 22)) {
           showToast('مساحة التخزين ممتلئة — احذف بعض الصوتيات أو كاش النطق من شاشة التخزين', 4500);
         }
         resolve(false);
       };
     } catch (err) {
-      if (err && err.name === 'QuotaExceededError') {
+      if (!silentQuota && err && err.name === 'QuotaExceededError') {
         showToast('مساحة التخزين ممتلئة — احذف بعض الصوتيات أو كاش النطق من شاشة التخزين', 4500);
       }
       resolve(false);
@@ -441,17 +442,54 @@ async function loadPregenAudioMap() {
   } catch {}
 }
 
-function sanitizeAudioAssetUrl(rawUrl) {
+function getManifestAudioBaseUrl() {
+  try {
+    const live = (typeof updatesState !== 'undefined' && updatesState?.catalog?.audioBaseUrl)
+      ? String(updatesState.catalog.audioBaseUrl).trim()
+      : '';
+    if (live) return live.replace(/\/+$/, '');
+    if (typeof LS_KEYS !== 'undefined' && LS_KEYS.packsCatalogCache) {
+      const cached = safeJsonGet(LS_KEYS.packsCatalogCache, null);
+      const fromCache = cached && typeof cached.audioBaseUrl === 'string' ? cached.audioBaseUrl.trim() : '';
+      if (fromCache) return fromCache.replace(/\/+$/, '');
+    }
+  } catch {}
+  return '';
+}
+
+function buildAudioAssetUrl(rawUrl, baseUrlOverride = null) {
   const u = String(rawUrl ?? '').trim();
   if (!u || u.includes('..') || u.includes('\\')) return '';
+  const base = (typeof baseUrlOverride === 'string')
+    ? baseUrlOverride.trim().replace(/\/+$/, '')
+    : getManifestAudioBaseUrl();
   try {
-    const resolved = new URL(u, window.location.href);
-    if (resolved.origin !== window.location.origin) return '';
+    let target = u;
+    let allowedOrigin = window.location.origin;
+    if (base && !/^https?:\/\//i.test(u)) {
+      const baseParsed = new URL(base);
+      if (baseParsed.protocol === 'https:' || baseParsed.protocol === 'http:') {
+        target = `${base}/${u.replace(/^\.?\//, '')}`;
+        allowedOrigin = baseParsed.origin;
+      }
+    } else if (base && /^https?:\/\//i.test(u)) {
+      const baseParsed = new URL(base);
+      const uParsed = new URL(u);
+      if (uParsed.origin === baseParsed.origin) {
+        allowedOrigin = baseParsed.origin;
+      }
+    }
+    const resolved = new URL(target, window.location.href);
+    if (resolved.origin !== window.location.origin && resolved.origin !== allowedOrigin) return '';
     if (!/\.(mp3|wav|ogg|m4a)$/i.test(resolved.pathname)) return '';
     return resolved.href;
   } catch {
     return '';
   }
+}
+
+function sanitizeAudioAssetUrl(rawUrl) {
+  return buildAudioAssetUrl(rawUrl);
 }
 
 function isAudioUrlCompatibleWithAccent(rawUrl, accent) {
@@ -532,6 +570,23 @@ async function fetchPregenAudioBlob(safeAudioUrl, timeoutMs = 6000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function cacheAudioBlobOnPlay({ key, cardId, accent, text, blob, source = 'pack-mp3' }) {
+  if (!key || !blob || !blob.size || !db) return;
+  if (ttsCachedKeys.has(key)) return;
+  Promise.resolve().then(() =>
+    idbPutTtsCache({
+      key,
+      cardId,
+      accent,
+      text,
+      blob,
+      size: blob.size,
+      createdAt: new Date().toISOString(),
+      source
+    }, { silentQuota: true })
+  ).catch(() => {});
 }
 
 function sanitizeAudioPackMeta(raw, fallbackAccent = 'en-GB') {
@@ -673,7 +728,10 @@ async function syncMissingAudioFromPack(audioPackOrPacks, opts = {}) {
 
   await idbEnsureTtsKeysLoaded();
 
-  const targets = (typeof getAllTtsTargets === 'function') ? getAllTtsTargets() : [];
+  const targetFilter = (opts.section || opts.level)
+    ? { section: opts.section || '', level: opts.level || '' }
+    : null;
+  const targets = (typeof getAllTtsTargets === 'function') ? getAllTtsTargets(targetFilter) : [];
   const queue = [];
   const seenKeys = new Set();
   let skipped = 0;
@@ -1779,22 +1837,22 @@ const TTSEngine = {
       if (url) return await this.playUrl(url, opts.onEnd);
 
       const readyAudioUrl = resolveCardAudioUrl(cardId, opts.audioUrl || '', accent);
-      if (readyAudioUrl) {
+      if (readyAudioUrl && isAudioUrlCompatibleWithAccent(readyAudioUrl, accent)) {
         const preBlob = await fetchPregenAudioBlob(readyAudioUrl, 6000);
         if (token !== this._tok) return false;
         if (preBlob) {
-          await idbPutTtsCache({
-            key: cacheKey,
-            cardId,
-            accent,
-            text: cleanText,
-            blob: preBlob,
-            size: preBlob.size,
-            createdAt: new Date().toISOString(),
-            source: 'pack-mp3'
-          });
-          if (token !== this._tok) return false;
-          return await this.playUrl(ttsMemSet(cacheKey, preBlob), opts.onEnd);
+          const played = await this.playUrl(ttsMemSet(cacheKey, preBlob), opts.onEnd);
+          if (played) {
+            cacheAudioBlobOnPlay({
+              key: cacheKey,
+              cardId,
+              accent,
+              text: cleanText,
+              blob: preBlob,
+              source: 'pack-mp3'
+            });
+          }
+          return played;
         }
       }
     }

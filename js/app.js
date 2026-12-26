@@ -2071,6 +2071,7 @@ function updateHeaderAndNav() {
     else if (currentView === 'account') titleEl.textContent = 'الحساب';
     else if (currentView === 'favorites') titleEl.textContent = 'المفضّلة الشاملة';
     else if (currentView === 'privacy') titleEl.textContent = 'الخصوصية والأمان';
+    else if (currentView === 'newCards') titleEl.textContent = 'بطاقات جديدة';
     else if (currentView === 'globalReview') titleEl.textContent = reviewSessionActive ? getReviewScopeTitle() : 'المراجعة';
   }
 
@@ -2377,6 +2378,7 @@ function render() {
   else if (currentView === 'favorites') main.innerHTML = renderGlobalFavorites();
   else if (currentView === 'account') main.innerHTML = renderAccountView();
   else if (currentView === 'privacy') main.innerHTML = renderPrivacy();
+  else if (currentView === 'newCards') main.innerHTML = renderNewCardsView();
   updateCacheDotsOnly();
   initHorizontalScrollStrips();
 }
@@ -2885,7 +2887,7 @@ function renderHome() {
         </div>
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onclick="archiveTab='import'; navigate('archive')" class="py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">📤 استيراد محتوى</button>
-          <button type="button" onclick="fetchNewCardsFromDrawer()" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold active:scale-95 transition">✨ بطاقات جديدة</button>
+          <button type="button" onclick="openNewCardsView()" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold active:scale-95 transition">✨ بطاقات جديدة</button>
         </div>
       </div>
   ` : '';
@@ -5298,12 +5300,49 @@ function countMatchedInLevelCounts(counts, activeLevels) {
 }
 
 function getPendingNewCardsInfo() {
+  const splitPacks = Array.isArray(updatesState?.catalog?.splitPacks) ? updatesState.catalog.splitPacks : [];
   const packs = Array.isArray(updatesState?.catalog?.packs) ? updatesState.catalog.packs : [];
   const secs = (typeof PUBLIC_ARCHIVE_SECTIONS !== 'undefined' && Array.isArray(PUBLIC_ARCHIVE_SECTIONS))
     ? PUBLIC_ARCHIVE_SECTIONS
     : ['sentences', 'words', 'tenses', 'dialogues'];
   const activeLevels = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels() : [];
   const cefrActive = activeLevels.length > 0;
+
+  if (splitPacks.length > 0) {
+    let pendingPacks = 0;
+    let pendingItemsAll = 0;
+    let pendingItemsMatched = 0;
+
+    splitPacks.forEach(sp => {
+      if (!sp || !sp.id) return;
+      const st = getPackInstallState(sp);
+      if (st.code === 'up_to_date') return;
+      const remoteCount = Math.max(0, Number(sp.itemCount) || 0);
+      let diffAll = remoteCount;
+      if (st.code === 'update_available') {
+        const entry = installedPacks && installedPacks[sp.id];
+        const prevCount = (entry && typeof entry === 'object') ? Math.max(0, Number(entry.itemCount) || 0) : 0;
+        diffAll = Math.max(0, remoteCount - prevCount);
+      }
+      pendingPacks += 1;
+      pendingItemsAll += diffAll;
+      const spLevel = String(sp.level || '').trim().toUpperCase();
+      if (!cefrActive || !spLevel || activeLevels.includes(spLevel)) {
+        pendingItemsMatched += diffAll;
+      }
+    });
+
+    return {
+      totalPacks: splitPacks.length,
+      pendingPacks,
+      pendingItems: cefrActive ? pendingItemsMatched : pendingItemsAll,
+      pendingItemsAll,
+      hasLevelBreakdown: true,
+      hasUpdate: pendingPacks > 0,
+      usingSplitPacks: true
+    };
+  }
+
   const localTotal = secs.reduce((acc, s) => acc + ((items?.[s] || []).length), 0);
   const localMatched = cefrActive
     ? secs.reduce((acc, s) => acc + ((items?.[s] || []).filter(itemMatchesCefrFilter).length), 0)
@@ -5359,7 +5398,8 @@ function getPendingNewCardsInfo() {
     pendingItems: cefrActive ? pendingItemsMatched : pendingItemsAll,
     pendingItemsAll,
     hasLevelBreakdown,
-    hasUpdate: pendingPacks > 0
+    hasUpdate: pendingPacks > 0,
+    usingSplitPacks: false
   };
 }
 
@@ -5412,7 +5452,7 @@ function updateDrawerNewCardsBadge() {
   icon.textContent = '✨';
   const info = getPendingNewCardsInfo();
   const cefrActive = typeof isCefrFilterActive === 'function' && isCefrFilterActive();
-  if (info.hasUpdate && cefrActive && !info.hasLevelBreakdown && Array.isArray(updatesState?.catalog?.packs)) {
+  if (!info.usingSplitPacks && info.hasUpdate && cefrActive && !info.hasLevelBreakdown && Array.isArray(updatesState?.catalog?.packs)) {
     prefetchPendingPackLevelCounts(updatesState.catalog.packs);
   }
   if (info.hasUpdate) {
@@ -5625,7 +5665,7 @@ async function fetchNewCardsFromDrawer() {
 }
 
 function openUpdatesFromDrawer() {
-  fetchNewCardsFromDrawer();
+  openNewCardsView();
 }
 
 function openSettingsRoute(view) {
@@ -5688,11 +5728,11 @@ function getInstalledPackVersion(packId) {
 function getPackInstallState(pack) {
   const instVer = getInstalledPackVersion(pack.id);
   const remoteVer = String(pack.version || '1.0.0').trim();
-  if (!instVer) return { code: 'not_installed', label: 'غير منزّلة', installedVer: '', remoteVer };
+  if (!instVer) return { code: 'not_installed', label: 'جديدة', installedVer: '', remoteVer };
   if (compareVersions(remoteVer, instVer) > 0) {
-    return { code: 'update_available', label: 'يتوفر تحديث', installedVer: instVer, remoteVer };
+    return { code: 'update_available', label: 'تحديث متاح', installedVer: instVer, remoteVer };
   }
-  return { code: 'up_to_date', label: 'محدّثة', installedVer: instVer, remoteVer };
+  return { code: 'up_to_date', label: 'منزّلة', installedVer: instVer, remoteVer };
 }
 
 function sanitizePackFetchUrl(rawUrl) {
@@ -5706,6 +5746,65 @@ function sanitizePackFetchUrl(rawUrl) {
   } catch {
     return '';
   }
+}
+
+function sanitizeAudioBaseUrl(rawUrl) {
+  const u = String(rawUrl ?? '').trim();
+  if (!u) return '';
+  if (u.includes('..') || u.includes('\\')) return '';
+  try {
+    const resolved = new URL(u);
+    if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') return '';
+    return resolved.href.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function parseManifestCatalog(data) {
+  const allowedSecs = new Set(['sentences', 'words', 'tenses', 'dialogues']);
+  const allowedLvls = new Set(['A1', 'A2', 'B1', 'B2', 'C1']);
+  const audioPacks = (typeof sanitizeAudioPacksMeta === 'function')
+    ? sanitizeAudioPacksMeta(data.audioPacks, data.audioPack)
+    : null;
+  const splitPacks = Array.isArray(data.splitPacks)
+    ? data.splitPacks
+        .filter(sp => sp && sp.id && sp.file && allowedSecs.has(String(sp.section || '').trim()) && allowedLvls.has(String(sp.level || '').trim().toUpperCase()))
+        .map(sp => ({
+          id: sanitizeId(sp.id, 'split'),
+          section: String(sp.section).trim(),
+          level: String(sp.level).trim().toUpperCase(),
+          file: String(sp.file).trim(),
+          itemCount: Math.max(0, parseInt(sp.itemCount, 10) || 0),
+          sizeBytes: Math.max(0, parseInt(sp.sizeBytes, 10) || 0),
+          version: String(sp.version || '1.0.0').trim()
+        }))
+    : [];
+
+  return {
+    schemaVersion: Math.max(1, parseInt(data.schemaVersion, 10) || 1),
+    audioBaseUrl: sanitizeAudioBaseUrl(data.audioBaseUrl || ''),
+    appVersion: String(data.appVersion || '').trim(),
+    updatedAt: String(data.updatedAt || '').trim(),
+    releaseNotes: Array.isArray(data.releaseNotes)
+      ? data.releaseNotes.map(n => String(n ?? '').trim()).filter(Boolean)
+      : [],
+    splitPacks,
+    packs: Array.isArray(data.packs)
+      ? data.packs
+          .filter(p => p && p.id && p.title && p.url)
+          .map(p => ({
+            id: sanitizeId(p.id, 'pack'),
+            title: String(p.title).trim(),
+            description: String(p.description || '').trim(),
+            version: String(p.version || '1.0.0').trim(),
+            itemCount: Math.max(0, parseInt(p.itemCount, 10) || 0),
+            url: String(p.url).trim()
+          }))
+      : [],
+    audioPacks,
+    audioPack: (audioPacks && audioPacks[settings.dialect]) || ((typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null)
+  };
 }
 
 function updateAboutUpdateControlsDom() {
@@ -5750,6 +5849,7 @@ async function checkUpdatesAndPacks(silentAuto = false) {
   updatesState.errorNotice = '';
   updatesState.statusText = '⏳ جارٍ فحص التحديثات...';
   updateAboutUpdateControlsDom();
+  if (currentView === 'newCards') render();
 
   try {
     if (swRegistrationRef && typeof swRegistrationRef.update === 'function') {
@@ -5763,63 +5863,169 @@ async function checkUpdatesAndPacks(silentAuto = false) {
     updatesState.statusText = '📡 أنت بدون إنترنت — تعذّر الفحص حالياً.';
     if (!silentAuto) showToast('أنت في وضع عدم الاتصال (أوفلاين)');
     updateAboutUpdateControlsDom();
+    if (currentView === 'newCards') render();
     return;
   }
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 7000);
   try {
     const manifestUrl = `./packs/manifest.json?t=${Date.now()}`;
-    const res = await fetch(manifestUrl, { cache: 'no-store', signal: ctrl.signal });
+    const res = await fetchWithTimeout(manifestUrl, { cache: 'no-store' }, 8000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_manifest');
 
-    const audioPacks = (typeof sanitizeAudioPacksMeta === 'function')
-      ? sanitizeAudioPacksMeta(data.audioPacks, data.audioPack)
-      : null;
-    const catalog = {
-      appVersion: String(data.appVersion || '').trim(),
-      updatedAt: String(data.updatedAt || '').trim(),
-      releaseNotes: Array.isArray(data.releaseNotes)
-        ? data.releaseNotes.map(n => String(n ?? '').trim()).filter(Boolean)
-        : [],
-      packs: Array.isArray(data.packs)
-        ? data.packs
-            .filter(p => p && p.id && p.title && p.url)
-            .map(p => ({
-              id: sanitizeId(p.id, 'pack'),
-              title: String(p.title).trim(),
-              description: String(p.description || '').trim(),
-              version: String(p.version || '1.0.0').trim(),
-              itemCount: Math.max(0, parseInt(p.itemCount, 10) || 0),
-              url: String(p.url).trim()
-            }))
-        : [],
-      audioPacks,
-      audioPack: (audioPacks && audioPacks[settings.dialect]) || ((typeof sanitizeAudioPackMeta === 'function') ? sanitizeAudioPackMeta(data.audioPack) : null)
-    };
+    const catalog = parseManifestCatalog(data);
     updatesState.catalog = catalog;
     try { localStorage.setItem(LS_KEYS.packsCatalogCache, JSON.stringify(catalog)); } catch {}
     updatesState.lastCheckedAt = new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
-    prefetchPendingPackLevelCounts(catalog.packs);
+    if (!catalog.splitPacks.length) {
+      prefetchPendingPackLevelCounts(catalog.packs);
+    }
 
     const hasNewerApp = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting) || (catalog.appVersion && compareVersions(catalog.appVersion, APP_VERSION) > 0));
     updatesState.statusText = hasNewerApp
       ? `✨ يتوفر تحديث جديد (${catalog.appVersion ? 'v' + normalizeVerStr(catalog.appVersion) : 'جديد'}) — اضغط «تحديث» للتثبيت.`
       : `✓ لديك أحدث إصدار بالفعل (آخر فحص: ${updatesState.lastCheckedAt})`;
     if (!silentAuto) {
-      showToast(hasNewerApp ? 'يتوفر تحديث جديد للتطبيق! اضغط «تحديث» ✨' : 'لديك أحدث إصدار بالفعل ✓');
+      showToast(hasNewerApp ? 'يتوفر تحديث جديد للتطبيق! اضغط «تحديث» ✨' : 'تم تحديث الفهرس ✓');
     }
   } catch {
     updatesState.offlineNotice = 'تعذّر الوصول إلى فهرس التحديثات حالياً — تحقق من الاتصال بالإنترنت.';
     updatesState.statusText = '⚠️ تعذّر الوصول إلى الخادم للفحص حالياً.';
     if (!silentAuto) showToast('تعذّر الاتصال بفهرس التحديثات — التطبيق يعمل محلياً');
   } finally {
-    clearTimeout(timer);
     updatesState.checking = false;
     updateDrawerNewCardsBadge();
     updateAboutUpdateControlsDom();
+    if (currentView === 'newCards') render();
+  }
+}
+
+let newCardsSectionFilter = 'all';
+let downloadingSplitAudioPackId = '';
+
+function openNewCardsView() {
+  if (typeof closeDrawer === 'function') closeDrawer();
+  openedSubPageFromDrawer = false;
+  returnToSettings = false;
+  navigate('newCards');
+  const hasSplit = Array.isArray(updatesState?.catalog?.splitPacks) && updatesState.catalog.splitPacks.length > 0;
+  if (!updatesState.checking && (!hasSplit || !updatesState.lastCheckedAt) && navigator.onLine) {
+    checkUpdatesAndPacks(true);
+  }
+}
+
+function setNewCardsSectionFilter(sec) {
+  const valid = ['all', 'sentences', 'words', 'tenses', 'dialogues'];
+  newCardsSectionFilter = valid.includes(sec) ? sec : 'all';
+  if (currentView === 'newCards') render();
+}
+
+function getSplitPackDisplayTitle(pack) {
+  const secLabel = SECTION_META?.[pack.section]?.label || pack.section;
+  return `${secLabel} — ${pack.level}`;
+}
+
+function formatPackSizeKb(bytes) {
+  const b = Math.max(0, Number(bytes) || 0);
+  if (!b) return '0 KB';
+  const kb = b / 1024;
+  return kb >= 100 ? `${Math.round(kb)} KB` : `${kb.toFixed(1)} KB`;
+}
+
+async function downloadAndInstallSplitPack(packId) {
+  if (!packId || updatesState.downloadingPackId) return;
+  const splitPacks = Array.isArray(updatesState.catalog?.splitPacks) ? updatesState.catalog.splitPacks : [];
+  const pack = splitPacks.find(p => p.id === packId);
+  if (!pack) {
+    showToast('اضغط «تحديث الفهرس» أولاً لتحميل قائمة الحزم.');
+    return;
+  }
+  const safeUrl = sanitizePackFetchUrl(pack.file);
+  if (!safeUrl) {
+    showToast('رابط الحزمة غير صالح.');
+    return;
+  }
+  if (!navigator.onLine) {
+    updatesState.offlineNotice = 'أنت بدون إنترنت حالياً — اتصل بالإنترنت لتنزيل هذه الحزمة.';
+    if (currentView === 'newCards') render();
+    showToast('تنزيل الحزمة يحتاج اتصالاً بالإنترنت');
+    return;
+  }
+
+  updatesState.downloadingPackId = pack.id;
+  updatesState.offlineNotice = '';
+  updatesState.errorNotice = '';
+  if (currentView === 'newCards') render();
+
+  const displayTitle = getSplitPackDisplayTitle(pack);
+  try {
+    const bustUrl = `${safeUrl}${safeUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    const res = await fetchWithTimeout(bustUrl, { cache: 'no-store' }, 12000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const packJson = await res.json();
+    const mergeRes = mergeContentPackPayload(packJson, `${displayTitle} (v${pack.version})`, { silentToast: true });
+    if (!mergeRes || !mergeRes.ok) throw new Error('merge_failed');
+
+    installedPacks[pack.id] = {
+      version: pack.version,
+      section: pack.section,
+      level: pack.level,
+      title: displayTitle,
+      itemCount: Math.max(0, Number(pack.itemCount) || 0),
+      installedAt: new Date().toISOString()
+    };
+    persistInstalledPacks();
+    updatesState.packFeedback[pack.id] = `أُضيف ${mergeRes.added} جديد${mergeRes.updated ? ` • حُدِّث ${mergeRes.updated}` : ''}${mergeRes.skipped ? ` • تخطّي ${mergeRes.skipped}` : ''} ✓`;
+    showToast(`تم تنزيل «${displayTitle}»: +${mergeRes.added} بطاقة ✓`, 3800);
+    refreshDialectAudioMissingStatus(false);
+  } catch {
+    updatesState.errorNotice = `تعذّر تنزيل الحزمة «${displayTitle}» — تحقق من الاتصال وحاول مجدداً.`;
+    showToast('تعذّر تنزيل الحزمة — حاول مجدداً عند توفر الاتصال');
+  } finally {
+    updatesState.downloadingPackId = '';
+    updateDrawerNewCardsBadge();
+    if (currentView === 'newCards') render();
+  }
+}
+
+async function downloadAudioForSplitPack(packId) {
+  if (!packId || downloadingSplitAudioPackId || dialectAudioDownloading) return;
+  const splitPacks = Array.isArray(updatesState.catalog?.splitPacks) ? updatesState.catalog.splitPacks : [];
+  const pack = splitPacks.find(p => p.id === packId);
+  if (!pack) return;
+  if (!navigator.onLine) {
+    showToast('لا يوجد اتصال لتنزيل صوتيات الحزمة');
+    return;
+  }
+  const activeAccent = (settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB';
+  const audioPacks = updatesState.catalog?.audioPacks || updatesState.catalog?.audioPack;
+  if (!audioPacks || typeof syncMissingAudioFromPack !== 'function') {
+    showToast('لا توجد حزمة صوتية متاحة حالياً');
+    return;
+  }
+
+  downloadingSplitAudioPackId = pack.id;
+  if (currentView === 'newCards') render();
+  try {
+    const audioRes = await syncMissingAudioFromPack(audioPacks, {
+      accent: activeAccent,
+      section: pack.section,
+      level: pack.level
+    });
+    await refreshDialectAudioMissingStatus(true);
+    if (audioRes?.added > 0) {
+      showToast(`تم حفظ ${audioRes.added} صوت أوفلاين لـ ${getSplitPackDisplayTitle(pack)} (${activeAccent}) ✓`, 3800);
+    } else if (audioRes?.failed > 0) {
+      showToast(`تعذّر تنزيل ${audioRes.failed} ملف صوتي`, 3400);
+    } else {
+      showToast(`صوتيات ${getSplitPackDisplayTitle(pack)} محفوظة بالفعل ✓`);
+    }
+  } catch {
+    showToast('تعذّر تنزيل صوتيات الحزمة');
+  } finally {
+    downloadingSplitAudioPackId = '';
+    if (currentView === 'newCards') render();
   }
 }
 
@@ -5838,7 +6044,7 @@ async function downloadAndInstallPack(packId) {
   }
   if (!navigator.onLine) {
     updatesState.offlineNotice = 'أنت بدون إنترنت حالياً — اتصل بالإنترنت لتنزيل هذه الحزمة.';
-    if (currentView === 'settings') render();
+    if (currentView === 'settings' || currentView === 'newCards') render();
     showToast('تنزيل الحزمة يحتاج اتصالاً بالإنترنت');
     return;
   }
@@ -5846,13 +6052,11 @@ async function downloadAndInstallPack(packId) {
   updatesState.downloadingPackId = pack.id;
   updatesState.offlineNotice = '';
   updatesState.errorNotice = '';
-  if (currentView === 'settings') render();
+  if (currentView === 'settings' || currentView === 'newCards') render();
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
   try {
     const bustUrl = `${safeUrl}${safeUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
-    const res = await fetch(bustUrl, { cache: 'no-store', signal: ctrl.signal });
+    const res = await fetchWithTimeout(bustUrl, { cache: 'no-store' }, 12000);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const packJson = await res.json();
     const mergeRes = mergeContentPackPayload(packJson, `${pack.title} (v${pack.version})`, { silentToast: true });
@@ -5871,12 +6075,192 @@ async function downloadAndInstallPack(packId) {
     updatesState.errorNotice = `تعذّر تنزيل الحزمة «${pack.title}» — تحقق من الاتصال بالإنترنت وحاول مرة أخرى.`;
     showToast('تعذّر تنزيل الحزمة — حاول مجدداً عند توفر الاتصال');
   } finally {
-    clearTimeout(timer);
     updatesState.downloadingPackId = '';
     updateDrawerNewCardsBadge();
-    if (currentView === 'settings') render();
+    if (currentView === 'settings' || currentView === 'newCards') render();
   }
 }
+
+function renderNewCardsView() {
+  const cat = (updatesState.catalog && typeof updatesState.catalog === 'object') ? updatesState.catalog : null;
+  const splitPacks = Array.isArray(cat?.splitPacks) ? cat.splitPacks : [];
+  const legacyPacks = Array.isArray(cat?.packs) ? cat.packs : [];
+  const useSplit = splitPacks.length > 0;
+  const activeLevels = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels() : [];
+  const cefrActive = activeLevels.length > 0;
+  const info = getPendingNewCardsInfo();
+  const activeAccent = (settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB';
+
+  const sectionOrder = ['sentences', 'words', 'tenses', 'dialogues'];
+  const levelOrder = ['A1', 'A2', 'B1', 'B2', 'C1'];
+
+  const filterChips = [
+    { key: 'all', label: 'الكل' },
+    { key: 'sentences', label: 'الجمل' },
+    { key: 'words', label: 'الكلمات' },
+    { key: 'tenses', label: 'القواعد' },
+    { key: 'dialogues', label: 'المحادثات' }
+  ];
+
+  let listHtml = '';
+  if (updatesState.checking && !useSplit && !legacyPacks.length) {
+    listHtml = `
+      <div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2">
+        <div class="inline-flex items-center justify-center"><span class="qabas-spinner text-teal-500" aria-hidden="true"></span></div>
+        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">جارٍ تحميل فهرس الحزم...</div>
+      </div>
+    `;
+  } else if (useSplit) {
+    const filtered = splitPacks
+      .filter(sp => (newCardsSectionFilter === 'all' || sp.section === newCardsSectionFilter))
+      .filter(sp => (!cefrActive || activeLevels.includes(sp.level)))
+      .slice()
+      .sort((a, b) => {
+        const sDiff = sectionOrder.indexOf(a.section) - sectionOrder.indexOf(b.section);
+        if (sDiff !== 0) return sDiff;
+        return levelOrder.indexOf(a.level) - levelOrder.indexOf(b.level);
+      });
+
+    if (!filtered.length) {
+      listHtml = `
+        <div class="p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs font-bold text-slate-500 dark:text-[#94a3b8]">
+          لا توجد حزم مطابقة للفلتر الحالي.
+        </div>
+      `;
+    } else {
+      listHtml = `
+        <div id="splitPacksList" class="space-y-2.5">
+          ${filtered.map(sp => {
+            const st = getPackInstallState(sp);
+            const meta = SECTION_META?.[sp.section] || { icon: '📦', label: sp.section };
+            const isBusy = updatesState.downloadingPackId === sp.id;
+            const isAudioBusy = downloadingSplitAudioPackId === sp.id;
+            const statusCls = st.code === 'up_to_date'
+              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+              : st.code === 'update_available'
+                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                : 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30';
+            const btnLabel = isBusy
+              ? '⏳ جارٍ التنزيل...'
+              : st.code === 'up_to_date'
+                ? '✓ منزّلة'
+                : st.code === 'update_available'
+                  ? '🔄 تحديث الحزمة'
+                  : '⬇️ تنزيل الحزمة';
+            const btnCls = st.code === 'up_to_date'
+              ? 'py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-emerald-600 dark:text-emerald-400 text-xs font-extrabold border border-emerald-500/25'
+              : 'py-2 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.98] transition';
+            const feedback = updatesState.packFeedback[sp.id] || '';
+            return `
+              <article data-split-pack-id="${escapeAttr(sp.id)}" data-pack-state="${escapeAttr(st.code)}" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-base flex items-center justify-center shrink-0">${meta.icon}</div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-extrabold text-sm truncate">${escapeHtml(meta.label)}</span>
+                        <span class="en-text px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(sp.level)}</span>
+                      </div>
+                      <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] mt-0.5">
+                        <span>${sp.itemCount} بطاقة</span>
+                        <span class="mx-1">•</span>
+                        <span class="en-text">${escapeHtml(formatPackSizeKb(sp.sizeBytes))}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <span data-pack-status-badge="${escapeAttr(sp.id)}" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${statusCls}">${escapeHtml(st.label)}</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <button type="button" data-download-pack="${escapeAttr(sp.id)}" onclick="downloadAndInstallSplitPack('${escapeAttr(sp.id)}')" ${isBusy || st.code === 'up_to_date' ? 'disabled' : ''} class="flex-1 ${btnCls} ${isBusy ? 'opacity-70' : ''}">
+                    ${btnLabel}
+                  </button>
+                  ${st.code === 'up_to_date' ? `
+                    <button type="button" data-download-pack-audio="${escapeAttr(sp.id)}" onclick="downloadAudioForSplitPack('${escapeAttr(sp.id)}')" ${isAudioBusy || dialectAudioDownloading ? 'disabled' : ''} class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold text-slate-700 dark:text-slate-200 shrink-0 active:scale-[0.98] transition ${isAudioBusy ? 'opacity-70' : ''}" title="تنزيل صوتيات هذه الحزمة للأوفلاين (${escapeAttr(activeAccent)})">
+                      ${isAudioBusy ? '⏳ صوت...' : '🔊 صوت أوفلاين'}
+                    </button>
+                  ` : ''}
+                </div>
+
+                ${feedback ? `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">${escapeHtml(feedback)}</div>` : ''}
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+  } else if (legacyPacks.length) {
+    listHtml = `
+      <div id="legacyPacksList" class="space-y-2.5">
+        ${legacyPacks.map(p => {
+          const st = getPackInstallState(p);
+          const isBusy = updatesState.downloadingPackId === p.id;
+          const statusCls = st.code === 'up_to_date'
+            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+            : st.code === 'update_available'
+              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+              : 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30';
+          return `
+            <article class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-extrabold text-sm truncate">${escapeHtml(p.title)}</div>
+                  <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">${p.itemCount} بطاقة • <span class="en-text">v${escapeHtml(p.version)}</span></div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${statusCls}">${escapeHtml(st.label)}</span>
+              </div>
+              <button type="button" onclick="downloadAndInstallPack('${escapeAttr(p.id)}')" ${isBusy || st.code === 'up_to_date' ? 'disabled' : ''} class="w-full py-2.5 px-3 rounded-xl ${st.code === 'up_to_date' ? 'bg-slate-100 dark:bg-[#1c2840] text-emerald-600 dark:text-emerald-400' : 'bg-teal-500 text-slate-950'} text-xs font-extrabold active:scale-[0.99] transition">
+                ${isBusy ? '⏳ جارٍ التنزيل...' : (st.code === 'up_to_date' ? '✓ منزّلة' : '⬇️ تنزيل الحزمة')}
+              </button>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else {
+    listHtml = `
+      <div class="p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2">
+        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">اضغط «تحديث الفهرس» لعرض الحزم المتاحة.</div>
+      </div>
+    `;
+  }
+
+  return `
+    <div id="newCardsView" class="space-y-3.5 animate-fade">
+      <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-extrabold text-sm">✨ مكتبة الحزم المقسّمة</div>
+            <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] mt-0.5">
+              ${useSplit
+                ? `${splitPacks.length} حزمة حسب القسم والمستوى • تُحمّل عند الضغط فقط`
+                : 'فهرس الحزم المتاحة للتنزيل عند الطلب'}
+            </div>
+          </div>
+          <button type="button" id="btnRefreshNewCardsCatalog" onclick="checkUpdatesAndPacks(false)" ${updatesState.checking ? 'disabled' : ''} class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 active:scale-95 transition">
+            ${updatesState.checking ? '⏳ فحص...' : '🔍 تحديث الفهرس'}
+          </button>
+        </div>
+        ${updatesState.offlineNotice ? `<div class="text-[11px] font-bold text-amber-600 dark:text-amber-400">${escapeHtml(updatesState.offlineNotice)}</div>` : ''}
+        ${updatesState.errorNotice ? `<div class="text-[11px] font-bold text-rose-500">${escapeHtml(updatesState.errorNotice)}</div>` : ''}
+      </section>
+
+      ${cefrActive ? renderCefrFilterStatusBarHtml(info.pendingItems, info.pendingItemsAll, 'بطاقات جديدة') : ''}
+
+      ${useSplit ? `
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          ${filterChips.map(c => {
+            const active = newCardsSectionFilter === c.key;
+            return `<button type="button" onclick="setNewCardsSectionFilter('${c.key}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}">${c.label}</button>`;
+          }).join('')}
+        </div>
+      ` : ''}
+
+      ${listHtml}
+    </div>
+  `;
+}
+
 
 function renderAppVersionAndNotesCards() {
   const cat = (updatesState.catalog && typeof updatesState.catalog === 'object') ? updatesState.catalog : null;

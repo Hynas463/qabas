@@ -1,0 +1,184 @@
+{
+  "type": "qabas-content-pack",
+  "app": "قبس",
+  "packId": "tenses-a2",
+  "section": "tenses",
+  "level": "A2",
+  "version": "1.0.8",
+  "contentVersion": 9,
+  "exportedAt": "2026-12-24T22:24:49Z",
+  "counts": {
+    "tenses": 2,
+    "total": 2
+  },
+  "items": {
+    "tenses": [
+      {
+        "id": "t_3",
+        "category": "الأزمنة",
+        "level": "A2",
+        "title": "Past Simple",
+        "titleAr": "الماضي البسيط",
+        "summaryAr": "نستخدمه لحدث بدأ واكتمل في وقت محدد بالماضي.",
+        "noteAr": "يأتي غالباً مع yesterday و last week و ago، وبعد did/didn't يعود الفعل للمصدر.",
+        "pronAr": "باست - سِم - بَل",
+        "formula": [
+          {
+            "role": "subject",
+            "text": "Subject"
+          },
+          {
+            "role": "verb",
+            "text": "V2 (-ed / irregular)"
+          },
+          {
+            "role": "object",
+            "text": "Object"
+          }
+        ],
+        "examples": {
+          "positive": {
+            "en": "We confirmed the schedule yesterday.",
+            "ar": "أكّدنا الجدول الزمني أمس."
+          },
+          "negative": {
+            "en": "He didn't send the updated file yesterday.",
+            "ar": "لم يُرسل الملف المحدّث أمس."
+          },
+          "question": {
+            "en": "Did he send the updated file two hours ago?",
+            "ar": "هل أرسل الملف المحدّث قبل ساعتين؟"
+          }
+        },
+        "linkedIds": [],
+        "drills": [
+          {
+            "type": "cloze",
+            "prompt": "He ___ the updated file two hours ago.",
+            "options": [
+              "send",
+              "sends",
+              "sent",
+              "sending"
+            ],
+            "answer": "sent",
+            "explainAr": "وجود ago يدل على الماضي البسيط، والماضي الشاذ من send هو sent."
+          },
+          {
+            "type": "order",
+            "prompt": "رتّب الكلمات لتكوين جملة في الماضي البسيط:",
+            "answerWords": [
+              "We",
+              "confirmed",
+              "the",
+              "schedule",
+              "yesterday."
+            ],
+            "explainAr": "تبدأ الجملة بالفاعل ثم الفعل بالماضي ثم المفعول به والظرف الزمني."
+          },
+          {
+            "type": "spot_error",
+            "prompt": "اضغط على الكلمة الخاطئة:",
+            "tokens": [
+              "Did",
+              "Hassan",
+              "went",
+              "to",
+              "Baghdad",
+              "yesterday?"
+            ],
+            "errorIndex": 2,
+            "correction": "go",
+            "explainAr": "بعد Did في السؤال يعود الفعل إلى مصدره (go) وليس الماضي (went)."
+          }
+        ]
+      },
+      {
+        "id": "t_5",
+        "category": "الأزمنة",
+        "level": "A2",
+        "title": "Future (will / going to)",
+        "titleAr": "المستقبل (will / going to)",
+        "summaryAr": "نستخدم will للقرارات السريعة والوعود، و going to للخطط المعدّة مسبقاً.",
+        "noteAr": "النفي المختصر لـ will not هو won't، ودائماً يتبع will و going to فعل بالمصدر.",
+        "pronAr": "فيو - تْشَر - وِل - غو - إنغ - تو",
+        "formula": [
+          {
+            "role": "subject",
+            "text": "Subject"
+          },
+          {
+            "role": "aux",
+            "text": "will / am-is-are going to"
+          },
+          {
+            "role": "verb",
+            "text": "V1"
+          },
+          {
+            "role": "object",
+            "text": "Object"
+          }
+        ],
+        "examples": {
+          "positive": {
+            "en": "We are going to review chapter four tomorrow.",
+            "ar": "سنراجع الفصل الرابع غداً."
+          },
+          "negative": {
+            "en": "I won't forget to send you the file shortly.",
+            "ar": "لن أنسى أن أرسل لك الملف بعد قليل."
+          },
+          "question": {
+            "en": "Will you send me the file shortly?",
+            "ar": "هل سترسل لي الملف بعد قليل؟"
+          }
+        },
+        "linkedIds": [],
+        "drills": [
+          {
+            "type": "cloze",
+            "prompt": "We ___ going to review chapter four tomorrow.",
+            "options": [
+              "is",
+              "am",
+              "are",
+              "will"
+            ],
+            "answer": "are",
+            "explainAr": "مع الفاعل We نستخدم are قبل going to للتعبير عن خطة مسبقة."
+          },
+          {
+            "type": "order",
+            "prompt": "رتّب الكلمات لتكوين وعد سريع:",
+            "answerWords": [
+              "I'll",
+              "send",
+              "you",
+              "the",
+              "file",
+              "shortly."
+            ],
+            "explainAr": "نستخدم I'll (I will) متبوعة بالفعل بالمصدر send للوعود السريعة."
+          },
+          {
+            "type": "spot_error",
+            "prompt": "اضغط على الكلمة الخاطئة:",
+            "tokens": [
+              "We",
+              "are",
+              "going",
+              "to",
+              "visiting",
+              "Najaf",
+              "tomorrow."
+            ],
+            "errorIndex": 4,
+            "correction": "visit",
+            "explainAr": "بعد going to يأتي الفعل بالمصدر (visit) بدون ing."
+          }
+        ]
+      }
+    ]
+  }
+}
