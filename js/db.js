@@ -2018,6 +2018,91 @@ function getProgUpdatedAt(p) {
   return 0;
 }
 
+const CLOUD_LEARNING_SETTING_KEYS = [
+  'audioFirstReview',
+  'dialogueHintMode',
+  'includeGrammarInReview',
+  'smartInterleaving',
+  'contextualCloze',
+  'leechesClinic',
+  'fsrsRetention',
+  'dailyGoal',
+  'showPronAr'
+];
+
+function readSyncLocalJson(key, fallbackVal) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallbackVal;
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : fallbackVal;
+  } catch {
+    return fallbackVal;
+  }
+}
+
+function readCurrentMnemonicsMap() {
+  const src = (typeof cardMnemonicsMap !== 'undefined' && cardMnemonicsMap && typeof cardMnemonicsMap === 'object' && !Array.isArray(cardMnemonicsMap))
+    ? cardMnemonicsMap
+    : readSyncLocalJson('qabas_mnemonics_v1', {});
+  const out = {};
+  Object.entries(src).forEach(([k, v]) => {
+    const id = String(k ?? '').trim();
+    const text = typeof v === 'string' ? v.trim().slice(0, 280) : '';
+    if (id && text) out[id] = text;
+  });
+  return out;
+}
+
+function pruneRetentionLogMap(rawLog, maxDays = 90) {
+  const out = {};
+  if (!rawLog || typeof rawLog !== 'object' || Array.isArray(rawLog)) return out;
+  const limitDays = Math.max(1, Math.floor(Number(maxDays) || 90));
+  const cutoffMs = Date.now() - (limitDays * 86400000);
+  const validEntries = [];
+  Object.entries(rawLog).forEach(([dk, entry]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !entry || typeof entry !== 'object') return;
+    const ts = Date.parse(dk + 'T00:00:00');
+    if (!Number.isFinite(ts) || ts < cutoffMs) return;
+    const pass = Math.max(0, Math.floor(Number(entry.pass) || 0));
+    const fail = Math.max(0, Math.floor(Number(entry.fail) || 0));
+    if (pass > 0 || fail > 0) validEntries.push([dk, { pass, fail }]);
+  });
+  validEntries.sort((a, b) => a[0].localeCompare(b[0]));
+  const sliced = validEntries.length > limitDays ? validEntries.slice(validEntries.length - limitDays) : validEntries;
+  sliced.forEach(([dk, val]) => { out[dk] = val; });
+  return out;
+}
+
+function extractSafeLearningSettings(src) {
+  const out = {};
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
+  CLOUD_LEARNING_SETTING_KEYS.forEach(key => {
+    if (!Object.prototype.hasOwnProperty.call(src, key)) return;
+    const val = src[key];
+    if (key === 'dialogueHintMode') {
+      if (typeof val === 'string') {
+        out[key] = typeof normalizeHintMode === 'function'
+          ? normalizeHintMode(val)
+          : (['full', 'first', 'none'].includes(val) ? val : 'full');
+      }
+      return;
+    }
+    if (key === 'fsrsRetention') {
+      const n = Number(val);
+      if (Number.isFinite(n) && n >= 0.70 && n <= 0.99) out[key] = Math.round(n * 100) / 100;
+      return;
+    }
+    if (key === 'dailyGoal') {
+      const n = Number(val);
+      if (Number.isFinite(n) && n >= 1) out[key] = Math.max(1, Math.min(500, Math.round(n)));
+      return;
+    }
+    if (typeof val === 'boolean') out[key] = val;
+  });
+  return out;
+}
+
 function mergeSyncResponseIntoLocal(serverData) {
   if (!serverData || serverData.ok !== true || !serverData.items || typeof serverData.items !== 'object') {
     return null;
@@ -2180,6 +2265,90 @@ function mergeSyncResponseIntoLocal(serverData) {
     });
   });
 
+  const remoteSyncedAt = Number(serverData.syncedAt) || 0;
+  const localLastSyncTs = (typeof supabaseSyncState !== 'undefined' && supabaseSyncState)
+    ? (Number(supabaseSyncState.lastSyncTs) || 0)
+    : 0;
+  const remoteIsNewer = !localLastSyncTs || remoteSyncedAt > localLastSyncTs;
+
+  // 5. Merge grammar progress & placement by latest updatedAt (backward-compatible)
+  if (serverData.qabas_grammar_progress && typeof serverData.qabas_grammar_progress === 'object' && !Array.isArray(serverData.qabas_grammar_progress)) {
+    const currentGp = readSyncLocalJson('qabas_grammar_progress', {});
+    const mergedGp = Object.assign({}, currentGp);
+    let gpChanged = false;
+    Object.entries(serverData.qabas_grammar_progress).forEach(([lessonId, entry]) => {
+      if (!lessonId || !entry || typeof entry !== 'object') return;
+      const existing = mergedGp[lessonId];
+      if (!existing || (Number(entry.updatedAt) || 0) >= (Number(existing.updatedAt) || 0)) {
+        mergedGp[lessonId] = safeDeepClone(entry, entry);
+        gpChanged = true;
+      }
+    });
+    if (gpChanged) {
+      try { localStorage.setItem('qabas_grammar_progress', JSON.stringify(mergedGp)); } catch {}
+    }
+  }
+  if (serverData.qabas_grammar_placement_v1 && typeof serverData.qabas_grammar_placement_v1 === 'object' && !Array.isArray(serverData.qabas_grammar_placement_v1) && serverData.qabas_grammar_placement_v1.level) {
+    const currentPl = readSyncLocalJson('qabas_grammar_placement_v1', null);
+    if (!currentPl || (Number(serverData.qabas_grammar_placement_v1.updatedAt) || 0) >= (Number(currentPl.updatedAt) || 0)) {
+      try { localStorage.setItem('qabas_grammar_placement_v1', JSON.stringify(serverData.qabas_grammar_placement_v1)); } catch {}
+    }
+  }
+
+  // 6. Merge personal mnemonics (cardId -> non-empty text, preserving local entries)
+  if (serverData.qabas_mnemonics_v1 && typeof serverData.qabas_mnemonics_v1 === 'object' && !Array.isArray(serverData.qabas_mnemonics_v1)) {
+    const mergedMn = readCurrentMnemonicsMap();
+    let mnChanged = false;
+    Object.entries(serverData.qabas_mnemonics_v1).forEach(([rawId, rawText]) => {
+      const targetId = idRemap.get(rawId) || String(rawId ?? '').trim();
+      const cleaned = typeof rawText === 'string' ? rawText.trim().slice(0, 280) : '';
+      if (!targetId || !cleaned) return;
+      if (!mergedMn[targetId] || (remoteIsNewer && mergedMn[targetId] !== cleaned)) {
+        mergedMn[targetId] = cleaned;
+        mnChanged = true;
+      }
+    });
+    if (mnChanged) {
+      if (typeof cardMnemonicsMap !== 'undefined' && cardMnemonicsMap && typeof cardMnemonicsMap === 'object') {
+        Object.keys(cardMnemonicsMap).forEach(k => delete cardMnemonicsMap[k]);
+        Object.assign(cardMnemonicsMap, mergedMn);
+      }
+      if (typeof persistCardMnemonics === 'function') persistCardMnemonics();
+      else { try { localStorage.setItem('qabas_mnemonics_v1', JSON.stringify(mergedMn)); } catch {} }
+    }
+  }
+
+  // 7. Merge true retention log (daily Math.max per date, capped to last 90 days)
+  if (serverData.qabas_retention_log_v1 && typeof serverData.qabas_retention_log_v1 === 'object' && !Array.isArray(serverData.qabas_retention_log_v1)) {
+    const currentRet = typeof loadRetentionLog === 'function'
+      ? loadRetentionLog()
+      : readSyncLocalJson('qabas_retention_log_v1', {});
+    const mergedRet = Object.assign({}, currentRet);
+    Object.entries(serverData.qabas_retention_log_v1).forEach(([dk, incEntry]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !incEntry || typeof incEntry !== 'object') return;
+      const curEntry = (mergedRet[dk] && typeof mergedRet[dk] === 'object') ? mergedRet[dk] : { pass: 0, fail: 0 };
+      const pass = Math.max(Math.max(0, Math.floor(Number(curEntry.pass) || 0)), Math.max(0, Math.floor(Number(incEntry.pass) || 0)));
+      const fail = Math.max(Math.max(0, Math.floor(Number(curEntry.fail) || 0)), Math.max(0, Math.floor(Number(incEntry.fail) || 0)));
+      if (pass > 0 || fail > 0) mergedRet[dk] = { pass, fail };
+    });
+    const prunedRet = pruneRetentionLogMap(mergedRet, 90);
+    if (typeof saveRetentionLog === 'function') saveRetentionLog(prunedRet);
+    else { try { localStorage.setItem('qabas_retention_log_v1', JSON.stringify(prunedRet)); } catch {} }
+  }
+
+  // 8. Merge non-sensitive learningSettings allowlist only (never touches apiKey/tokens)
+  if (serverData.learningSettings && typeof serverData.learningSettings === 'object' && !Array.isArray(serverData.learningSettings) && typeof settings !== 'undefined' && settings && typeof settings === 'object') {
+    const safeRemote = extractSafeLearningSettings(serverData.learningSettings);
+    let lsChanged = false;
+    Object.entries(safeRemote).forEach(([k, val]) => {
+      if (settings[k] === undefined || (remoteIsNewer && settings[k] !== val)) {
+        settings[k] = val;
+        lsChanged = true;
+      }
+    });
+    if (lsChanged && typeof persistSettings === 'function') persistSettings();
+  }
+
   persistItems();
   persistProgress();
   scheduleNextDueRefresh();
@@ -2255,13 +2424,27 @@ function buildCloudSyncPayload() {
     ? safeDeepClone(settings.customTopics, {})
     : {};
 
+  const qabas_grammar_progress = readSyncLocalJson('qabas_grammar_progress', {});
+  const qabas_grammar_placement_v1 = readSyncLocalJson('qabas_grammar_placement_v1', null);
+  const qabas_mnemonics_v1 = readCurrentMnemonicsMap();
+  const qabas_retention_log_v1 = pruneRetentionLogMap(
+    typeof loadRetentionLog === 'function' ? loadRetentionLog() : readSyncLocalJson('qabas_retention_log_v1', {}),
+    90
+  );
+  const learningSettings = extractSafeLearningSettings(typeof settings !== 'undefined' ? settings : null);
+
   return {
     app: APP_NAME,
     version: APP_VERSION,
     syncedAt: Date.now(),
     items: cleanItems,
     customTopics,
-    progressMap: safeDeepClone(progressMap || {}, {})
+    progressMap: safeDeepClone(progressMap || {}, {}),
+    qabas_grammar_progress,
+    qabas_grammar_placement_v1,
+    qabas_mnemonics_v1,
+    qabas_retention_log_v1,
+    learningSettings
   };
 }
 
@@ -2484,7 +2667,13 @@ async function runSupabaseCloudSync(opts = {}) {
         mergeStats = mergeSyncResponseIntoLocal({
           ok: true,
           items: rp.items,
-          progressMap: rp.progressMap || {}
+          progressMap: rp.progressMap || {},
+          syncedAt: Number(rp.syncedAt) || (remoteRow.updated_at ? Date.parse(remoteRow.updated_at) : 0) || 0,
+          qabas_grammar_progress: rp.qabas_grammar_progress,
+          qabas_grammar_placement_v1: rp.qabas_grammar_placement_v1,
+          qabas_mnemonics_v1: rp.qabas_mnemonics_v1,
+          qabas_retention_log_v1: rp.qabas_retention_log_v1,
+          learningSettings: rp.learningSettings
         });
       }
       if (rp.customTopics) mergeRemoteCustomTopics(rp.customTopics);
@@ -2513,6 +2702,7 @@ async function runSupabaseCloudSync(opts = {}) {
     const totalCards = Object.values(cleanPayload.items).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
     const totalProg = Object.keys(cleanPayload.progressMap || {}).length;
     supabaseSyncState.lastSyncAt = stamp;
+    supabaseSyncState.lastSyncTs = Number(cleanPayload.syncedAt) || Date.now();
     supabaseSyncState.lastSummary = `${totalCards} بطاقة • ${totalProg} تقدّم SM-2`;
     persistSupabaseSyncState();
 

@@ -2492,6 +2492,12 @@ function readGrammarLocalJson(key, fallbackVal) {
 function exportBackupJson() {
   const qabas_grammar_progress = readGrammarLocalJson('qabas_grammar_progress', {});
   const qabas_grammar_placement_v1 = readGrammarLocalJson('qabas_grammar_placement_v1', null);
+  const qabas_mnemonics_v1 = typeof readCurrentMnemonicsMap === 'function'
+    ? readCurrentMnemonicsMap()
+    : readGrammarLocalJson('qabas_mnemonics_v1', {});
+  const qabas_retention_log_v1 = typeof pruneRetentionLogMap === 'function'
+    ? pruneRetentionLogMap(typeof loadRetentionLog === 'function' ? loadRetentionLog() : readGrammarLocalJson('qabas_retention_log_v1', {}), 90)
+    : readGrammarLocalJson('qabas_retention_log_v1', {});
   const payload = {
     app: APP_NAME,
     version: APP_VERSION,
@@ -2502,7 +2508,9 @@ function exportBackupJson() {
     stats,
     customSessions,
     qabas_grammar_progress,
-    qabas_grammar_placement_v1
+    qabas_grammar_placement_v1,
+    qabas_mnemonics_v1,
+    qabas_retention_log_v1
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -2610,6 +2618,47 @@ function restoreFullBackup(parsed, fileName) {
     if (!currentPl || (Number(parsed.qabas_grammar_placement_v1.updatedAt) || 0) >= (Number(currentPl.updatedAt) || 0)) {
       try { localStorage.setItem('qabas_grammar_placement_v1', JSON.stringify(parsed.qabas_grammar_placement_v1)); } catch {}
     }
+  }
+  if (parsed.qabas_mnemonics_v1 && typeof parsed.qabas_mnemonics_v1 === 'object' && !Array.isArray(parsed.qabas_mnemonics_v1)) {
+    const mergedMn = typeof readCurrentMnemonicsMap === 'function'
+      ? readCurrentMnemonicsMap()
+      : readGrammarLocalJson('qabas_mnemonics_v1', {});
+    let mnChanged = false;
+    Object.entries(parsed.qabas_mnemonics_v1).forEach(([rawId, rawText]) => {
+      const id = String(rawId ?? '').trim();
+      const cleaned = typeof rawText === 'string' ? rawText.trim().slice(0, 280) : '';
+      if (!id || !cleaned) return;
+      if (!mergedMn[id]) {
+        mergedMn[id] = cleaned;
+        mnChanged = true;
+      }
+    });
+    if (mnChanged) {
+      if (typeof cardMnemonicsMap !== 'undefined' && cardMnemonicsMap && typeof cardMnemonicsMap === 'object') {
+        Object.keys(cardMnemonicsMap).forEach(k => delete cardMnemonicsMap[k]);
+        Object.assign(cardMnemonicsMap, mergedMn);
+      }
+      if (typeof persistCardMnemonics === 'function') persistCardMnemonics();
+      else { try { localStorage.setItem('qabas_mnemonics_v1', JSON.stringify(mergedMn)); } catch {} }
+    }
+  }
+  if (parsed.qabas_retention_log_v1 && typeof parsed.qabas_retention_log_v1 === 'object' && !Array.isArray(parsed.qabas_retention_log_v1)) {
+    const currentRet = typeof loadRetentionLog === 'function'
+      ? loadRetentionLog()
+      : readGrammarLocalJson('qabas_retention_log_v1', {});
+    const mergedRet = Object.assign({}, currentRet);
+    Object.entries(parsed.qabas_retention_log_v1).forEach(([dk, incEntry]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !incEntry || typeof incEntry !== 'object') return;
+      const curEntry = (mergedRet[dk] && typeof mergedRet[dk] === 'object') ? mergedRet[dk] : { pass: 0, fail: 0 };
+      const pass = Math.max(Math.max(0, Math.floor(Number(curEntry.pass) || 0)), Math.max(0, Math.floor(Number(incEntry.pass) || 0)));
+      const fail = Math.max(Math.max(0, Math.floor(Number(curEntry.fail) || 0)), Math.max(0, Math.floor(Number(incEntry.fail) || 0)));
+      if (pass > 0 || fail > 0) mergedRet[dk] = { pass, fail };
+    });
+    const prunedRet = typeof pruneRetentionLogMap === 'function'
+      ? pruneRetentionLogMap(mergedRet, 90)
+      : mergedRet;
+    if (typeof saveRetentionLog === 'function') saveRetentionLog(prunedRet);
+    else { try { localStorage.setItem('qabas_retention_log_v1', JSON.stringify(prunedRet)); } catch {} }
   }
   persistItems();
   persistProgress();
