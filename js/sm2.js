@@ -913,24 +913,24 @@ function renderReviewUI(scope) {
   const showWordMic = sec === 'words' && typeof renderWordMicButtonHtml === 'function' && typeof canUseShadowMic === 'function' && canUseShadowMic();
 
   return `
-    <div class="space-y-4 animate-fade">
+    <div class="space-y-2.5 animate-fade">
       <div class="flex items-center justify-between gap-1.5 text-xs font-bold flex-wrap">
-        <span>البطاقة ${reviewIdx + 1} / ${reviewQueue.length}</span>
+        <span class="shrink-0">البطاقة ${reviewIdx + 1} / ${reviewQueue.length}</span>
         <div class="flex gap-1.5 flex-wrap items-center">
-          <button type="button" onclick="toggleReviewDirection()" class="en-text px-2.5 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 text-[11px] font-extrabold border border-slate-300/70 dark:border-[#24324a]" title="تبديل اتجاه المراجعة">${isArEn ? 'AR ← EN' : 'EN ← AR'}</button>
-          <button type="button" id="btnReviewAudioFirst" onclick="toggleAudioFirstReview()" ${isArEn ? 'disabled' : ''} aria-disabled="${isArEn ? 'true' : 'false'}" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${isArEn ? 'qabas-btn-disabled bg-slate-100 dark:bg-[#1c2840] text-slate-400 dark:text-slate-500 border-slate-200 dark:border-[#24324a]' : (audioFirstOn ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]')}" title="${isArEn ? 'يعمل في اتجاه EN ← AR فقط' : 'وضع الاستماع أولاً: إخفاء النص الإنجليزي قبل كشف الإجابة'}">👂 استماع أولاً</button>
+          <button type="button" onclick="toggleReviewDirection()" class="en-text px-2.5 min-h-[40px] rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 text-[11px] font-extrabold border border-slate-300/70 dark:border-[#24324a]" title="تبديل اتجاه المراجعة">${isArEn ? 'AR ← EN' : 'EN ← AR'}</button>
+          <button type="button" id="btnReviewAudioFirst" onclick="toggleAudioFirstReview()" ${isArEn ? 'disabled' : ''} aria-disabled="${isArEn ? 'true' : 'false'}" class="px-2.5 min-h-[40px] rounded-xl text-[11px] font-extrabold border transition ${isArEn ? 'qabas-btn-disabled bg-slate-100 dark:bg-[#1c2840] text-slate-400 dark:text-slate-500 border-slate-200 dark:border-[#24324a]' : (audioFirstOn ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]')}" title="${isArEn ? 'يعمل في اتجاه EN ← AR فقط' : 'وضع الاستماع أولاً: إخفاء النص الإنجليزي قبل كشف الإجابة'}">👂 استماع أولاً</button>
           ${!autoListenActive
-            ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 استماع تلقائي</button>`
-            : `<button type="button" onclick="togglePauseAutoListen()" class="px-2.5 h-8 rounded-xl bg-amber-500/15 text-amber-500 font-bold text-[11px]">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
+            ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 min-h-[40px] rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 تلقائي</button>`
+            : `<button type="button" onclick="togglePauseAutoListen()" class="px-2.5 min-h-[40px] rounded-xl bg-amber-500/15 text-amber-500 font-bold text-[11px]">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
                <button type="button" onclick="stopAutoListen(); render()" class="qabas-icon-btn rounded-xl bg-rose-500/15 text-rose-500 font-extrabold" title="إيقاف الاستماع التلقائي" aria-label="إيقاف الاستماع التلقائي">✕</button>`
           }
           <button type="button" onclick="undoLastReview()" class="qabas-icon-btn rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 border border-slate-300/70 dark:border-[#24324a] font-extrabold" title="تراجع (Z)" aria-label="تراجع">↶</button>
-          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="qabas-icon-btn rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 border border-slate-300/70 dark:border-[#24324a] font-extrabold" title="تعليق البطاقة" aria-label="تعليق البطاقة">⏸</button>
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="min-h-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 border border-slate-300/70 dark:border-[#24324a] text-[11px] font-extrabold inline-flex items-center gap-1" title="تعليق البطاقة وإخفاؤها من المراجعة" aria-label="تعليق البطاقة">⊘ تعليق</button>
         </div>
       </div>
 
-      <div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-col items-center justify-center text-center gap-3">
-        <div class="w-full flex flex-col items-center justify-center gap-3 min-h-[140px]">
+      <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-col items-center justify-center text-center gap-2.5">
+        <div class="w-full flex flex-col items-center justify-center gap-2 min-h-[96px]">
           <div class="flex items-center justify-center gap-1.5 flex-wrap">
             <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500">${SECTION_META[sec]?.label || sec}</span>
             ${item.pos ? `<span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-500">${escapeHtml(item.pos)}</span>` : ''}
@@ -942,8 +942,8 @@ function renderReviewUI(scope) {
           ${isLeech ? `
             <div class="flex items-center justify-center gap-1.5 flex-wrap text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300">
               <span>إخفاق متكرر (${p.lapses || LEECH_THRESHOLD})</span>
-              <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="slowReplayLeechBtn(this)" class="en-text px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold">🐢 0.75x</button>
-              <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 font-extrabold">⏸ تعليق</button>
+              <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="slowReplayLeechBtn(this)" class="en-text px-2.5 min-h-[36px] rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold">🐢 0.75x</button>
+              <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="px-2.5 min-h-[36px] rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 font-extrabold">⊘ تعليق</button>
             </div>
           ` : ''}
           ${isGrammarCard ? (() => {
@@ -952,7 +952,7 @@ function renderReviewUI(scope) {
               ? (dr.sentence || (Array.isArray(dr.tokens) ? dr.tokens.join(' ') : (Array.isArray(dr.words) ? dr.words.join(' / ') : '')))
               : '';
             return `
-              <div class="w-full space-y-2.5">
+              <div class="w-full space-y-2">
                 <div class="en-text text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(item.grammarTitle || item.en)}</div>
                 ${item.grammarTitleAr ? `<div class="text-sm font-bold text-indigo-600 dark:text-indigo-300">${escapeHtml(item.grammarTitleAr)}</div>` : ''}
                 ${dr ? `
@@ -965,12 +965,12 @@ function renderReviewUI(scope) {
               </div>
             `;
           })() : isArEn ? `
-            <div class="space-y-1.5">
+            <div class="space-y-1">
               <div class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(primary.msa)}</div>
               ${primary.iraqi ? `<div class="text-sm text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
             </div>
           ` : audioFirstMasked ? `
-            <div class="qabas-audio-first-cover w-full max-w-md flex flex-col items-center justify-center gap-2.5">
+            <div class="qabas-audio-first-cover w-full max-w-md flex flex-col items-center justify-center gap-2">
               <div class="text-xs font-bold text-slate-500 dark:text-slate-400">اضغط للاستماع أو إظهار النص</div>
               <div class="flex items-center justify-center gap-2 flex-wrap">
                 <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shadow-sm active:scale-95 transition">🔊 استماع</button>
@@ -983,7 +983,7 @@ function renderReviewUI(scope) {
               <div class="text-[11px] font-bold text-teal-600 dark:text-teal-400">فجوة سياقية — خمّن الكلمة المفقودة</div>
               <div class="en-text text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-relaxed">${clozeState.clozeHtml}</div>
               <div class="flex items-center justify-center pt-0.5">
-                <button type="button" onclick="showClozeSingleWord()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-[11px] font-bold">عرض الكلمة منفردة</button>
+                <button type="button" onclick="showClozeSingleWord()" class="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-[11px] font-bold">عرض الكلمة منفردة</button>
               </div>
             </div>
           ` : `
@@ -991,18 +991,17 @@ function renderReviewUI(scope) {
           `}
         </div>
         ${!isGrammarCard && !isArEn && !audioFirstMasked ? `
-          <div class="w-full space-y-2">
+          <div class="w-full space-y-1.5">
             <div class="flex items-center justify-center gap-2 flex-wrap">
-              <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+              <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[42px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
               ${showWordMic ? renderWordMicButtonHtml(wordMicKey, item.en) : ''}
-              <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
+              <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[42px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
             </div>
             ${showWordMic && typeof renderWordMicFeedbackHtml === 'function' ? `<div class="text-right">${renderWordMicFeedbackHtml(wordMicKey)}</div>` : ''}
           </div>
         ` : ''}
-        <div class="w-full">
         ${reviewFlipped ? `
-          <div class="w-full pt-4 mt-2 border-t border-slate-200 dark:border-[#24324a] space-y-2">
+          <div class="w-full pt-3 mt-1 border-t border-slate-200 dark:border-[#24324a] space-y-1.5">
             ${isGrammarCard ? (() => {
               const dr = item.grammarDrill;
               const drillAnswer = dr
@@ -1014,12 +1013,12 @@ function renderReviewUI(scope) {
                 ${dr?.explainAr ? `<div class="text-xs font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(dr.explainAr)}</div>` : ''}
                 ${item.grammarSummaryAr ? `<div class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(item.grammarSummaryAr)}</div>` : ''}
                 ${item.example ? `
-                  <div class="qabas-word-example flex items-center justify-between gap-2 text-left mt-2">
+                  <div class="qabas-word-example flex items-center justify-between gap-2 text-left mt-1.5">
                     <div class="flex-1 space-y-0.5">
                       <div class="en-text text-xs font-bold text-slate-800 dark:text-slate-100 leading-relaxed" dir="ltr">${escapeHtml(item.example)}</div>
                       ${item.exampleAr ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 text-right">${escapeHtml(item.exampleAr)}</div>` : ''}
                     </div>
-                    <button type="button" data-tts-id="${escapeAttr(`${item.id}_gex`)}" data-tts-text="${escapeAttr(item.example)}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للمثال">🔊</button>
+                    <button type="button" data-tts-id="${escapeAttr(`${item.id}_gex`)}" data-tts-text="${escapeAttr(item.example)}" onclick="speakFromBtn(this)" class="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للمثال" aria-label="استماع للمثال">🔊</button>
                   </div>
                 ` : ''}
                 ${item.grammarNoteAr ? `<div class="text-xs text-slate-400 pt-1">💡 ${escapeHtml(item.grammarNoteAr)}</div>` : ''}
@@ -1027,9 +1026,9 @@ function renderReviewUI(scope) {
             })() : isArEn ? `
               <div class="en-text text-2xl sm:text-3xl font-extrabold text-teal-600 dark:text-teal-400">${sec === 'sentences' && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(item.en) : escapeHtml(item.en)}</div>
               <div class="flex items-center justify-center gap-2 flex-wrap">
-                <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+                <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[42px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
                 ${showWordMic ? renderWordMicButtonHtml(wordMicKey, item.en) : ''}
-                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
+                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[42px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
               </div>
               ${showWordMic && typeof renderWordMicFeedbackHtml === 'function' ? `<div class="text-right">${renderWordMicFeedbackHtml(wordMicKey)}</div>` : ''}
             ` : `
@@ -1038,27 +1037,26 @@ function renderReviewUI(scope) {
             `}
             ${!isGrammarCard ? renderOtherMeaningsHtml(others) : ''}
             ${!isGrammarCard && String(item.example || '').trim() ? `
-              <div class="qabas-word-example flex items-center justify-between gap-2 text-left mt-2">
+              <div class="qabas-word-example flex items-center justify-between gap-2 text-left mt-1.5">
                 <div class="en-text text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 leading-relaxed">${escapeHtml(String(item.example).trim())}</div>
-                <button type="button" data-tts-id="${escapeAttr(`${item.id}_wex`)}" data-tts-text="${escapeAttr(String(item.example).trim())}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للمثال">🔊</button>
+                <button type="button" data-tts-id="${escapeAttr(`${item.id}_wex`)}" data-tts-text="${escapeAttr(String(item.example).trim())}" onclick="speakFromBtn(this)" class="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للمثال" aria-label="استماع للمثال">🔊</button>
               </div>
             ` : ''}
             ${sec === 'words' && typeof renderRelatedSentencesHtml === 'function' ? renderRelatedSentencesHtml(item, 3) : ''}
             ${!isGrammarCard && item.note ? `<div class="text-xs text-slate-400 pt-1">💡 ${escapeHtml(item.note)}</div>` : ''}
             ${isLeech && leechesClinicOn ? renderLeechClinicHtml(sec, item) : ''}
           </div>
-        ` : `<button type="button" onclick="flipReviewCard(true)" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">إظهار الإجابة</button>`}
-        </div>
+        ` : ''}
       </div>
 
       ${reviewFlipped ? `
-        <div class="grid grid-cols-4 gap-2 text-xs font-extrabold">
-          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,1)" class="p-3 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30">أعد (1)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,1)}</div></button>
-          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,2)" class="p-3 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">صعب (2)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,2)}</div></button>
-          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,3)" class="p-3 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30">جيد (3)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,3)}</div></button>
-          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,4)" class="p-3 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">سهل (4)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,4)}</div></button>
+        <div id="reviewRatingGrid" class="grid grid-cols-4 gap-2 text-xs font-extrabold">
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,1)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30">أعد (1)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,1)}</div></button>
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,2)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">صعب (2)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,2)}</div></button>
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,3)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30">جيد (3)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,3)}</div></button>
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,4)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">سهل (4)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,4)}</div></button>
         </div>
-      ` : `<button onclick="flipReviewCard(true)" class="w-full py-3.5 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm">إظهار الإجابة</button>`}
+      ` : `<button type="button" id="btnReviewShowAnswer" onclick="flipReviewCard(true)" class="w-full min-h-[46px] py-3 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm">إظهار الإجابة</button>`}
     </div>
   `;
 }

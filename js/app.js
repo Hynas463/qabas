@@ -2837,18 +2837,14 @@ function renderGlobalReviewTab() {
   const curEntry = (reviewQueue.length && reviewIdx < reviewQueue.length) ? reviewQueue[reviewIdx] : null;
   const activeKey = curEntry ? `${curEntry.item.id}|${reviewIdx}` : '__DONE__';
   return `
-    <div id="globalReviewRoot" data-active-review-key="${escapeAttr(activeKey)}" class="space-y-4">
+    <div id="globalReviewRoot" data-active-review-key="${escapeAttr(activeKey)}" class="space-y-2.5">
       <div id="inlineAudioNoticeSlot"></div>
-      ${renderReviewTopBarHtml()}
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
-        <div class="space-y-0.5 min-w-0">
-          <div id="reviewScopeTitle" class="font-extrabold text-sm sm:text-base truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">المستحقة: <span id="reviewDueScopeCount" class="font-extrabold text-rose-500">${dueScope}</span> • راجعت اليوم: <span id="reviewTodayCount" class="font-extrabold text-teal-500">${stats.reviewedToday || 0}</span></div>
+      <div id="reviewSessionHeader" class="px-3 py-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0 text-xs">
+          <span id="reviewScopeTitle" class="font-extrabold truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</span>
+          <span class="shrink-0 text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">مستحقة: <span id="reviewDueScopeCount" class="font-extrabold text-rose-500 en-text">${dueScope}</span> • اليوم: <span id="reviewTodayCount" class="font-extrabold text-teal-500 en-text">${stats.reviewedToday || 0}</span></span>
         </div>
-        <div class="flex gap-1.5 shrink-0">
-          <button type="button" id="btnBackToSessionPicker" onclick="exitReviewSession()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار الجلسة</button>
-          <button type="button" onclick="startReview(activeReviewScope); render()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">🔄 تحديث</button>
-        </div>
+        <button type="button" onclick="startReview(activeReviewScope); render()" class="qabas-icon-btn px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold shrink-0 active:scale-95 transition" title="تحديث الجلسة" aria-label="تحديث الجلسة">🔄</button>
       </div>
       <div id="reviewUiSlot">${renderReviewUI(activeReviewScope)}</div>
     </div>
@@ -4022,17 +4018,23 @@ function renderStudyCard(sec, item, inSession = false) {
           ${item.level ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${escapeHtml(item.level)}</span>` : ''}
           ${isNew ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">جديدة</span>` : (inSession ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500">في المراجعة</span>` : '')}
         </div>
-        <div class="flex items-center gap-1 shrink-0">
-          <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="w-9 h-9 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold" title="استماع">🔊</button>
-          ${sec === 'sentences' && canUseShadowMic() ? `<button type="button" data-mic-key="card_${escapeAttr(item.id)}" data-mic-text="${escapeAttr(item.en)}" onclick="toggleCardShadowMicFromBtn(this)" class="qabas-mic-btn w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-sm font-bold ${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? 'is-listening' : ''}" title="تظليل ونطق بالميكروفون">${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? '⏹' : '🎤'}</button>` : ''}
-          <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text h-9 px-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
-          <button type="button" data-copy-text="${escapeAttr(item.en)}" onclick="copyEnFromBtn(this)" class="btn-copy-en w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 active:scale-95 transition flex items-center justify-center" title="نسخ النص الإنجليزي" aria-label="نسخ النص الإنجليزي"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
-          <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="toggleFavFromBtn(this)" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-sm" title="مفضّلة">${item.favorite ? '⭐' : '☆'}</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${sec !== 'sentences' ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center" title="استماع" aria-label="استماع">🔊</button>` : ''}
+          ${sec !== 'sentences' ? `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>` : ''}
+          <button type="button" data-copy-text="${escapeAttr(item.en)}" onclick="copyEnFromBtn(this)" class="btn-copy-en w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 active:scale-95 transition flex items-center justify-center" title="نسخ النص الإنجليزي" aria-label="نسخ النص الإنجليزي"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
+          <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="toggleFavFromBtn(this)" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-sm inline-flex items-center justify-center" title="مفضّلة" aria-label="مفضّلة">${item.favorite ? '⭐' : '☆'}</button>
         </div>
       </div>
 
       <div class="en-text ${fontCls} font-bold leading-snug text-slate-900 dark:text-white">${sec === 'sentences' && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(item.en) : escapeHtml(item.en)}</div>
-      ${sec === 'sentences' ? renderShadowFeedbackStripHtml(`card_${item.id}`) : ''}
+      ${sec === 'sentences' ? `
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[42px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold inline-flex items-center gap-1.5 active:scale-[0.98] transition" title="استماع للجملة">🔊 استمع</button>
+          ${canUseShadowMic() ? `<button type="button" data-mic-key="card_${escapeAttr(item.id)}" data-mic-text="${escapeAttr(item.en)}" onclick="toggleCardShadowMicFromBtn(this)" class="qabas-mic-btn min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-sm font-bold inline-flex items-center justify-center ${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? 'is-listening' : ''}" title="تظليل ونطق بالميكروفون" aria-label="تظليل ونطق بالميكروفون">${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? '⏹' : '🎤'}</button>` : ''}
+          <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[42px] min-w-[44px] px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
+        </div>
+        ${renderShadowFeedbackStripHtml(`card_${item.id}`)}
+      ` : ''}
       ${sec === 'words' && canUseShadowMic() ? `
         <div class="space-y-2">
           <div class="flex items-center gap-2 flex-wrap">
@@ -4053,7 +4055,7 @@ function renderStudyCard(sec, item, inSession = false) {
       ${wordExample ? `
         <div class="qabas-word-example flex items-center justify-between gap-2">
           <div class="en-text text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 leading-relaxed">${escapeHtml(wordExample)}</div>
-          <button type="button" data-tts-id="${escapeAttr(wordExampleCardId)}" data-tts-text="${escapeAttr(wordExample)}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold shrink-0" title="استماع للمثال">🔊</button>
+          <button type="button" data-tts-id="${escapeAttr(wordExampleCardId)}" data-tts-text="${escapeAttr(wordExample)}" onclick="speakFromBtn(this)" class="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold shrink-0 inline-flex items-center justify-center" title="استماع للمثال" aria-label="استماع للمثال">🔊</button>
         </div>
       ` : ''}
 
@@ -4069,7 +4071,7 @@ function renderStudyCard(sec, item, inSession = false) {
               <div class="en-text text-xs font-medium text-slate-700 dark:text-slate-200 flex-1">• ${escapeHtml(ex)}</div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <span data-cache-dot-id="${escapeAttr(exCardId)}" data-cache-dot-text="${escapeAttr(ex)}" class="inline-block w-1.5 h-1.5 rounded-full ${exCached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>
-                <button type="button" data-tts-id="${escapeAttr(exCardId)}" data-tts-text="${escapeAttr(ex)}" onclick="speakFromBtn(this)" class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-bold" title="استماع للمثال">🔊</button>
+                <button type="button" data-tts-id="${escapeAttr(exCardId)}" data-tts-text="${escapeAttr(ex)}" onclick="speakFromBtn(this)" class="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center" title="استماع للمثال" aria-label="استماع للمثال">🔊</button>
               </div>
             </div>`;
           }).join('')}

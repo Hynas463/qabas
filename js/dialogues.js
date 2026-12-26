@@ -414,10 +414,9 @@ function renderDialoguesBodyHtml() {
   if (activeDialogueGroup) {
     const grpMeta = groupsSummary.find(g => g.id === activeDialogueGroup) || { id: activeDialogueGroup, label: activeDialogueGroup, icon: '🗣️', total: 0, items: [] };
     return `
-      <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 flex items-center justify-between gap-2">
-        <button type="button" onclick="navBack()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
+      <div class="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 flex items-center justify-between gap-2">
         <div class="font-extrabold text-sm truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
-        <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.total}</span>
+        <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.total} محادثة</span>
       </div>
       ${grpMeta.items.length ? `<div class="space-y-3">${grpMeta.items.map(renderDialogueSummaryCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات في هذا التصنيف بعد.</div>`}
     `;
@@ -844,55 +843,44 @@ function renderDialogueDetail(id) {
     body = `
       <div id="inlineAudioNoticeSlot"></div>
 
-      <!-- Speaker Legend + Play All / Pause / Stop Controls -->
-      <div class="p-3 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-[11px] font-bold text-slate-400">المتحدثون:</span>
-          ${speakers.map(sp => {
-            const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
-            const gIcon = sp.gender === 'female' ? '♀' : (sp.gender === 'male' ? '♂' : '');
-            return `<span class="inline-flex items-center gap-1.5 text-xs font-bold"><span class="w-2.5 h-2.5 rounded-full ${p.dot}"></span><span class="${p.name}">${escapeHtml(sp.name)}${gIcon ? ` ${gIcon}` : ''}</span></span>`;
-          }).join('')}
-        </div>
-        ${lines.length ? `
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isSeqPlaying ? 'bg-amber-500 text-slate-950' : 'bg-teal-500 text-slate-950'}">
-              ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ شادوينغ')}
-            </button>
-            ${(isSeqPlaying || isSeqPaused) ? `<button type="button" onclick="stopDialogueSequence(true)" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500 text-white">⏹ إيقاف</button>` : ''}
-          </div>
-        ` : ''}
-      </div>
-
-      <!-- Role-play (تمثيل الدور) Controls + Visibility Toggle + Single Speed Toggle -->
+      <!-- Unified Shadowing + Role-play Controls (compact, 40px touch targets) -->
       ${(() => {
         const autoAdvOn = isDialogueAutoAdvanceEnabled();
         const handsFreeOn = isDialogueHandsFreeEnabled();
         const activeFlagsBadge = (autoAdvOn || handsFreeOn)
           ? `<span id="roleplaySettingsBadge" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[10px] font-bold text-slate-500 dark:text-slate-300 shrink-0" title="${escapeAttr([autoAdvOn ? 'انتقال تلقائي مفعّل' : '', handsFreeOn ? 'بدون لمس مفعّل' : ''].filter(Boolean).join(' • '))}">${autoAdvOn ? '<span aria-label="انتقال تلقائي مفعّل">⚡</span>' : ''}${handsFreeOn ? '<span aria-label="بدون لمس مفعّل">🎙️</span>' : ''}</span>`
           : '';
-        const speedBtn = `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto shrink-0 px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>`;
+        const speedBtn = `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>`;
         return `
-          <div id="roleplayControlsBar" class="space-y-1.5">
+          <div id="roleplayControlsBar" class="p-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2">
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${lines.length ? `
+                  <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isSeqPlaying ? 'bg-amber-500 text-slate-950' : 'bg-teal-500 text-slate-950'}">
+                    ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ شادوينغ')}
+                  </button>
+                  ${(isSeqPlaying || isSeqPaused) ? `<button type="button" onclick="stopDialogueSequence(true)" class="min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500 text-white">⏹ إيقاف</button>` : ''}
+                ` : ''}
+                ${activeFlagsBadge}
+              </div>
+              ${speedBtn}
+            </div>
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400">🎭 تمثيل الدور:${activeFlagsBadge}</span>
-              <button type="button" onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">إيقاف</button>
+              <span class="text-[11px] font-bold text-slate-400 shrink-0">🎭 الدور:</span>
+              <button type="button" onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-slate-50 dark:bg-[#0f172a] border-slate-200 dark:border-[#24324a]'}">إيقاف</button>
               ${speakers.map(sp => {
                 const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
                 const isActive = shadowingTarget === sp.code;
-                return `<button type="button" data-speaker="${escapeAttr(sp.code)}" onclick="setShadowTargetFromBtn(this)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${isActive ? p.btnActive : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">دور ${escapeHtml(sp.name)}</button>`;
+                const gIcon = sp.gender === 'female' ? '♀' : (sp.gender === 'male' ? '♂' : '');
+                return `<button type="button" data-speaker="${escapeAttr(sp.code)}" onclick="setShadowTargetFromBtn(this)" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 ${isActive ? p.btnActive : 'bg-slate-50 dark:bg-[#0f172a] border-slate-200 dark:border-[#24324a]'}"><span class="w-2 h-2 rounded-full ${p.dot} shrink-0"></span><span>${escapeHtml(sp.name)}${gIcon ? ` ${gIcon}` : ''}</span></button>`;
               }).join('')}
-              ${shadowingTarget === 'none' ? speedBtn : ''}
-            </div>
-            ${shadowingTarget !== 'none' ? `
-              <div id="roleplayControlsRow2" class="flex items-center justify-between gap-2 flex-nowrap">
-                <div class="inline-flex items-center rounded-lg border border-slate-200 dark:border-[#24324a] bg-slate-100 dark:bg-[#0f172a] p-0.5 text-[11px] font-bold shrink-0">
-                  <button type="button" onclick="toggleRoleplayHideText(false)" class="px-2.5 py-0.5 rounded-md whitespace-nowrap ${!roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إظهار نصّي</button>
-                  <button type="button" onclick="toggleRoleplayHideText(true)" class="px-2.5 py-0.5 rounded-md whitespace-nowrap ${roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إخفاء نصّي</button>
+              ${shadowingTarget !== 'none' ? `
+                <div id="roleplayControlsRow2" class="inline-flex items-center rounded-xl border border-slate-200 dark:border-[#24324a] bg-slate-100 dark:bg-[#0f172a] p-0.5 text-xs font-bold shrink-0">
+                  <button type="button" onclick="toggleRoleplayHideText(false)" class="min-h-[40px] px-3 py-1.5 rounded-lg whitespace-nowrap ${!roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إظهار نصّي</button>
+                  <button type="button" onclick="toggleRoleplayHideText(true)" class="min-h-[40px] px-3 py-1.5 rounded-lg whitespace-nowrap ${roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إخفاء نصّي</button>
                 </div>
-                ${speedBtn}
-              </div>
-            ` : ''}
+              ` : ''}
+            </div>
           </div>
         `;
       })()}
@@ -946,16 +934,16 @@ function renderDialogueDetail(id) {
                     ${isRoleLine ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-extrabold">دورك</span>` : ''}
                     <span data-cache-dot-id="${escapeAttr(lineCardId)}" data-cache-dot-text="${escapeAttr(l.en)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>
                   </div>
-                  <div class="flex items-center gap-1 shrink-0">
+                  <div class="flex items-center gap-1.5 shrink-0">
                     ${canToggleReveal ? `<button type="button" onclick="event.stopPropagation(); toggleRevealDialogueLine(${idx}, ${isRoleHidden ? 'true' : 'false'}, ${isHintMasked ? 'true' : 'false'})" class="qabas-hint-reveal-btn" title="${isLineRevealed ? 'إخفاء السطر مجدداً' : 'كشف السطر مؤقتاً'}">${isLineRevealed ? '🙈 إخفاء' : '👁 كشف'}</button>` : ''}
-                    <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع بصوت الشخصية">🔊</button>
+                    <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2 rounded-xl bg-white/80 dark:bg-[#0b1220]/80 text-teal-600 dark:text-teal-400 text-sm inline-flex items-center justify-center shrink-0" title="استماع بصوت الشخصية" aria-label="استماع بصوت الشخصية">🔊</button>
                   </div>
                 </div>
                 <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${lineEnHtml}</div>
-                ${mainAr ? `<div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200 ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(mainAr)}</div>` : ''}
-                ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold ${isBlurred ? 'shadow-blur' : ''}">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
+                ${mainAr ? `<div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200">${escapeHtml(mainAr)}</div>` : ''}
+                ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
                 ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred || (isRoleUnrevealed && !isLineRevealed) ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
-                ${isRoleUnrevealed ? `<div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">انقر على الفقاعة لإظهار السطر</div>` : ''}
+                ${isRoleUnrevealed ? `<div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">انقر على الفقاعة لإظهار النص الإنجليزي</div>` : ''}
                 ${(isRoleTurnNow && !isRoleMicListening && !isRoleRecActive) || (!isRoleTurnNow && roleEvalRes) ? renderShadowFeedbackStripHtml(roleMicKey, false, { dlgId: d.id, lineIdx: idx }) : ''}
                 ${isRoleTurnNow ? (() => {
                   const isAutoAdvancing = !!(roleplayAutoAdvanceMeta && roleplayAutoAdvanceMeta.dlgId === d.id && roleplayAutoAdvanceMeta.lineIdx === idx);
@@ -1031,13 +1019,13 @@ function renderDialogueDetail(id) {
   }
 
   return `
-    <div class="space-y-3.5 animate-fade">
-      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
-        <div class="en-text font-extrabold text-lg">${escapeHtml(d.title)}</div>
-        <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle || '')}</div>
+    <div class="space-y-2.5 animate-fade">
+      <div class="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
+        <div class="en-text font-extrabold text-base sm:text-lg leading-snug">${escapeHtml(d.title)}</div>
+        ${d.arabicTitle ? `<div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle)}</div>` : ''}
       </div>
-      <div class="flex flex-wrap gap-1.5 pb-1">
-        ${tabs.map(([k, lbl]) => `<button onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-extrabold border ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        ${tabs.map(([k, lbl]) => `<button type="button" onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold border whitespace-nowrap ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
       </div>
       ${body}
     </div>

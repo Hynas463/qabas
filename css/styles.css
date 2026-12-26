@@ -130,7 +130,7 @@ body {
   transition: opacity var(--qabas-dur-micro) var(--qabas-ease-out), transform var(--qabas-dur-micro) var(--qabas-ease-out);
 }
 .qabas-review-card-stable {
-  min-height: 240px;
+  min-height: 180px;
   transition: opacity var(--qabas-dur-micro) var(--qabas-ease-out), transform var(--qabas-dur-micro) var(--qabas-ease-out);
 }
 #modalOverlay {
@@ -140,12 +140,13 @@ body {
   transition: opacity var(--qabas-dur-view) var(--qabas-ease-out), transform var(--qabas-dur-view) var(--qabas-ease-out);
 }
 .qabas-icon-btn {
-  min-width: 34px;
-  height: 32px;
+  min-width: 40px;
+  min-height: 40px;
+  height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   transition: transform var(--qabas-dur-micro) var(--qabas-ease-out), opacity var(--qabas-dur-micro) var(--qabas-ease-out);
 }
@@ -1318,10 +1319,14 @@ html.dark .qabas-hint-blank {
   color: #94a3b8;
 }
 .qabas-hint-reveal-btn {
-  padding: 0.18rem 0.48rem;
-  border-radius: 0.5rem;
-  font-size: 0.6875rem;
+  min-height: 40px;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
   font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: rgba(20, 184, 166, 0.12);
   color: #0f766e;
   border: 1px solid rgba(20, 184, 166, 0.28);
@@ -1501,6 +1506,17 @@ html.dark .qabas-setting-note {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* v57: Mobile touch-target utilities & fixed bottom-nav scroll clearance */
+html {
+  scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+}
+.min-h-\[40px\] { min-height: 40px; }
+.min-h-\[48px\] { min-height: 48px; }
+.min-h-\[96px\] { min-height: 96px; }
+.min-w-\[40px\] { min-width: 40px; }
+.min-w-\[42px\] { min-width: 42px; }
+
 
 
 
