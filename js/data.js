@@ -665,6 +665,8 @@ const DEFAULT_SETTINGS = {
   dictationIgnorePunctuation: true,
   dictationScopeMode: 'all',
   dialogueHintMode: 'full',
+  dialogueAutoAdvance: false,
+  dialogueHandsFree: false,
   includeGrammarInReview: false,
   smartInterleaving: false
 };

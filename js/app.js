@@ -3948,18 +3948,35 @@ function canUseShadowMic() {
          (typeof isRecorderSupported === 'function' && isRecorderSupported());
 }
 
-let roleplayAutoAdvance = (() => {
-  try {
-    const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayAutoAdvance) || 'qabas_roleplay_auto_advance_v1';
-    return localStorage.getItem(k) === '1';
-  } catch { return false; }
-})();
+function isDialogueAutoAdvanceEnabled() {
+  return !!(typeof settings !== 'undefined' && settings && settings.dialogueAutoAdvance);
+}
 
-let roleplayHandsFree = (() => {
+function isDialogueHandsFreeEnabled() {
+  return !!(typeof settings !== 'undefined' && settings && settings.dialogueHandsFree);
+}
+
+(function migrateLegacyRoleplayFlags() {
   try {
-    const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayHandsFree) || 'qabas_roleplay_hands_free_v1';
-    return localStorage.getItem(k) === '1';
-  } catch { return false; }
+    if (typeof settings === 'undefined' || !settings || typeof safeJsonGet !== 'function') return;
+    const raw = safeJsonGet(LS_KEYS.settings, {}) || {};
+    let changed = false;
+    if (!Object.prototype.hasOwnProperty.call(raw, 'dialogueAutoAdvance')) {
+      const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayAutoAdvance) || 'qabas_roleplay_auto_advance_v1';
+      if (localStorage.getItem(k) === '1') {
+        settings.dialogueAutoAdvance = true;
+        changed = true;
+      }
+    }
+    if (!Object.prototype.hasOwnProperty.call(raw, 'dialogueHandsFree')) {
+      const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayHandsFree) || 'qabas_roleplay_hands_free_v1';
+      if (localStorage.getItem(k) === '1') {
+        settings.dialogueHandsFree = true;
+        changed = true;
+      }
+    }
+    if (changed && typeof persistSettings === 'function') persistSettings();
+  } catch {}
 })();
 
 let roleplayAutoAdvanceTimer = null;
@@ -3979,29 +3996,31 @@ function cancelRoleplayTimers() {
 }
 
 function toggleRoleplayAutoAdvance() {
-  roleplayAutoAdvance = !roleplayAutoAdvance;
+  const nextOn = !isDialogueAutoAdvanceEnabled();
+  settings.dialogueAutoAdvance = nextOn;
   try {
     const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayAutoAdvance) || 'qabas_roleplay_auto_advance_v1';
-    localStorage.setItem(k, roleplayAutoAdvance ? '1' : '0');
+    localStorage.setItem(k, nextOn ? '1' : '0');
   } catch {}
-  if (!roleplayAutoAdvance) cancelRoleplayTimers();
+  persistSettings();
+  if (!nextOn) cancelRoleplayTimers();
   render();
-  showToast(roleplayAutoAdvance ? 'تم تفعيل الانتقال التلقائي عند 80% فأعلى ⚡' : 'تم إيقاف الانتقال التلقائي');
+  showToast(nextOn ? 'تم تفعيل الانتقال التلقائي عند 80% فأعلى ⚡' : 'تم إيقاف الانتقال التلقائي');
 }
 
 function toggleRoleplayHandsFree() {
-  if (!roleplayHandsFree && (typeof isSpeechSupported !== 'function' || !isSpeechSupported())) {
-    showToast('وضع «بدون لمس» يتطلّب دعم التعرّف الصوتي في المتصفح.');
-    return;
-  }
-  roleplayHandsFree = !roleplayHandsFree;
+  const nextOn = !isDialogueHandsFreeEnabled();
+  const speechOk = typeof isSpeechSupported === 'function' && isSpeechSupported();
+  settings.dialogueHandsFree = nextOn;
   try {
     const k = (typeof LS_KEYS !== 'undefined' && LS_KEYS.roleplayHandsFree) || 'qabas_roleplay_hands_free_v1';
-    localStorage.setItem(k, roleplayHandsFree ? '1' : '0');
+    localStorage.setItem(k, nextOn ? '1' : '0');
   } catch {}
-  if (!roleplayHandsFree) {
+  persistSettings();
+  if (!nextOn) {
     cancelRoleplayTimers();
   } else if (
+    speechOk &&
     dialogueSeqState.waitingForRoleplay &&
     dialogueSeqState.dlgId &&
     dialogueSeqState.lineIdx >= 0 &&
@@ -4011,18 +4030,22 @@ function toggleRoleplayHandsFree() {
     scheduleHandsFreeListen(dialogueSeqState.dlgId, dialogueSeqState.lineIdx, 350);
   }
   render();
-  showToast(roleplayHandsFree ? 'تم تفعيل وضع «بدون لمس» 🎙️' : 'تم إيقاف وضع «بدون لمس»');
+  if (nextOn && !speechOk) {
+    showToast('تم حفظ «بدون لمس» 🎙️ (يتطلّب متصفحاً يدعم التعرّف الصوتي عند التشغيل)');
+  } else {
+    showToast(nextOn ? 'تم تفعيل وضع «بدون لمس» 🎙️' : 'تم إيقاف وضع «بدون لمس»');
+  }
 }
 
 function scheduleRoleplayAutoAdvance(dlgId, lineIdx, delayMs = 1350) {
   cancelRoleplayTimers();
-  if (!roleplayAutoAdvance || !dlgId || lineIdx < 0) return;
+  if (!isDialogueAutoAdvanceEnabled() || !dlgId || lineIdx < 0) return;
   roleplayAutoAdvanceMeta = { dlgId, lineIdx };
   roleplayAutoAdvanceTimer = setTimeout(() => {
     roleplayAutoAdvanceTimer = null;
     roleplayAutoAdvanceMeta = null;
     if (
-      !roleplayAutoAdvance ||
+      !isDialogueAutoAdvanceEnabled() ||
       currentView !== 'section' ||
       activeDialogueId !== dlgId ||
       activeDialogueTab !== 'lines' ||
@@ -4043,12 +4066,12 @@ function scheduleHandsFreeListen(dlgId, lineIdx, delayMs = 450) {
     clearTimeout(roleplayHandsFreeTimer);
     roleplayHandsFreeTimer = null;
   }
-  if (!roleplayHandsFree || !dlgId || lineIdx < 0) return;
+  if (!isDialogueHandsFreeEnabled() || !dlgId || lineIdx < 0) return;
   if (typeof isSpeechSupported !== 'function' || !isSpeechSupported()) return;
   roleplayHandsFreeTimer = setTimeout(() => {
     roleplayHandsFreeTimer = null;
     if (
-      !roleplayHandsFree ||
+      !isDialogueHandsFreeEnabled() ||
       currentView !== 'section' ||
       activeDialogueId !== dlgId ||
       activeDialogueTab !== 'lines' ||
@@ -4174,7 +4197,7 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
         if (opts.dialogueLineIdx !== undefined && res.score >= 80) {
           revealedShadowLines.add(opts.dialogueLineIdx);
           if (
-            roleplayAutoAdvance &&
+            isDialogueAutoAdvanceEnabled() &&
             opts.dialogueId &&
             dialogueSeqState.waitingForRoleplay &&
             dialogueSeqState.dlgId === opts.dialogueId &&
@@ -4632,7 +4655,7 @@ async function resumeDialogueSequence() {
     render();
     const curBubble = document.querySelector(`[data-dlg-bubble-idx="${nextWeak}"]`);
     if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
-    if (roleplayHandsFree) scheduleHandsFreeListen(dlgId, nextWeak, 450);
+    if (isDialogueHandsFreeEnabled()) scheduleHandsFreeListen(dlgId, nextWeak, 450);
     return;
   }
 
@@ -4696,7 +4719,7 @@ async function playDialogueSingleLine(dlgId, lineIdx, opts = {}) {
   if (
     ok &&
     opts.triggerHandsFree !== false &&
-    roleplayHandsFree &&
+    isDialogueHandsFreeEnabled() &&
     dialogueSeqState.waitingForRoleplay &&
     dialogueSeqState.dlgId === dlgId &&
     dialogueSeqState.lineIdx === lineIdx
@@ -4729,7 +4752,7 @@ async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
         render();
         const curBubble = document.querySelector(`[data-dlg-bubble-idx="${i}"]`);
         if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
-        if (roleplayHandsFree) scheduleHandsFreeListen(dlgId, i, 450);
+        if (isDialogueHandsFreeEnabled()) scheduleHandsFreeListen(dlgId, i, 450);
       }
       return;
     }
@@ -4817,7 +4840,7 @@ function replayWeakRoleplayLines(dlgId) {
   render();
   const curBubble = document.querySelector(`[data-dlg-bubble-idx="${weakIndices[0]}"]`);
   if (curBubble) { try { curBubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
-  if (roleplayHandsFree) scheduleHandsFreeListen(dlgId, weakIndices[0], 450);
+  if (isDialogueHandsFreeEnabled()) scheduleHandsFreeListen(dlgId, weakIndices[0], 450);
 }
 
 function renderRoleplaySummaryCard(d) {
@@ -4946,32 +4969,37 @@ function renderDialogueDetail(id) {
       </div>
 
       <!-- Role-play (تمثيل الدور) Controls + Visibility Toggle + Single Speed Toggle -->
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="text-[11px] font-bold text-slate-400">🎭 تمثيل الدور:</span>
-        <button type="button" onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">إيقاف</button>
-        ${speakers.map(sp => {
-          const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
-          const isActive = shadowingTarget === sp.code;
-          return `<button type="button" data-speaker="${escapeAttr(sp.code)}" onclick="setShadowTargetFromBtn(this)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${isActive ? p.btnActive : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">دور ${escapeHtml(sp.name)}</button>`;
-        }).join('')}
-        ${shadowingTarget !== 'none' ? `
-          <div class="inline-flex items-center rounded-lg border border-slate-200 dark:border-[#24324a] bg-slate-100 dark:bg-[#0f172a] p-0.5 text-[11px] font-bold">
-            <button type="button" onclick="toggleRoleplayHideText(false)" class="px-2 py-0.5 rounded-md ${!roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إظهار نصّي</button>
-            <button type="button" onclick="toggleRoleplayHideText(true)" class="px-2 py-0.5 rounded-md ${roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إخفاء نصّي</button>
+      ${(() => {
+        const autoAdvOn = isDialogueAutoAdvanceEnabled();
+        const handsFreeOn = isDialogueHandsFreeEnabled();
+        const activeFlagsBadge = (autoAdvOn || handsFreeOn)
+          ? `<span id="roleplaySettingsBadge" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[10px] font-bold text-slate-500 dark:text-slate-300 shrink-0" title="${escapeAttr([autoAdvOn ? 'انتقال تلقائي مفعّل' : '', handsFreeOn ? 'بدون لمس مفعّل' : ''].filter(Boolean).join(' • '))}">${autoAdvOn ? '<span aria-label="انتقال تلقائي مفعّل">⚡</span>' : ''}${handsFreeOn ? '<span aria-label="بدون لمس مفعّل">🎙️</span>' : ''}</span>`
+          : '';
+        const speedBtn = `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto shrink-0 px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>`;
+        return `
+          <div id="roleplayControlsBar" class="space-y-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400">🎭 تمثيل الدور:${activeFlagsBadge}</span>
+              <button type="button" onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">إيقاف</button>
+              ${speakers.map(sp => {
+                const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
+                const isActive = shadowingTarget === sp.code;
+                return `<button type="button" data-speaker="${escapeAttr(sp.code)}" onclick="setShadowTargetFromBtn(this)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${isActive ? p.btnActive : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">دور ${escapeHtml(sp.name)}</button>`;
+              }).join('')}
+              ${shadowingTarget === 'none' ? speedBtn : ''}
+            </div>
+            ${shadowingTarget !== 'none' ? `
+              <div id="roleplayControlsRow2" class="flex items-center justify-between gap-2 flex-nowrap">
+                <div class="inline-flex items-center rounded-lg border border-slate-200 dark:border-[#24324a] bg-slate-100 dark:bg-[#0f172a] p-0.5 text-[11px] font-bold shrink-0">
+                  <button type="button" onclick="toggleRoleplayHideText(false)" class="px-2.5 py-0.5 rounded-md whitespace-nowrap ${!roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إظهار نصّي</button>
+                  <button type="button" onclick="toggleRoleplayHideText(true)" class="px-2.5 py-0.5 rounded-md whitespace-nowrap ${roleplayHideText ? 'bg-teal-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">إخفاء نصّي</button>
+                </div>
+                ${speedBtn}
+              </div>
+            ` : ''}
           </div>
-          <button type="button" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${roleplayAutoAdvance ? 'true' : 'false'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${roleplayAutoAdvance ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}" title="الانتقال التلقائي للسطر التالي عند 80% فأعلى">⚡ انتقال تلقائي</button>
-          ${typeof isSpeechSupported === 'function' && isSpeechSupported() ? `<button type="button" onclick="toggleRoleplayHandsFree()" aria-pressed="${roleplayHandsFree ? 'true' : 'false'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${roleplayHandsFree ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}" title="بدء الاستماع تلقائياً للسطر التالي عبر مؤقّت الصمت الداخلي">🎙️ بدون لمس</button>` : ''}
-        ` : ''}
-        <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
-      </div>
-
-      <!-- Hint Ladder (تدرّج التلميحات) -->
-      ${typeof renderHintLadderHtml === 'function' ? `
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-[11px] font-bold text-slate-400">💡 التلميح:</span>
-          ${renderHintLadderHtml(dlgHintMode, 'setDialogueHintMode')}
-        </div>
-      ` : ''}
+        `;
+      })()}
 
       <!-- Chat-App Message Bubbles (Alternating sides in RTL) -->
       <div class="space-y-3 py-1">
@@ -4983,9 +5011,12 @@ function renderDialogueDetail(id) {
           const isRoleLine = shadowingTarget === code;
           const isRoleHidden = isRoleLine && roleplayHideText;
           const isHintMasked = dlgHintMode !== 'full';
-          const isBlurred = isRoleHidden && !revealedShadowLines.has(idx);
+          const isRoleUnrevealed = isRoleHidden && !revealedShadowLines.has(idx);
           const isHintRevealed = revealedDialogueHintLines.has(idx);
-          const effectiveHintMode = isHintRevealed ? 'full' : dlgHintMode;
+          const isBlurred = isRoleUnrevealed && dlgHintMode === 'full';
+          const effectiveHintMode = (isRoleUnrevealed && isHintMasked)
+            ? dlgHintMode
+            : (isHintRevealed ? 'full' : dlgHintMode);
           const canToggleReveal = isRoleHidden || isHintMasked;
           const isLineRevealed = (!isRoleHidden || revealedShadowLines.has(idx)) && (!isHintMasked || isHintRevealed);
           const lineEnHtml = isBlurred
@@ -5027,8 +5058,8 @@ function renderDialogueDetail(id) {
                 <div class="en-text text-sm font-semibold leading-relaxed text-slate-900 dark:text-white ${isBlurred ? 'shadow-blur' : ''}">${lineEnHtml}</div>
                 ${mainAr ? `<div class="border-t border-slate-300/40 dark:border-white/10 pt-1.5 text-xs text-slate-700 dark:text-slate-200 ${isBlurred ? 'shadow-blur' : ''}">${escapeHtml(mainAr)}</div>` : ''}
                 ${iraqiTxt ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold ${isBlurred ? 'shadow-blur' : ''}">العامية: ${escapeHtml(iraqiTxt)}</div>` : ''}
-                ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
-                ${isBlurred ? `<div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">انقر على الفقاعة لإظهار السطر</div>` : ''}
+                ${pronArTxt ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 ${isBlurred || (isRoleUnrevealed && !isLineRevealed) ? 'shadow-blur' : ''}">النطق: ${escapeHtml(pronArTxt)}</div>` : ''}
+                ${isRoleUnrevealed ? `<div class="text-[10px] font-bold text-slate-500 dark:text-slate-400">انقر على الفقاعة لإظهار السطر</div>` : ''}
                 ${(isRoleTurnNow && !isRoleMicListening && !isRoleRecActive) || (!isRoleTurnNow && roleEvalRes) ? renderShadowFeedbackStripHtml(roleMicKey, false, { dlgId: d.id, lineIdx: idx }) : ''}
                 ${isRoleTurnNow ? (() => {
                   const isAutoAdvancing = !!(roleplayAutoAdvanceMeta && roleplayAutoAdvanceMeta.dlgId === d.id && roleplayAutoAdvanceMeta.lineIdx === idx);
@@ -5900,6 +5931,8 @@ function renderLearningSettingsSubPage() {
   const pronOn = settings.showPronAr !== false;
   const punctOn = !!settings.dictationIgnorePunctuation;
   const dlgHint = typeof getDialogueHintMode === 'function' ? getDialogueHintMode() : (settings.dialogueHintMode || 'full');
+  const dlgAutoAdvOn = typeof isDialogueAutoAdvanceEnabled === 'function' ? isDialogueAutoAdvanceEnabled() : !!settings.dialogueAutoAdvance;
+  const dlgHandsFreeOn = typeof isDialogueHandsFreeEnabled === 'function' ? isDialogueHandsFreeEnabled() : !!settings.dialogueHandsFree;
 
   return `
     <div id="settingsLearningPage" class="space-y-4 animate-fade">
@@ -6056,6 +6089,24 @@ function renderLearningSettingsSubPage() {
             <button type="button" onclick="setDialogueHintMode('first_word')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'first_word' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">الكلمة الأولى</button>
             <button type="button" onclick="setDialogueHintMode('hidden')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'hidden' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">مخفي</button>
           </div>
+        </div>
+
+        <!-- انتقال تلقائي في تمثيل الدور (dialogueAutoAdvance) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>⚡ انتقال تلقائي في تمثيل الدور</div>
+            <div class="qabas-setting-micro">ينتقل تلقائياً للسطر التالي عند تحقيق 80% فأعلى في تقييم النطق.</div>
+          </div>
+          <button type="button" id="btnToggleDialogueAutoAdvance" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${dlgAutoAdvOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgAutoAdvOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgAutoAdvOn ? 'مفعّل ✓' : 'متوقف'}</button>
+        </div>
+
+        <!-- بدون لمس في تمثيل الدور (dialogueHandsFree) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>🎙️ بدون لمس في تمثيل الدور</div>
+            <div class="qabas-setting-micro">يبدأ الاستماع تلقائياً عند دورك مع مؤقّت صمت داخلي (يتطلّب دعم التعرّف الصوتي).</div>
+          </div>
+          <button type="button" id="btnToggleDialogueHandsFree" onclick="toggleRoleplayHandsFree()" aria-pressed="${dlgHandsFreeOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgHandsFreeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgHandsFreeOn ? 'مفعّل ✓' : 'متوقف'}</button>
         </div>
       </section>
     </div>

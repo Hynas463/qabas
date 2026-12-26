@@ -2021,6 +2021,8 @@ function getProgUpdatedAt(p) {
 const CLOUD_LEARNING_SETTING_KEYS = [
   'audioFirstReview',
   'dialogueHintMode',
+  'dialogueAutoAdvance',
+  'dialogueHandsFree',
   'includeGrammarInReview',
   'smartInterleaving',
   'contextualCloze',
