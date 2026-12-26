@@ -34,11 +34,11 @@ function setDictationScopeMode(mode) {
 }
 
 function getDictationHintMode() {
-  return typeof normalizeHintMode === 'function' ? normalizeHintMode(settings.dictationHintMode) : 'full';
+  return settings.dictationHintMode === 'first_word' ? 'first_word' : 'hidden';
 }
 
 function setDictationHintMode(mode) {
-  settings.dictationHintMode = typeof normalizeHintMode === 'function' ? normalizeHintMode(mode) : 'full';
+  settings.dictationHintMode = mode === 'first_word' ? 'first_word' : 'hidden';
   dictState.hintRevealed = false;
   persistSettings();
   render();
@@ -503,7 +503,7 @@ function renderDictationTab() {
   const effectiveDictHintMode = dictState.hintRevealed ? 'full' : dictHintMode;
   const dictHintHtml = typeof formatTextByHintMode === 'function'
     ? formatTextByHintMode(item.en, effectiveDictHintMode)
-    : escapeHtml(item.en);
+    : (effectiveDictHintMode === 'full' ? escapeHtml(item.en) : '<span class="qabas-hint-hidden" aria-label="نص مخفي">•••••</span>');
 
   let workspaceHtml = '';
   if (dictState.level === 'easy' && entry.puzzle?.mode === 'scramble') {
@@ -606,7 +606,7 @@ function renderDictationTab() {
         ${typeof renderHintLadderHtml === 'function' ? `
           <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
             <span class="text-[11px] font-bold text-slate-400">💡 التلميح:</span>
-            ${renderHintLadderHtml(dictHintMode, 'setDictationHintMode')}
+            ${renderHintLadderHtml(dictHintMode, 'setDictationHintMode', false)}
           </div>
         ` : ''}
 

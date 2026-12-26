@@ -664,10 +664,14 @@ let settings = Object.assign({
   dictationIgnorePunctuation: true,
   dictationScopeMode: 'all',
   dialogueHintMode: 'full',
-  dictationHintMode: 'full',
+  dictationHintMode: 'hidden',
   includeGrammarInReview: false,
   smartInterleaving: false
 }, safeJsonGet(LS_KEYS.settings, {}));
+if (settings.dictationHintMode === 'full') {
+  settings.dictationHintMode = 'hidden';
+  safeJsonSet(LS_KEYS.settings, settings);
+}
 let stats = Object.assign({
   streak: 1,
   lastStudyDate: todayIso(),
@@ -1387,14 +1391,20 @@ function formatTextByHintMode(text, mode) {
   return out;
 }
 
-function renderHintLadderHtml(activeMode, handlerName) {
-  const cur = normalizeHintMode(activeMode);
+function renderHintLadderHtml(activeMode, handlerName, includeFull = true) {
+  const curRaw = normalizeHintMode(activeMode);
+  const cur = (!includeFull && curRaw === 'full') ? 'hidden' : curRaw;
   const safeFn = String(handlerName || '').replace(/[^A-Za-z0-9_$.]/g, '');
-  const opts = [
-    ['full', 'كامل'],
-    ['first_word', 'الكلمة الأولى'],
-    ['hidden', 'مخفي']
-  ];
+  const opts = includeFull
+    ? [
+        ['full', 'كامل'],
+        ['first_word', 'الكلمة الأولى'],
+        ['hidden', 'مخفي']
+      ]
+    : [
+        ['first_word', 'الكلمة الأولى'],
+        ['hidden', 'مخفي']
+      ];
   return `
     <div class="qabas-hint-ladder" role="group" aria-label="تدرّج التلميحات">
       ${opts.map(([k, lbl]) => `
