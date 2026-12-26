@@ -4148,6 +4148,7 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
     render();
     startListening({
       lang: (settings && settings.dialect) || 'en-US',
+      targetText,
       silenceMs: opts.handsFree ? 2200 : 2500,
       onResult: (spokenText) => {
         const res = scorePronunciation(targetText, spokenText);
