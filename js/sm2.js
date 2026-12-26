@@ -543,30 +543,41 @@ function undoLastReview() {
   if (last.hadPrev === false) delete progressMap[last.cardId];
   else {
     progressMap[last.cardId] = last.prev;
+    if (last.type === 'suspend') progressMap[last.cardId].suspended = !!last.prev.suspended;
     progressMap[last.cardId].updatedAt = Date.now();
   }
   persistProgress();
   scheduleNextDueRefresh();
 
-  stats.reviewedToday = Math.max(0, (Number(stats.reviewedToday) || 0) - 1);
-  stats.totalReviews = Math.max(0, (Number(stats.totalReviews) || 0) - 1);
-  const dk = last.reviewDate || todayIso();
-  if (stats.history && Object.prototype.hasOwnProperty.call(stats.history, dk)) {
-    stats.history[dk] = Math.max(0, (Number(stats.history[dk]) || 0) - 1);
+  if (last.type !== 'suspend') {
+    stats.reviewedToday = Math.max(0, (Number(stats.reviewedToday) || 0) - 1);
+    stats.totalReviews = Math.max(0, (Number(stats.totalReviews) || 0) - 1);
+    const dk = last.reviewDate || todayIso();
+    if (stats.history && Object.prototype.hasOwnProperty.call(stats.history, dk)) {
+      stats.history[dk] = Math.max(0, (Number(stats.history[dk]) || 0) - 1);
+    }
+    persistStats();
+    if (typeof revertRetentionOutcome === 'function' && last.quality) revertRetentionOutcome(last.quality, dk);
   }
-  persistStats();
-  if (typeof revertRetentionOutcome === 'function' && last.quality) revertRetentionOutcome(last.quality, dk);
 
   reviewIdx = last.idx;
   reviewFlipped = false;
   resetReviewCardTransientState();
   render();
-  showToast('تم التراجع ↩️');
+  showToast(last.type === 'suspend' ? 'تم التراجع عن التعليق ↩️' : 'تم التراجع ↩️');
 }
 
 function toggleSuspendCard(cardId) {
   if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();
+  const hadPrev = Object.prototype.hasOwnProperty.call(progressMap, cardId);
   const p = getProgress(cardId);
+  reviewUndoStack.push({
+    type: 'suspend',
+    cardId,
+    hadPrev,
+    prev: safeDeepClone(p, {}),
+    idx: reviewIdx
+  });
   p.suspended = !p.suspended;
   p.updatedAt = Date.now();
   persistProgress();

@@ -698,6 +698,41 @@ async function handleUploadAudioFile(event) {
 }
 
 function deleteItem(sec, id) {
+  const list = items[sec] || [];
+  const item = list.find(x => x.id === id);
+  if (!item) return;
+  const box = document.getElementById('modalBox');
+  const overlay = document.getElementById('modalOverlay');
+  if (!box || !overlay) return;
+  const label = String(item.en || item.title || item.msa || item.arabicTitle || '').trim();
+  box.innerHTML = `
+    <div id="deleteItemModal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-extrabold text-sm sm:text-base text-rose-500">حذف البطاقة</h3>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+      </div>
+      <div class="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+        هل تريد حذف هذه البطاقة من الأرشيف المحلي؟${label ? `<div class="mt-2 p-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-800 dark:text-slate-100 en-text truncate" dir="auto">${escapeHtml(label)}</div>` : ''}
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+        <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(id)}" onclick="confirmDeleteItemFromBtn(this)" class="py-3 rounded-xl bg-rose-500 text-white">تأكيد الحذف</button>
+        <button type="button" onclick="closeModal()" class="py-3 rounded-xl bg-slate-200 dark:bg-[#1c2840]">إلغاء</button>
+      </div>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+  if (typeof pushNavHistoryStep === 'function') pushNavHistoryStep();
+}
+
+function confirmDeleteItemFromBtn(el) {
+  if (!el) return;
+  const sec = el.getAttribute('data-sec') || '';
+  const id = el.getAttribute('data-id') || '';
+  closeModal();
+  if (sec && id) executeDeleteItem(sec, id);
+}
+
+function executeDeleteItem(sec, id) {
   items[sec] = (items[sec] || []).filter(x => x.id !== id);
   persistItems();
   if (sec !== 'dialogues') idbInvalidateCardTts(id);

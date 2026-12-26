@@ -9,11 +9,18 @@
 
 const BACKGROUND_INERT_IDS = ['topHeader', 'swUpdateBannerSlot', 'pwaInstallBannerSlot', 'mainContent', 'miniAudioPlayer', 'bottomNav'];
 function syncOverlayInert() {
-  const active = isModalOpen() || isDrawerOpen();
+  const drawerOpen = isDrawerOpen();
+  const active = isModalOpen() || drawerOpen;
   BACKGROUND_INERT_IDS.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.inert = active;
   });
+  const dr = document.getElementById('sideDrawer');
+  if (dr) {
+    dr.inert = !drawerOpen;
+    if (drawerOpen) dr.removeAttribute('aria-hidden');
+    else dr.setAttribute('aria-hidden', 'true');
+  }
 }
 function initOverlayInertObserver() {
   if (typeof MutationObserver === 'undefined') return;
@@ -38,12 +45,28 @@ function openDrawer() {
     checkUpdatesAndPacks(true);
   }
 }
-function closeDrawer() {
+function closeDrawer(opts = {}) {
   const dr = document.getElementById('sideDrawer');
   const bd = document.getElementById('drawerBackdrop');
+  const wasOpen = isDrawerOpen();
   if (dr) dr.classList.add('translate-x-full');
   if (bd) bd.classList.add('opacity-0', 'pointer-events-none');
   syncOverlayInert();
+  if (wasOpen) {
+    if (opts.restoreFocus !== false) {
+      const trigger = document.getElementById('headerLeftBtn');
+      if (trigger && typeof trigger.focus === 'function' && !trigger.inert && trigger.textContent.trim() === '☰') {
+        try { trigger.focus(); } catch {}
+      }
+    }
+    if (!opts.fromPopState && typeof history !== 'undefined' && history.state && history.state.qabasOverlay === true) {
+      if (navHistoryDepth > 1) {
+        silentHistoryBack();
+      } else if (history.replaceState) {
+        try { history.replaceState({ qabasGuard: true }, ''); } catch {}
+      }
+    }
+  }
 }
 
 const MAX_NAV_STACK = 40;
@@ -196,7 +219,7 @@ function silentHistoryBack() {
   } catch {}
 }
 
-function closeTopOverlay() {
+function closeTopOverlay(opts = {}) {
   if (typeof isWordPopoverOpen === 'function' && isWordPopoverOpen()) {
     closeWordPopover();
     return true;
@@ -218,7 +241,7 @@ function closeTopOverlay() {
     return true;
   }
   if (isDrawerOpen()) {
-    closeDrawer();
+    closeDrawer({ fromPopState: !!opts.fromPopState });
     return true;
   }
   if (currentView === 'section' && searchOpen) {
@@ -359,7 +382,7 @@ function navBack(opts = {}) {
   const fromPopState = !!opts.fromPopState;
 
   // 1) Close top open modal / filter / drawer first
-  if (closeTopOverlay()) {
+  if (closeTopOverlay({ fromPopState })) {
     lastBackExitToastAt = 0;
     if (fromPopState) ensureBackGuardArmed();
     return true;

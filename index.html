@@ -63,7 +63,7 @@
 
   <!-- SLIDE-OUT RIGHT DRAWER -->
   <div id="drawerBackdrop" onclick="closeDrawer()" class="gpu-anim fixed inset-0 z-40 bg-black/60 opacity-0 pointer-events-none transition-opacity duration-200"></div>
-  <aside id="sideDrawer" role="dialog" aria-modal="true" aria-label="القائمة الجانبية" class="gpu-anim fixed top-0 right-0 z-50 h-full w-72 max-w-[85vw] bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-[#24324a] translate-x-full transition-transform duration-200 flex flex-col">
+  <aside id="sideDrawer" role="dialog" aria-modal="true" aria-label="القائمة الجانبية" aria-hidden="true" inert class="gpu-anim fixed top-0 right-0 z-50 h-full w-72 max-w-[85vw] bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-[#24324a] translate-x-full transition-transform duration-200 flex flex-col">
     <div class="p-4 border-b border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
       <button type="button" id="drawerProfileBtn" onclick="openUserProfileModal()" class="flex items-center gap-3 min-w-0 flex-1 text-right rounded-xl p-1 -m-1 hover:bg-slate-100 dark:hover:bg-[#131c2e] transition" title="تعديل الاسم والصورة">
         <div id="drawerUserAvatar" class="w-11 h-11 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-600 dark:text-teal-400 font-extrabold text-lg flex items-center justify-center overflow-hidden shrink-0">ق</div>
