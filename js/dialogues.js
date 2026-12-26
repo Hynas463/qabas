@@ -409,7 +409,12 @@ function renderDialoguesBodyHtml() {
   if (hasFilter) {
     return filtered.length
       ? `<div class="space-y-3">${filtered.map(renderDialogueSummaryCard).join('')}</div>`
-      : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات مطابقة.</div>`;
+      : `
+        <div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2.5">
+          <div class="text-xs text-slate-500 font-bold">لا توجد محادثات مطابقة.</div>
+          ${dialogueGroupSearch.trim() ? `<button type="button" onclick="clearDialogueGroupSearch()" class="inline-flex items-center justify-center min-h-[36px] px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">✕ مسح البحث</button>` : ''}
+        </div>
+      `;
   }
   if (activeDialogueGroup) {
     const grpMeta = groupsSummary.find(g => g.id === activeDialogueGroup) || { id: activeDialogueGroup, label: activeDialogueGroup, icon: '🗣️', total: 0, items: [] };
@@ -427,8 +432,31 @@ function renderDialoguesBodyHtml() {
   });
 }
 
+function clearDialogueGroupSearch() {
+  dialogueGroupSearch = '';
+  const inp = document.getElementById('dialogueSearchInput');
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+  const clearBtn = document.getElementById('btnClearDialogueSearch');
+  if (clearBtn) {
+    clearBtn.classList.add('hidden');
+    clearBtn.classList.remove('flex');
+  }
+  const slot = document.getElementById('dialoguesListSlot');
+  if (slot) slot.innerHTML = renderDialoguesBodyHtml();
+  else render();
+}
+
 function updateDialoguesSearchResults(val) {
   dialogueGroupSearch = val;
+  const clearBtn = document.getElementById('btnClearDialogueSearch');
+  const hasVal = !!String(val || '').trim();
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !hasVal);
+    clearBtn.classList.toggle('flex', hasVal);
+  }
   const slot = document.getElementById('dialoguesListSlot');
   if (slot) slot.innerHTML = renderDialoguesBodyHtml();
   else render();
@@ -436,10 +464,14 @@ function updateDialoguesSearchResults(val) {
 
 function renderDialoguesSection() {
   const bodyHtml = renderDialoguesBodyHtml();
+  const hasDialogueSearch = !!dialogueGroupSearch.trim();
 
   return `
     <div class="space-y-3">
-      <input type="text" id="dialogueSearchInput" name="dialogueSearch" value="${escapeAttr(dialogueGroupSearch)}" oninput="updateDialoguesSearchResults(this.value)" placeholder="🔍 ابحث في المحادثات (عنوان / موضوع / نص)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+      <div class="relative">
+        <input type="text" id="dialogueSearchInput" name="dialogueSearch" value="${escapeAttr(dialogueGroupSearch)}" oninput="updateDialoguesSearchResults(this.value)" placeholder="🔍 ابحث في المحادثات (عنوان / موضوع / نص)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+        <button type="button" id="btnClearDialogueSearch" onclick="clearDialogueGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasDialogueSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
+      </div>
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
         <button type="button" onclick="dialogueLevelFilter='ALL'; render()" class="qabas-filter-chip ${dialogueLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
@@ -817,7 +849,7 @@ function renderDialogueDetail(id) {
           ? `<button type="button" data-audio-id="${escapeAttr(d.audioId)}" data-audio-title="${escapeAttr(d.title)}" onclick="playAudioFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">▶ تشغيل الصوت المرتبط (MP3)</button>`
           : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الاستيراد».</div>`
         }
-        ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ شادوينغ بتعدّد الأصوات</button>` : ''}
+        ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" title="الترديد الفوري خلف المتحدث (Shadowing)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ ترديد بتعدّد الأصوات</button>` : ''}
       </div>
     `;
   } else if (activeDialogueTab === 'lines') {
@@ -856,8 +888,8 @@ function renderDialogueDetail(id) {
             <div class="flex items-center justify-between gap-1.5 flex-wrap">
               <div class="flex items-center gap-1.5 flex-wrap">
                 ${lines.length ? `
-                  <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isSeqPlaying ? 'bg-amber-500 text-slate-950' : 'bg-teal-500 text-slate-950'}">
-                    ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ شادوينغ')}
+                  <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" title="الترديد الفوري خلف المتحدث (Shadowing)" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isSeqPlaying ? 'bg-amber-500 text-slate-950' : 'bg-teal-500 text-slate-950'}">
+                    ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ ترديد')}
                   </button>
                   ${(isSeqPlaying || isSeqPaused) ? `<button type="button" onclick="stopDialogueSequence(true)" class="min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500 text-white">⏹ إيقاف</button>` : ''}
                 ` : ''}

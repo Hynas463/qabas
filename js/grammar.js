@@ -600,7 +600,12 @@ function checkRunnerOrder() {
   if (!r || r.finished) return;
   const step = r.steps[r.stepIdx];
   const ans = r.answers[r.stepIdx];
-  if (!step || !ans || ans.answered || !ans.picked.length) return;
+  if (!step || !ans || ans.answered) return;
+  const totalWords = Array.isArray(step.drill?.words) ? step.drill.words.length : 0;
+  if (!ans.picked.length || ans.picked.length < totalWords) {
+    if (typeof showToast === 'function') showToast('رتّب جميع الكلمات أولاً', 1800);
+    return;
+  }
   const built = ans.picked.map(i => step.drill.words[i]);
   ans.correct = built.length === step.drill.answerWords.length &&
     built.every((w, i) => w === step.drill.answerWords[i]);
@@ -711,10 +716,12 @@ function renderGrammarRunnerStep(step, ans) {
           }).join('')}
         </div>
         ${!ans.answered ? `
-          <div class="flex items-center gap-2">
-            <button type="button" ${!ans.picked.length ? 'disabled' : ''} onclick="checkRunnerOrder()" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold disabled:opacity-40 active:scale-95 transition">تحقق</button>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" ${!allPicked ? 'disabled' : ''} onclick="checkRunnerOrder()" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold disabled:opacity-40 active:scale-95 transition">تحقق</button>
             <button type="button" ${!ans.picked.length ? 'disabled' : ''} onclick="resetRunnerOrder()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 text-xs font-bold disabled:opacity-40">إعادة</button>
-            ${allPicked ? '<span class="text-[11px] text-teal-600 dark:text-teal-400 font-bold">جاهز للتحقق</span>' : ''}
+            ${allPicked
+              ? '<span class="text-[11px] text-teal-600 dark:text-teal-400 font-bold">جاهز للتحقق</span>'
+              : '<span class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">رتّب جميع الكلمات أولاً</span>'}
           </div>
         ` : `
           <div class="qabas-g-feedback ${ans.correct ? 'is-ok' : 'is-bad'}">

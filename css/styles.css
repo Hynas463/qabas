@@ -295,11 +295,20 @@ html:not(.dark) .qabas-toggle-track {
     overflow-x: visible;
     row-gap: 6px;
   }
+  .dict-controls-row button,
+  .dict-controls-row select {
+    min-height: 38px;
+  }
   .dict-controls-row .dict-filter-select {
     flex: 1 1 auto;
     min-width: 0;
     max-width: none;
   }
+}
+
+/* Show offline text badge beside cached dot only when locally cached */
+.qabas-cache-dot:not(.bg-teal-400) + .qabas-offline-label {
+  display: none;
 }
 
 /* Progress bars for Sentence groups & sub-topics */

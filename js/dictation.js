@@ -425,19 +425,19 @@ function renderDictationTab() {
   const controlsHtml = `
     <div class="dict-controls-row no-scrollbar p-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
       <div id="dictScopeToggle" class="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0">
-        <button type="button" data-dict-scope="review" onclick="selectDictScopeModeFromBtn(this)" class="px-2 py-1 rounded-lg transition whitespace-nowrap ${scopeMode === 'review' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-[#94a3b8]'}">مراجعة (${reviewPoolCount})</button>
-        <button type="button" data-dict-scope="all" onclick="selectDictScopeModeFromBtn(this)" class="px-2 py-1 rounded-lg transition whitespace-nowrap ${scopeMode === 'all' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-[#94a3b8]'}">الكل (${allPoolCount})</button>
+        <button type="button" data-dict-scope="review" onclick="selectDictScopeModeFromBtn(this)" class="min-h-[38px] px-2.5 py-1.5 rounded-lg transition whitespace-nowrap inline-flex items-center justify-center ${scopeMode === 'review' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-[#94a3b8]'}">مراجعة (${reviewPoolCount})</button>
+        <button type="button" data-dict-scope="all" onclick="selectDictScopeModeFromBtn(this)" class="min-h-[38px] px-2.5 py-1.5 rounded-lg transition whitespace-nowrap inline-flex items-center justify-center ${scopeMode === 'all' ? 'bg-teal-500 text-slate-950 shadow-sm' : 'text-slate-600 dark:text-[#94a3b8]'}">الكل (${allPoolCount})</button>
       </div>
-      <select id="dictFilterSelect" aria-label="فلتر القسم" onchange="startDictationSession(this.value, dictState.level, false)" class="dict-filter-select px-2 py-1.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 focus:outline-none focus:border-teal-400">
+      <select id="dictFilterSelect" aria-label="فلتر القسم" onchange="startDictationSession(this.value, dictState.level, false)" class="dict-filter-select min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 focus:outline-none focus:border-teal-400">
         ${filters.map(([k, lbl]) => `<option value="${escapeAttr(k)}" ${dictState.filter === k ? 'selected' : ''}>${escapeHtml(lbl)}</option>`).join('')}
       </select>
-      <button type="button" onclick="openCustomSessionModal()" title="جلسة مخصصة" class="shrink-0 w-7 h-7 rounded-xl text-xs font-extrabold border border-dashed border-teal-500/45 text-teal-600 dark:text-teal-400 bg-teal-500/10">+</button>
+      <button type="button" onclick="openCustomSessionModal()" title="جلسة مخصصة" aria-label="جلسة مخصصة" class="shrink-0 min-w-[38px] min-h-[38px] w-[38px] h-[38px] rounded-xl text-sm font-extrabold border border-dashed border-teal-500/45 text-teal-600 dark:text-teal-400 bg-teal-500/10 inline-flex items-center justify-center">+</button>
       <div class="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0">
         ${levels.map(([k, lbl]) => `
-          <button type="button" data-dict-level="${escapeAttr(k)}" onclick="selectDictLevelFromBtn(this)" class="px-2 py-1 rounded-lg transition whitespace-nowrap ${dictState.level === k ? 'bg-indigo-500 text-white' : 'text-slate-600 dark:text-[#94a3b8]'}">${escapeHtml(lbl)}</button>
+          <button type="button" data-dict-level="${escapeAttr(k)}" onclick="selectDictLevelFromBtn(this)" class="min-h-[38px] px-2.5 py-1.5 rounded-lg transition whitespace-nowrap inline-flex items-center justify-center ${dictState.level === k ? 'bg-indigo-500 text-white' : 'text-slate-600 dark:text-[#94a3b8]'}">${escapeHtml(lbl)}</button>
         `).join('')}
       </div>
-      <button type="button" id="dictPunctToggle" onclick="toggleDictationPunctuation()" class="shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition whitespace-nowrap ${settings.dictationIgnorePunctuation ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/40' : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/40'}" title="تبديل وضع علامات الترقيم">
+      <button type="button" id="dictPunctToggle" onclick="toggleDictationPunctuation()" class="shrink-0 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition whitespace-nowrap inline-flex items-center justify-center ${settings.dictationIgnorePunctuation ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/40' : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/40'}" title="تبديل وضع علامات الترقيم">
         ${settings.dictationIgnorePunctuation ? 'مرن' : 'صارم'}
       </button>
     </div>
@@ -551,9 +551,15 @@ function renderDictationTab() {
     <div id="dictFeedbackBox" class="p-3.5 rounded-2xl border space-y-2 ${ev.exact ? 'bg-emerald-500/10 border-emerald-500/35' : ev.passed ? 'bg-amber-500/10 border-amber-500/35' : 'bg-rose-500/10 border-rose-500/35'}">
       <div id="dictRetryNotice" class="text-xs font-extrabold ${ev.exact ? 'text-emerald-600 dark:text-emerald-400' : ev.passed ? 'text-amber-600 dark:text-amber-300' : 'text-rose-600 dark:text-rose-400'}">${feedbackMsg}</div>
       ${!ev.exact ? `
-        <div class="p-2.5 rounded-xl bg-white/80 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a] space-y-1 text-xs">
-          ${!ev.passed ? `<div class="en-text font-mono font-bold">${ev.userDiffHtml || '<span class="text-rose-500">(فارغ)</span>'}</div>` : ''}
-          <div class="en-text font-mono font-extrabold">${ev.targetDiffHtml}</div>
+        <div class="p-2.5 rounded-xl bg-white/80 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a] space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-baseline gap-1.5">
+            <span class="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 shrink-0">إجابتك:</span>
+            <span dir="ltr" class="en-text font-mono font-bold break-all">${ev.userDiffHtml || '<span class="text-rose-500" dir="rtl">(فارغ)</span>'}</span>
+          </div>
+          <div class="flex flex-wrap items-baseline gap-1.5">
+            <span class="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 shrink-0">الصحيح:</span>
+            <span dir="ltr" class="en-text font-mono font-extrabold break-all">${ev.targetDiffHtml}</span>
+          </div>
         </div>
       ` : ''}
       ${renderOtherMeaningsHtml(dictOthers)}

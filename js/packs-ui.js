@@ -950,6 +950,13 @@ function renderNewCardsView() {
   const cefrLevelsList = (typeof CEFR_LEVELS !== 'undefined' && Array.isArray(CEFR_LEVELS))
     ? CEFR_LEVELS
     : ['A1', 'A2', 'B1', 'B2', 'C1'];
+  const cefrArLabels = {
+    A1: 'مبتدئ',
+    A2: 'أساسي',
+    B1: 'متوسط',
+    B2: 'فوق متوسط',
+    C1: 'متقدم'
+  };
   const info = getPendingNewCardsInfo();
   const activeAccent = (settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB';
   const isBulkActive = !!bulkSplitDownloadState.active;
@@ -1055,6 +1062,7 @@ function renderNewCardsView() {
             const audioBtnLabel = isAudioBusy
               ? '⏳ صوت...'
               : (isAudioSaved ? '✓ الصوت محفوظ أوفلاين' : '🔊 صوت أوفلاين');
+            const levelAr = cefrArLabels[String(sp.level || '').toUpperCase()] || '';
             return `
               <article data-split-pack-id="${escapeAttr(sp.id)}" data-pack-state="${escapeAttr(st.code)}" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
@@ -1063,7 +1071,7 @@ function renderNewCardsView() {
                     <div class="min-w-0">
                       <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="font-extrabold text-sm truncate">${escapeHtml(meta.label)}</span>
-                        <span dir="ltr" class="en-text px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(sp.level)}</span>
+                        <span class="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-teal-600 dark:text-teal-400 inline-flex items-center gap-1"><span dir="ltr" class="en-text">${escapeHtml(sp.level)}</span>${levelAr ? `<span class="text-[10px] opacity-90">${levelAr}</span>` : ''}</span>
                       </div>
                       <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] mt-0.5">
                         <span>${sp.itemCount} بطاقة</span>
@@ -1160,11 +1168,12 @@ function renderNewCardsView() {
         ${updatesState.errorNotice ? `<div class="text-[11px] font-bold text-rose-500">${escapeHtml(updatesState.errorNotice)}</div>` : ''}
       </section>
 
-      <div id="newCardsCefrBar" class="grid grid-cols-6 gap-1.5" role="group" aria-label="تصفية حسب المستوى">
-        <button type="button" data-cefr="ALL" onclick="toggleCefrLevelFilter('ALL')" ${isBulkActive ? 'disabled' : ''} aria-pressed="${!cefrActive ? 'true' : 'false'}" class="py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isBulkActive ? 'opacity-60' : ''} ${!cefrActive ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200'}">الكل</button>
+      <div id="newCardsCefrBar" class="grid grid-cols-3 gap-1.5" role="group" aria-label="تصفية حسب المستوى">
+        <button type="button" data-cefr="ALL" onclick="toggleCefrLevelFilter('ALL')" ${isBulkActive ? 'disabled' : ''} aria-pressed="${!cefrActive ? 'true' : 'false'}" class="min-h-[40px] py-2 px-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center ${isBulkActive ? 'opacity-60' : ''} ${!cefrActive ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200'}">الكل</button>
         ${cefrLevelsList.map(lv => {
           const isAct = activeLevels.includes(lv);
-          return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" ${isBulkActive ? 'disabled' : ''} aria-pressed="${isAct ? 'true' : 'false'}" dir="ltr" class="en-text py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isBulkActive ? 'opacity-60' : ''} ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200'}">${lv}</button>`;
+          const arDesc = cefrArLabels[lv] || '';
+          return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" ${isBulkActive ? 'disabled' : ''} aria-pressed="${isAct ? 'true' : 'false'}" class="min-h-[40px] py-2 px-1.5 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap ${isBulkActive ? 'opacity-60' : ''} ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200'}"><span dir="ltr" class="en-text">${lv}</span>${arDesc ? `<span class="opacity-90">${arDesc}</span>` : ''}</button>`;
         }).join('')}
       </div>
 

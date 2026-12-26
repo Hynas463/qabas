@@ -2495,7 +2495,12 @@ function renderSentenceSearchResultsHtml(qRaw) {
     return false;
   });
   if (!list.length) {
-    return `<div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد نتائج مطابقة لـ «${escapeHtml(qRaw)}».</div>`;
+    return `
+      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2.5">
+        <div class="text-xs text-slate-500 font-bold">لا توجد نتائج مطابقة لـ «${escapeHtml(qRaw)}».</div>
+        <button type="button" onclick="clearSentenceGroupSearch()" class="inline-flex items-center justify-center min-h-[36px] px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">✕ مسح البحث</button>
+      </div>
+    `;
   }
   const visible = list.slice(0, 25);
   return `
@@ -2506,8 +2511,33 @@ function renderSentenceSearchResultsHtml(qRaw) {
   `;
 }
 
+function clearSentenceGroupSearch() {
+  sentenceGroupSearch = '';
+  clearTimeout(searchDebounceTimer);
+  const inp = document.getElementById('sentenceGroupSearchInput');
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+  const clearBtn = document.getElementById('btnClearSentenceSearch');
+  if (clearBtn) {
+    clearBtn.classList.add('hidden');
+    clearBtn.classList.remove('flex');
+  }
+  const slot = document.getElementById('sentenceGroupSearchResults');
+  const body = document.getElementById('sentenceGroupsMainBody');
+  if (slot) slot.innerHTML = '';
+  if (body) body.classList.remove('hidden');
+}
+
 function onSentenceGroupSearchInput(val) {
   sentenceGroupSearch = val;
+  const clearBtn = document.getElementById('btnClearSentenceSearch');
+  const hasVal = !!String(val || '').trim();
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !hasVal);
+    clearBtn.classList.toggle('flex', hasVal);
+  }
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => {
     const slot = document.getElementById('sentenceGroupSearchResults');
@@ -2990,7 +3020,10 @@ function renderStudyTopicsView() {
           <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
         </div>
 
-        <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="🔍 ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+        <div class="relative">
+          <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="🔍 ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <button type="button" id="btnClearSentenceSearch" onclick="clearSentenceGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
+        </div>
 
         <div id="sentenceGroupSearchResults">${hasSearch ? renderSentenceSearchResultsHtml(sentenceGroupSearch) : ''}</div>
         <div id="sentenceGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
@@ -3417,7 +3450,7 @@ function renderStudyCard(sec, item, inSession = false) {
       ${kindLabel ? `<div><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span></div>` : ''}
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-1.5 flex-wrap">
-          <span data-cache-dot-id="${escapeAttr(item.id)}" data-cache-dot-text="${escapeAttr(item.en)}" class="inline-block w-2 h-2 rounded-full ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}" title="${cached?'محفوظ محلياً':'غير محفوظ محلياً'}"></span>
+          <span class="qabas-offline-pill inline-flex items-center gap-1" title="${cached?'محفوظ محلياً':'غير محفوظ محلياً'}"><span data-cache-dot-id="${escapeAttr(item.id)}" data-cache-dot-text="${escapeAttr(item.en)}" class="qabas-cache-dot inline-block w-2 h-2 rounded-full ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span><span class="qabas-offline-label text-[10px] font-extrabold text-teal-600 dark:text-teal-400">✓ أوفلاين</span></span>
           ${item.topic ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${escapeHtml(item.topic)}</span>` : ''}
           ${item.pos ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-500">${escapeHtml(item.pos)}</span>` : ''}
           ${item.level ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${escapeHtml(item.level)}</span>` : ''}

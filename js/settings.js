@@ -411,7 +411,7 @@ function renderLearningSettingsSubPage() {
             <div>⚡ انتقال تلقائي في تمثيل الدور</div>
             <div class="qabas-setting-micro">ينتقل تلقائياً للسطر التالي عند تحقيق <span dir="ltr" class="en-text">80%</span> فأعلى في تقييم النطق.</div>
           </div>
-          <button type="button" id="btnToggleDialogueAutoAdvance" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${dlgAutoAdvOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgAutoAdvOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgAutoAdvOn ? 'مفعّل ✓' : 'متوقف'}</button>
+          <button type="button" id="btnToggleDialogueAutoAdvance" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${dlgAutoAdvOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgAutoAdvOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgAutoAdvOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
 
         <!-- بدون لمس في تمثيل الدور (dialogueHandsFree) -->
@@ -420,7 +420,7 @@ function renderLearningSettingsSubPage() {
             <div>🎙️ بدون لمس في تمثيل الدور</div>
             <div class="qabas-setting-micro">يبدأ الاستماع تلقائياً عند دورك مع مؤقّت صمت داخلي (يتطلّب دعم التعرّف الصوتي).</div>
           </div>
-          <button type="button" id="btnToggleDialogueHandsFree" onclick="toggleRoleplayHandsFree()" aria-pressed="${dlgHandsFreeOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgHandsFreeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgHandsFreeOn ? 'مفعّل ✓' : 'متوقف'}</button>
+          <button type="button" id="btnToggleDialogueHandsFree" onclick="toggleRoleplayHandsFree()" aria-pressed="${dlgHandsFreeOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgHandsFreeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgHandsFreeOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
       </section>
     </div>
@@ -496,15 +496,15 @@ function renderSettings() {
           <div class="flex items-center justify-between">
             <span>وضع المظهر</span>
             <div class="flex gap-1.5">
-              <button type="button" onclick="if(settings.theme==='light') toggleTheme(); else render();" class="px-3.5 py-2 rounded-xl ${settings.theme!=='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الداكن 🌙</button>
-              <button type="button" onclick="if(settings.theme!=='light') toggleTheme(); else render();" class="px-3.5 py-2 rounded-xl ${settings.theme==='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الفاتح ☀️</button>
+              <button type="button" onclick="if(settings.theme==='light') toggleTheme(); else render();" aria-pressed="${settings.theme!=='light'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.theme!=='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الداكن 🌙</button>
+              <button type="button" onclick="if(settings.theme!=='light') toggleTheme(); else render();" aria-pressed="${settings.theme==='light'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.theme==='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الفاتح ☀️</button>
             </div>
           </div>
           <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#24324a]">
             <span>حجم الخط الإنجليزي</span>
             <div class="flex gap-1.5">
-              <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
-              <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
+              <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" aria-pressed="${settings.fontSize==='normal'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
+              <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" aria-pressed="${settings.fontSize==='large'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
             </div>
           </div>
         </div>
