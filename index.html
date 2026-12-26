@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="google" content="notranslate" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="قبس: تطبيق تفاعلي لتعلّم اللغة الإنجليزية والتدريب على المراجعة والإملاء والمحادثات دون اتصال." />
   <meta name="theme-color" content="#0b1220" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -18,8 +19,11 @@
   <script>
     try {
       var _qs = JSON.parse(localStorage.getItem('qabas_settings_v3') || '{}');
-      if (_qs && _qs.theme === 'light') document.documentElement.classList.remove('dark');
+      var _isLight = _qs && _qs.theme === 'light';
+      if (_isLight) document.documentElement.classList.remove('dark');
       else document.documentElement.classList.add('dark');
+      var _mt = document.querySelector('meta[name="theme-color"]');
+      if (_mt) _mt.setAttribute('content', _isLight ? '#ffffff' : '#0b1220');
     } catch (e) {}
   </script>
   <!-- Tailwind CSS CDN -->
@@ -73,7 +77,7 @@
 
   <!-- SLIDE-OUT RIGHT DRAWER -->
   <div id="drawerBackdrop" onclick="closeDrawer()" class="gpu-anim fixed inset-0 z-40 bg-black/60 opacity-0 pointer-events-none transition-opacity duration-200"></div>
-  <aside id="sideDrawer" class="gpu-anim fixed top-0 right-0 z-50 h-full w-72 max-w-[85vw] bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-[#24324a] translate-x-full transition-transform duration-200 flex flex-col">
+  <aside id="sideDrawer" role="dialog" aria-modal="true" aria-label="القائمة الجانبية" class="gpu-anim fixed top-0 right-0 z-50 h-full w-72 max-w-[85vw] bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-[#24324a] translate-x-full transition-transform duration-200 flex flex-col">
     <div class="p-4 border-b border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
       <button type="button" id="drawerProfileBtn" onclick="openUserProfileModal()" class="flex items-center gap-3 min-w-0 flex-1 text-right rounded-xl p-1 -m-1 hover:bg-slate-100 dark:hover:bg-[#131c2e] transition" title="تعديل الاسم والصورة">
         <div id="drawerUserAvatar" class="w-11 h-11 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-600 dark:text-teal-400 font-extrabold text-lg flex items-center justify-center overflow-hidden shrink-0">ق</div>
@@ -156,7 +160,7 @@
   </div>
 
   <!-- MODAL OVERLAY -->
-  <div id="modalOverlay" class="hidden fixed inset-0 z-50 bg-black/65 p-3 sm:p-6 flex items-center justify-center overflow-y-auto">
+  <div id="modalOverlay" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/65 p-3 sm:p-6 flex items-center justify-center overflow-y-auto">
     <div id="modalBox" class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] p-4 sm:p-5 space-y-4"></div>
   </div>
 

@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v43';
+const CACHE_NAME = 'qabas-shell-v44';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -206,8 +206,8 @@ self.addEventListener('fetch', (event) => {
         return Response.error();
       });
 
-    if (isLocalHost || isAudioMapRequest(url)) {
-      // Network-first so fresh audio-map & localhost edits load immediately, falling back to cache offline
+    if (isNav || isLocalHost || isAudioMapRequest(url)) {
+      // Network-first for HTML navigations (index.html), audio-map, and localhost edits, falling back to cache offline
       event.respondWith(fetchAndCache().catch(matchFallback));
     } else {
       // Stale-while-revalidate on phone / remote hosting for instant offline-first startup

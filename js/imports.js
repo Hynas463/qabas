@@ -880,7 +880,7 @@ function saveItemModal(sec, id) {
   showToast('تم الحفظ بنجاح ✓');
 }
 
-function closeModal() { imgEd = null; document.getElementById('modalOverlay')?.classList.add('hidden'); }
+function closeModal() { imgEd = null; document.getElementById('modalOverlay')?.classList.add('hidden'); if (typeof syncOverlayInert === 'function') syncOverlayInert(); }
 
 function openAIModal(sec) {
   aiTargetSection = sec;
@@ -2478,8 +2478,32 @@ function handleImportContentPackJson(event) {
   reader.readAsText(f);
 }
 
+function readGrammarLocalJson(key, fallbackVal) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallbackVal;
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : fallbackVal;
+  } catch {
+    return fallbackVal;
+  }
+}
+
 function exportBackupJson() {
-  const payload = { app: APP_NAME, version: APP_VERSION, exportedAt: new Date().toISOString(), items, progressMap, settings, stats, customSessions };
+  const qabas_grammar_progress = readGrammarLocalJson('qabas_grammar_progress', {});
+  const qabas_grammar_placement_v1 = readGrammarLocalJson('qabas_grammar_placement_v1', null);
+  const payload = {
+    app: APP_NAME,
+    version: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    items,
+    progressMap,
+    settings,
+    stats,
+    customSessions,
+    qabas_grammar_progress,
+    qabas_grammar_placement_v1
+  };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = `qabas_backup_${todayIso()}.json`; a.click();
@@ -2491,7 +2515,7 @@ function isFullBackupPayload(p) {
   return !!(p && typeof p === 'object' && !Array.isArray(p) && !isContentPackPayload(p) && p.items && typeof p.items === 'object' && !Array.isArray(p.items));
 }
 
-// Settings -> comprehensive backup restore: items + progressMap + stats + settings + custom sessions (duplicate-safe merge).
+// Settings -> comprehensive backup restore: items + progressMap + stats + settings + custom sessions + grammar progress (duplicate-safe merge).
 function restoreFullBackup(parsed, fileName) {
   const bk = safeDeepClone(parsed.items, {});
   migrateLegacyAcademicItems(bk, false);
@@ -2568,6 +2592,24 @@ function restoreFullBackup(parsed, fileName) {
       }
     });
     persistCustomSessions();
+  }
+  if (parsed.qabas_grammar_progress && typeof parsed.qabas_grammar_progress === 'object' && !Array.isArray(parsed.qabas_grammar_progress)) {
+    const currentGp = readGrammarLocalJson('qabas_grammar_progress', {});
+    const mergedGp = Object.assign({}, currentGp);
+    Object.entries(parsed.qabas_grammar_progress).forEach(([lessonId, entry]) => {
+      if (!lessonId || !entry || typeof entry !== 'object') return;
+      const existing = mergedGp[lessonId];
+      if (!existing || (Number(entry.updatedAt) || 0) >= (Number(existing.updatedAt) || 0)) {
+        mergedGp[lessonId] = entry;
+      }
+    });
+    try { localStorage.setItem('qabas_grammar_progress', JSON.stringify(mergedGp)); } catch {}
+  }
+  if (parsed.qabas_grammar_placement_v1 && typeof parsed.qabas_grammar_placement_v1 === 'object' && !Array.isArray(parsed.qabas_grammar_placement_v1) && parsed.qabas_grammar_placement_v1.level) {
+    const currentPl = readGrammarLocalJson('qabas_grammar_placement_v1', null);
+    if (!currentPl || (Number(parsed.qabas_grammar_placement_v1.updatedAt) || 0) >= (Number(currentPl.updatedAt) || 0)) {
+      try { localStorage.setItem('qabas_grammar_placement_v1', JSON.stringify(parsed.qabas_grammar_placement_v1)); } catch {}
+    }
   }
   persistItems();
   persistProgress();

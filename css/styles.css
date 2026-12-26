@@ -75,7 +75,6 @@ body {
   font-family: 'Inter', sans-serif;
   direction: ltr;
   unicode-bidi: isolate;
-  text-align: left;
 }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -279,7 +278,7 @@ html:not(.dark) .qabas-toggle-track {
   outline-offset: 2px;
 }
 
-/* Dictation compact single-row controls */
+/* Dictation compact single-row controls (wraps cleanly into 2 rows on narrow screens) */
 .dict-controls-row {
   display: flex;
   align-items: center;
@@ -289,6 +288,18 @@ html:not(.dark) .qabas-toggle-track {
 }
 .dict-filter-select {
   max-width: 140px;
+}
+@media (max-width: 640px) {
+  .dict-controls-row {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 6px;
+  }
+  .dict-controls-row .dict-filter-select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 /* Progress bars for Sentence groups & sub-topics */

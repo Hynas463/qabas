@@ -1468,12 +1468,30 @@ function renderAccountView() {
   `;
 }
 
+const BACKGROUND_INERT_IDS = ['topHeader', 'swUpdateBannerSlot', 'pwaInstallBannerSlot', 'mainContent', 'miniAudioPlayer', 'bottomNav'];
+function syncOverlayInert() {
+  const active = isModalOpen() || isDrawerOpen();
+  BACKGROUND_INERT_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.inert = active;
+  });
+}
+function initOverlayInertObserver() {
+  if (typeof MutationObserver === 'undefined') return;
+  const targets = [document.getElementById('modalOverlay'), document.getElementById('sideDrawer')].filter(Boolean);
+  if (!targets.length) return;
+  const obs = new MutationObserver(() => syncOverlayInert());
+  targets.forEach(el => obs.observe(el, { attributes: true, attributeFilter: ['class'] }));
+  syncOverlayInert();
+}
+
 function openDrawer() {
   pushNavOverlayHistory();
   const dr = document.getElementById('sideDrawer');
   const bd = document.getElementById('drawerBackdrop');
   if (dr) dr.classList.remove('translate-x-full');
   if (bd) bd.classList.remove('opacity-0', 'pointer-events-none');
+  syncOverlayInert();
   updateDrawerProfileUi();
   updateFavBadges();
   updateDrawerNewCardsBadge();
@@ -1486,11 +1504,14 @@ function closeDrawer() {
   const bd = document.getElementById('drawerBackdrop');
   if (dr) dr.classList.add('translate-x-full');
   if (bd) bd.classList.add('opacity-0', 'pointer-events-none');
+  syncOverlayInert();
 }
 
 function applyTheme() {
   const isDark = settings.theme !== 'light';
   document.documentElement.classList.toggle('dark', isDark);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0b1220' : '#ffffff');
   const lbl = document.getElementById('drawerThemeLabel');
   const ico = document.getElementById('drawerThemeIcon');
   if (lbl) lbl.textContent = isDark ? 'تبديل إلى الوضع الفاتح' : 'تبديل إلى الوضع الداكن';
@@ -1994,6 +2015,7 @@ function navigate(view, param = null, fromHistory = false) {
   } else if (view === 'offline') {
     checkStorageStatus(false);
   } else if (view === 'settings') {
+    settingsSubPage = (param && typeof param === 'object' && param.subPage) ? param.subPage : null;
     checkStorageStatus(false);
   } else if (view === 'globalReview') {
     stopAutoListen();
@@ -4428,7 +4450,7 @@ function openDialogueGroupFromBtn(el) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function renderDialoguesSection() {
+function renderDialoguesBodyHtml() {
   const filtered = getFilteredDialogues();
   const hasFilter = !!dialogueGroupSearch.trim() || (dialogueLevelFilter && dialogueLevelFilter !== 'ALL');
   const groupsSummary = getDialogueGroupsSummary(filtered);
@@ -4445,14 +4467,14 @@ function renderDialoguesSection() {
     </button>
   `;
 
-  let bodyHtml = '';
   if (hasFilter) {
-    bodyHtml = filtered.length
+    return filtered.length
       ? `<div class="space-y-3">${filtered.map(renderDialogueSummaryCard).join('')}</div>`
       : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات مطابقة.</div>`;
-  } else if (activeDialogueGroup) {
+  }
+  if (activeDialogueGroup) {
     const grpMeta = groupsSummary.find(g => g.id === activeDialogueGroup) || { id: activeDialogueGroup, label: activeDialogueGroup, icon: '🗣️', total: 0, items: [] };
-    bodyHtml = `
+    return `
       <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 flex items-center justify-between gap-2">
         <button type="button" onclick="navBack()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">→ التصنيفات</button>
         <div class="font-extrabold text-sm truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
@@ -4460,22 +4482,32 @@ function renderDialoguesSection() {
       </div>
       ${grpMeta.items.length ? `<div class="space-y-3">${grpMeta.items.map(renderDialogueSummaryCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات في هذا التصنيف بعد.</div>`}
     `;
-  } else {
-    bodyHtml = renderGroupedCardsWithEmptyToggle(groupsSummary, renderGroupCard, {
-      stateKey: 'dialogues',
-      emptyFallbackText: 'لا توجد محادثات بعد.'
-    });
   }
+  return renderGroupedCardsWithEmptyToggle(groupsSummary, renderGroupCard, {
+    stateKey: 'dialogues',
+    emptyFallbackText: 'لا توجد محادثات بعد.'
+  });
+}
+
+function updateDialoguesSearchResults(val) {
+  dialogueGroupSearch = val;
+  const slot = document.getElementById('dialoguesListSlot');
+  if (slot) slot.innerHTML = renderDialoguesBodyHtml();
+  else render();
+}
+
+function renderDialoguesSection() {
+  const bodyHtml = renderDialoguesBodyHtml();
 
   return `
     <div class="space-y-3">
-      <input type="text" value="${escapeAttr(dialogueGroupSearch)}" oninput="dialogueGroupSearch=this.value; render()" placeholder="🔍 ابحث في المحادثات (عنوان / موضوع / نص)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+      <input type="text" id="dialogueSearchInput" name="dialogueSearch" value="${escapeAttr(dialogueGroupSearch)}" oninput="updateDialoguesSearchResults(this.value)" placeholder="🔍 ابحث في المحادثات (عنوان / موضوع / نص)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
         <button type="button" onclick="dialogueLevelFilter='ALL'; render()" class="qabas-filter-chip ${dialogueLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
         ${WORD_LEVELS.map(lv => `<button type="button" onclick="dialogueLevelFilter='${lv}'; render()" class="qabas-filter-chip en-text ${dialogueLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
       </div>
-      ${bodyHtml}
+      <div id="dialoguesListSlot" class="space-y-3">${bodyHtml}</div>
     </div>
   `;
 }
@@ -5067,8 +5099,8 @@ function renderDialogueDetail(id) {
         <div class="en-text font-extrabold text-lg">${escapeHtml(d.title)}</div>
         <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle || '')}</div>
       </div>
-      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        ${tabs.map(([k, lbl]) => `<button onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold border ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
+      <div class="flex flex-wrap gap-1.5 pb-1">
+        ${tabs.map(([k, lbl]) => `<button onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-extrabold border ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
       </div>
       ${body}
     </div>
@@ -6437,6 +6469,43 @@ function resetSelectedStatsCards() {
   showToast(`تم إرجاع ${removedIds.size} بطاقة للدراسة ✓`);
 }
 
+function renderStatsResetListHtml() {
+  const studySections = ['sentences', 'words', 'tenses'];
+  const reviewedEntries = [];
+  studySections.forEach(sec => {
+    (items[sec] || []).forEach(it => {
+      if (progressMap[it.id]) reviewedEntries.push({ sec, item: it, p: progressMap[it.id] });
+    });
+  });
+  const fq = statsResetFilter.trim().toLowerCase();
+  const filteredReviewed = fq
+    ? reviewedEntries.filter(x =>
+        String(x.item.en || '').toLowerCase().includes(fq) ||
+        String(x.item.msa || '').toLowerCase().includes(fq)
+      )
+    : reviewedEntries;
+
+  return filteredReviewed.map(({ sec, item, p }) => {
+    const checked = statsSelectedCards.has(item.id);
+    return `
+      <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#131c2e] cursor-pointer text-xs">
+        <input type="checkbox" ${checked?'checked':''} data-card-id="${escapeAttr(item.id)}" onchange="toggleStatsSelectFromEl(this)" class="accent-teal-500 w-4 h-4 shrink-0" />
+        <div class="min-w-0 flex-1">
+          <div class="en-text font-bold truncate">${escapeHtml(item.en)}</div>
+          <div class="text-[10px] text-slate-400 truncate">${SECTION_META[sec]?.label || sec} • الاستحقاق: ${escapeHtml(formatProgressDue(p))}</div>
+        </div>
+      </label>
+    `;
+  }).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد بطاقات مُراجَعة حالياً.</div>`;
+}
+
+function updateStatsResetSearchResults(val) {
+  statsResetFilter = val;
+  const slot = document.getElementById('statsResetListSlot');
+  if (slot) slot.innerHTML = renderStatsResetListHtml();
+  else render();
+}
+
 function renderStats() {
   const studySections = ['sentences', 'words', 'tenses'];
   const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
@@ -6463,19 +6532,7 @@ function renderStats() {
   const dueNowCount = getDueItems('all').length;
   const dialoguesCount = (items.dialogues || []).length;
 
-  const reviewedEntries = [];
-  studySections.forEach(sec => {
-    (items[sec] || []).forEach(it => {
-      if (progressMap[it.id]) reviewedEntries.push({ sec, item: it, p: progressMap[it.id] });
-    });
-  });
-  const fq = statsResetFilter.trim().toLowerCase();
-  const filteredReviewed = fq
-    ? reviewedEntries.filter(x =>
-        String(x.item.en || '').toLowerCase().includes(fq) ||
-        String(x.item.msa || '').toLowerCase().includes(fq)
-      )
-    : reviewedEntries;
+  const reviewedEntriesCount = studySections.reduce((cnt, sec) => cnt + (items[sec] || []).filter(it => !!progressMap[it.id]).length, 0);
 
   return `
     <div id="statsReadOnlyView" class="space-y-4 animate-fade">
@@ -6562,7 +6619,7 @@ function renderStats() {
           </button>
 
           <details class="rounded-xl bg-white/80 dark:bg-[#0b1220] border border-rose-500/25 p-3 space-y-3">
-            <summary class="text-xs font-extrabold cursor-pointer text-slate-700 dark:text-slate-200">🎯 إرجاع جزئي (${reviewedEntries.length})</summary>
+            <summary class="text-xs font-extrabold cursor-pointer text-slate-700 dark:text-slate-200">🎯 إرجاع جزئي (${reviewedEntriesCount})</summary>
             <div class="pt-2 space-y-3">
               <div class="grid grid-cols-3 gap-2 text-xs font-extrabold">
                 <button type="button" onclick="resetProgressByWindow(1,'آخر ساعة')" class="py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">آخر ساعة</button>
@@ -6574,20 +6631,9 @@ function renderStats() {
                   <span class="text-xs font-bold text-slate-500">تحديد بطاقات</span>
                   <button type="button" onclick="resetSelectedStatsCards()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">إرجاع (${statsSelectedCards.size})</button>
                 </div>
-                <input type="text" value="${escapeAttr(statsResetFilter)}" oninput="statsResetFilter=this.value; render()" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
-                <div class="max-h-52 overflow-y-auto space-y-1.5">
-                  ${filteredReviewed.map(({ sec, item, p }) => {
-                    const checked = statsSelectedCards.has(item.id);
-                    return `
-                      <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#131c2e] cursor-pointer text-xs">
-                        <input type="checkbox" ${checked?'checked':''} data-card-id="${escapeAttr(item.id)}" onchange="toggleStatsSelectFromEl(this)" class="accent-teal-500 w-4 h-4 shrink-0" />
-                        <div class="min-w-0 flex-1">
-                          <div class="en-text font-bold truncate">${escapeHtml(item.en)}</div>
-                          <div class="text-[10px] text-slate-400 truncate">${SECTION_META[sec]?.label || sec} • الاستحقاق: ${escapeHtml(formatProgressDue(p))}</div>
-                        </div>
-                      </label>
-                    `;
-                  }).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد بطاقات مُراجَعة حالياً.</div>`}
+                <input type="text" id="statsResetSearchInput" name="statsResetSearch" value="${escapeAttr(statsResetFilter)}" oninput="updateStatsResetSearchResults(this.value)" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
+                <div id="statsResetListSlot" class="max-h-52 overflow-y-auto space-y-1.5">
+                  ${renderStatsResetListHtml()}
                 </div>
               </div>
             </div>
@@ -6659,12 +6705,10 @@ function dismissPwaInstallBanner() {
 function renderPwaInstallBanner() {
   const slot = document.getElementById('pwaInstallBannerSlot');
   if (!slot) return;
-  const inActiveDrill = (currentView === 'globalReview' && reviewSessionActive) ||
-    (currentView === 'section' && studySession && studySession.active) ||
-    currentView === 'dictation';
+  const isAllowedBannerView = currentView === 'home' || (currentView === 'settings' && !settingsSubPage);
   const canPromptOrIos = !!deferredInstallPrompt || isIosDevice();
 
-  if (isAppRunningStandalone() || isInstallBannerDismissed() || !canPromptOrIos || inActiveDrill) {
+  if (isAppRunningStandalone() || isInstallBannerDismissed() || !canPromptOrIos || !isAllowedBannerView) {
     slot.classList.add('hidden');
     slot.innerHTML = '';
     return;
@@ -6936,6 +6980,7 @@ async function checkPendingSharedJson() {
 window.addEventListener('DOMContentLoaded', () => {
   registerServiceWorker();
   initBackHistoryGuard();
+  initOverlayInertObserver();
   applyTheme();
   updateDrawerProfileUi();
   TTSEngine.init();
