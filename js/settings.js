@@ -238,16 +238,16 @@ function renderLearningSettingsSubPage() {
       <section id="cefrFilterSettingsSection" class="qabas-learning-group p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3 text-xs font-bold">
         <div class="flex items-center justify-between gap-2">
           <div class="qabas-learning-group-title">🎯 مستويات اللغة (CEFR)</div>
-          <span id="cefrActiveSummaryBadge" class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(cefrLabel)}</span>
+          <span id="cefrActiveSummaryBadge" dir="ltr" class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(cefrLabel)}</span>
         </div>
         <div id="cefrFilterButtons" class="grid grid-cols-6 gap-1.5" role="group" aria-label="مستويات اللغة CEFR">
           <button type="button" data-cefr="ALL" onclick="toggleCefrLevelFilter('ALL')" aria-pressed="${cefrAllSelected ? 'true' : 'false'}" class="py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${cefrAllSelected ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">الكل</button>
           ${(typeof CEFR_LEVELS !== 'undefined' ? CEFR_LEVELS : ['A1', 'A2', 'B1', 'B2', 'C1']).map(lv => {
             const isAct = activeCefr.includes(lv);
-            return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" aria-pressed="${isAct ? 'true' : 'false'}" class="en-text py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${lv}</button>`;
+            return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" aria-pressed="${isAct ? 'true' : 'false'}" dir="ltr" class="en-text py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${lv}</button>`;
           }).join('')}
         </div>
-        <div class="qabas-setting-micro">يخصّ هذا الفلتر البطاقات الجديدة والمحتوى الافتراضي فقط، ولا يوقف مراجعة البطاقات المستحقة في FSRS.</div>
+        <div class="qabas-setting-micro">يخصّ هذا الفلتر البطاقات الجديدة والمحتوى الافتراضي فقط، ولا يوقف مراجعة البطاقات المستحقة في التكرار الذكي.</div>
       </section>
 
       <!-- المجموعة 1 — الجرعة والجدولة اليومية -->
@@ -266,7 +266,7 @@ function renderLearningSettingsSubPage() {
               return `
                 <button type="button" data-preset="${p.key}" onclick="applyLearningPreset('${p.key}')" aria-pressed="${isAct ? 'true' : 'false'}" class="qabas-preset-btn ${isAct ? 'is-active' : ''}">
                   <span class="font-extrabold text-xs">${p.label}</span>
-                  <span class="en-text text-[10px] opacity-80">${p.dailyGoal} / ${p.dailyReviewCap} · ${Math.round(p.fsrsRetention * 100)}%</span>
+                  <span dir="ltr" class="en-text text-[10px] opacity-80">${p.dailyGoal} / ${p.dailyReviewCap} · ${Math.round(p.fsrsRetention * 100)}%</span>
                 </button>
               `;
             }).join('')}
@@ -277,13 +277,13 @@ function renderLearningSettingsSubPage() {
         <div class="qabas-setting-row space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span>كثافة الاسترجاع</span>
-            <span class="en-text text-[11px] font-extrabold text-teal-500">${Math.round(retVal * 100)}%</span>
+            <span dir="ltr" class="en-text text-[11px] font-extrabold text-teal-500">${Math.round(retVal * 100)}%</span>
           </div>
           <div class="qabas-setting-micro">يحدّد مدى تكرار البطاقات؛ النسبة الأعلى تعني مراجعة أكثر وثباتاً أقوى.</div>
           <div class="grid grid-cols-4 gap-1.5">
             ${[0.85, 0.90, 0.92, 0.95].map(v => {
               const active = Math.abs(retVal - v) < 0.005;
-              return `<button type="button" onclick="setFsrsRetention(${v})" class="en-text py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${Math.round(v * 100)}%</button>`;
+              return `<button type="button" onclick="setFsrsRetention(${v})" dir="ltr" class="en-text py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${Math.round(v * 100)}%</button>`;
             }).join('')}
           </div>
         </div>
@@ -409,7 +409,7 @@ function renderLearningSettingsSubPage() {
         <div class="qabas-setting-row flex items-center justify-between gap-3">
           <div class="space-y-0.5 min-w-0">
             <div>⚡ انتقال تلقائي في تمثيل الدور</div>
-            <div class="qabas-setting-micro">ينتقل تلقائياً للسطر التالي عند تحقيق 80% فأعلى في تقييم النطق.</div>
+            <div class="qabas-setting-micro">ينتقل تلقائياً للسطر التالي عند تحقيق <span dir="ltr" class="en-text">80%</span> فأعلى في تقييم النطق.</div>
           </div>
           <button type="button" id="btnToggleDialogueAutoAdvance" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${dlgAutoAdvOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgAutoAdvOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgAutoAdvOn ? 'مفعّل ✓' : 'متوقف'}</button>
         </div>

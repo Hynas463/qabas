@@ -31,7 +31,7 @@ function setFsrsRetention(val) {
   persistSettings();
   render();
   const pct = Math.round(num * 100);
-  showToast(`ثبات المراجعة (FSRS): ${pct}% ✓`);
+  showToast(`كثافة التكرار الذكي: ${pct}% ✓`);
 }
 
 function setDailyGoal(val) {
@@ -126,7 +126,7 @@ function toggleIncludeGrammarInReview() {
   }
   render();
   if (typeof showToast === 'function') {
-    showToast(isGrammarInReviewEnabled() ? 'تم إدراج القواعد في المراجعة (FSRS) ✓' : 'تم إيقاف إدراج القواعد في المراجعة');
+    showToast(isGrammarInReviewEnabled() ? 'تم إدراج القواعد في التكرار الذكي ✓' : 'تم إيقاف إدراج القواعد في المراجعة');
   }
 }
 
@@ -1399,20 +1399,20 @@ function renderFluencySprintUI() {
         <div class="text-3xl">⚡</div>
         <div class="space-y-1">
           <div class="font-extrabold text-base">انتهى تحدّي الطلاقة!</div>
-          <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">وضع تدريبي فقط — لم تتأثر جدولة FSRS الأصلية.</div>
+          <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">وضع تدريبي فقط — لم تتأثر جدولة التكرار الذكي.</div>
         </div>
         <div class="grid grid-cols-3 gap-2 text-center">
           <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/25">
             <div class="text-[10px] font-bold text-teal-600 dark:text-teal-300">الدقة</div>
-            <div class="en-text text-lg font-extrabold text-teal-600 dark:text-teal-400 mt-0.5">${st.answered > 0 ? `${acc}%` : '—'}</div>
+            <div dir="ltr" class="en-text text-lg font-extrabold text-teal-600 dark:text-teal-400 mt-0.5">${st.answered > 0 ? `${acc}%` : '—'}</div>
           </div>
           <div class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/25">
             <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300">متوسط السرعة</div>
-            <div class="en-text text-lg font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">${avgSec === '—' ? '—' : `${avgSec}s`}</div>
+            <div dir="ltr" class="en-text text-lg font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">${avgSec === '—' ? '—' : `${avgSec}s`}</div>
           </div>
           <div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a]">
             <div class="text-[10px] font-bold text-slate-500 dark:text-[#94a3b8]">تذكّرت / نسيت</div>
-            <div class="en-text text-lg font-extrabold mt-0.5">${st.remembered} / ${st.forgotten}</div>
+            <div dir="ltr" class="en-text text-lg font-extrabold mt-0.5">${st.remembered} / ${st.forgotten}</div>
           </div>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-2 pt-1">

@@ -677,7 +677,7 @@ function renderPublicArchivePublisherInner() {
       <div class="font-extrabold text-xs sm:text-sm">📦 النشر الانتقائي للأرشيف العام</div>
       <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${preview.counts.total} / ${totalAll} بطاقة</span>
     </div>
-    <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">حدد الأقسام والتصنيفات العامة للنشر داخل <span class="en-text font-bold">packs/</span> (بدون بيانات تقدّم SM-2). ما يُلغى تحديده يبقى خاصاً بك.</div>
+    <div class="text-[11px] leading-relaxed text-slate-500 dark:text-[#94a3b8]">حدد الأقسام والتصنيفات العامة للنشر داخل <span class="en-text font-bold">packs/</span> (بدون بيانات تقدّم المراجعة). ما يُلغى تحديده يبقى خاصاً بك.</div>
     <div class="flex items-center gap-2">
       <button type="button" onclick="setAllPublicArchiveTopics(true)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-bold">تحديد الكل</button>
       <button type="button" onclick="setAllPublicArchiveTopics(false)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-bold">إلغاء الكل</button>
@@ -1410,7 +1410,7 @@ function renderAccountView() {
         <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300">
           ${lastSync ? `آخر مزامنة: ${escapeHtml(lastSync)}${lastSum ? ` (${escapeHtml(lastSum)})` : ''}` : 'لم تتم المزامنة بعد — اضغط «مزامنة الآن».'}
         </div>
-        <div class="text-[10px] text-slate-500 dark:text-[#94a3b8]">تُزامن البطاقات المخصصة وتقدّم <span class="en-text">SM-2</span> فقط؛ تبقى ملفات الصوت <span class="en-text">MP3</span> محلية في جهازك.</div>
+        <div class="text-[10px] text-slate-500 dark:text-[#94a3b8]">تُزامن البطاقات المخصصة وتقدّم المراجعة فقط؛ تبقى ملفات الصوت <span class="en-text">MP3</span> محلية في جهازك.</div>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <button type="button" onclick="runSupabaseCloudSync({silent:false})" ${busy ? 'disabled' : ''} class="py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold ${busy ? 'opacity-60 cursor-wait' : ''}">${busy ? '⏳ جاري المزامنة...' : '☁️ مزامنة الآن'}</button>
@@ -1435,7 +1435,7 @@ function renderAccountView() {
   } else {
     bodyHtml = `
       <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-        ☁️ سجّل دخولك اختيارياً برمز تحقق من <b>6 أرقام</b> لمزامنة البطاقات المخصصة وتقدّم <span class="en-text">SM-2</span> بين أجهزتك. ملفات الصوت <span class="en-text">MP3</span> تبقى محلية في جهازك.
+        ☁️ سجّل دخولك اختيارياً برمز تحقق من <b>6 أرقام</b> لمزامنة البطاقات المخصصة وتقدّم المراجعة بين أجهزتك. ملفات الصوت <span class="en-text">MP3</span> تبقى محلية في جهازك.
       </div>
       <div class="space-y-2 text-xs font-bold">
         <label for="accountEmailInput" class="block text-slate-600 dark:text-slate-300">البريد الإلكتروني</label>
@@ -2438,7 +2438,7 @@ function startAllReview() {
 
 function startSectionReview(sec) {
   if (sec === 'dialogues') {
-    showToast('المحادثات لا تحتوي بطاقات SM-2 مستقلة — راجع مفرداتها من قسمَي الكلمات والجمل.', 3800);
+    navigate('section', 'dialogues');
     return;
   }
   if (!REVIEW_SECS.includes(sec)) return;
@@ -2746,14 +2746,19 @@ function renderReviewSessionPicker() {
   const isLeechFilter = !!(typeof reviewLeechOnly !== 'undefined' && reviewLeechOnly);
   const quick = ['sentences', 'words', 'dialogues', 'tenses'].map(sec => {
     const m = SECTION_META[sec];
-    const cnt = sec === 'dialogues' ? 0 : getDueItems(sec).length;
+    const isDlg = sec === 'dialogues';
+    const cnt = isDlg ? (items.dialogues || []).length : getDueItems(sec).length;
+    const badgeCls = isDlg
+      ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400'
+      : (cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400');
+    const badgeLabel = isDlg ? 'تدرّب' : String(cnt);
     return `
       <button type="button" id="quickReview_${sec}" data-sec="${escapeAttr(sec)}" onclick="startSectionReviewFromBtn(this)" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right flex items-center justify-between gap-2 active:scale-[0.99] transition">
         <div class="flex items-center gap-2 min-w-0">
           <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-lg flex items-center justify-center shrink-0">${m.icon}</span>
           <span class="font-extrabold text-xs sm:text-sm truncate">${escapeHtml(sec === 'tenses' ? 'القواعد' : m.label)}</span>
         </div>
-        <span class="quick-due px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400'}">${cnt}</span>
+        <span class="quick-due px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${badgeCls}">${badgeLabel}</span>
       </button>`;
   }).join('');
   const custom = getSortedCustomSessions().map(s => {
@@ -2800,9 +2805,9 @@ function renderReviewSessionPicker() {
           <button type="button" id="btnFluencySprint" ${unlocked ? 'onclick="startFluencySprint()"' : 'disabled'} class="qabas-fluency-btn w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-right transition ${unlocked ? 'is-ready active:scale-[0.99]' : 'is-locked'}">
             <div class="space-y-0.5 min-w-0">
               <div class="font-extrabold text-xs sm:text-sm">⚡ تحدّي الطلاقة <span class="text-[10px] font-bold opacity-75">(للبطاقات المتقَنة)</span></div>
-              <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">${unlocked ? 'جلسة سريعة من 12 بطاقة مستقرة بمهلة 8 ثوانٍ هادئة (تدريبي)' : `يتفعّل عند إتقان ${minReq} بطاقة — الحالي: ${masteredCount}/${minReq}`}</div>
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">${unlocked ? 'جلسة سريعة من 12 بطاقة مستقرة بمهلة 8 ثوانٍ هادئة (تدريبي)' : `يتفعّل عند إتقان ${minReq} بطاقة — الحالي: <span dir="ltr" class="en-text">${masteredCount}/${minReq}</span>`}</div>
             </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 en-text ${unlocked ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-slate-200/70 dark:bg-[#1c2840] text-slate-500'}">${unlocked ? `${masteredCount} ✓` : `${masteredCount}/${minReq}`}</span>
+            <span dir="ltr" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 en-text ${unlocked ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-slate-200/70 dark:bg-[#1c2840] text-slate-500'}">${unlocked ? `${masteredCount} ✓` : `${masteredCount}/${minReq}`}</span>
           </button>`;
       })()}
 
@@ -2857,9 +2862,9 @@ function renderCefrFilterStatusBarHtml(matchedCount, totalCount, contextLabel = 
     <div id="cefrActiveFilterBar" class="px-3.5 py-2 rounded-2xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-between gap-2 text-[11px] font-bold">
       <div class="min-w-0 truncate text-teal-700 dark:text-teal-300">
         <span>🎯 مستوى:</span>
-        <span class="en-text font-extrabold">${escapeHtml(label)}</span>
+        <span dir="ltr" class="en-text font-extrabold">${escapeHtml(label)}</span>
         ${contextLabel ? `<span class="opacity-85"> • ${escapeHtml(contextLabel)}</span>` : ''}
-        <span class="en-text font-extrabold opacity-90"> (${matchedCount} / ${totalCount})</span>
+        <span dir="ltr" class="en-text font-extrabold opacity-90"> (${matchedCount} / ${totalCount})</span>
       </div>
       <button type="button" id="btnCefrShowAll" onclick="clearCefrLevelFilter()" class="px-2.5 py-1 rounded-lg bg-teal-500 text-slate-950 text-[11px] font-extrabold shrink-0 active:scale-95 transition">إظهار الكل</button>
     </div>
@@ -2870,15 +2875,20 @@ function renderHome() {
   const totalItems = Object.values(items || {}).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
   const allNewCardsTotal = ['sentences', 'words', 'tenses'].reduce((s, k) => s + (items[k] || []).filter(isCardNew).length, 0);
   const allNewCardsMatched = ['sentences', 'words', 'tenses'].reduce((s, k) => s + (items[k] || []).filter(it => isCardNew(it) && itemMatchesCefrFilter(it)).length, 0);
+  const pendingInfo = (totalItems === 0 && typeof getPendingNewCardsInfo === 'function') ? getPendingNewCardsInfo() : null;
+  const availableCardsCount = pendingInfo ? Math.max(0, Number(pendingInfo.pendingItemsAll || pendingInfo.pendingItems) || 0) : 0;
+  const downloadBtnLabel = availableCardsCount > 0
+    ? `✨ تنزيل بطاقات (<span dir="ltr" class="en-text">+${availableCardsCount}</span>)`
+    : '✨ تنزيل بطاقات';
   const emptyStateHtml = totalItems === 0 ? `
       <div id="homeEmptyStateCard" class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 space-y-3">
         <div class="space-y-1">
-          <div class="font-extrabold text-sm sm:text-base">مكتبتك فارغة حالياً (0 بطاقات)</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">ابدأ باستيراد حزمة بطاقات من جهازك أو افتح «بطاقات جديدة» لتنزيل المحتوى المتاح.</div>
+          <div class="font-extrabold text-sm sm:text-base">مكتبتك فارغة حالياً (<span dir="ltr" class="en-text">0</span> بطاقات)</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">ابدأ بتنزيل حزم البطاقات الجاهزة حسب مستواك، أو استورد محتوى من جهازك.</div>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="archiveTab='import'; navigate('archive')" class="py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">📤 استيراد محتوى</button>
-          <button type="button" onclick="openNewCardsView()" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold active:scale-95 transition">✨ بطاقات جديدة</button>
+        <div class="flex flex-col sm:grid sm:grid-cols-2 gap-2">
+          <button type="button" id="btnHomeEmptyDownload" onclick="openNewCardsView()" class="w-full py-3 px-4 rounded-xl bg-teal-500 text-slate-950 text-xs sm:text-sm font-extrabold active:scale-95 transition">${downloadBtnLabel}</button>
+          <button type="button" id="btnHomeEmptyImport" onclick="archiveTab='import'; navigate('archive')" class="w-full py-2.5 px-3 rounded-xl bg-slate-100/80 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300 text-xs font-bold active:scale-95 transition">📤 استيراد محتوى</button>
         </div>
       </div>
   ` : '';
@@ -2893,7 +2903,7 @@ function renderHome() {
         <div class="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-500/30 text-2xl flex items-center justify-center shrink-0">🔥</div>
       </div>
       ${emptyStateHtml}
-      ${renderCefrFilterStatusBarHtml(allNewCardsMatched, allNewCardsTotal, 'بطاقات جديدة')}
+      ${totalItems > 0 ? renderCefrFilterStatusBarHtml(allNewCardsMatched, allNewCardsTotal, 'بطاقات جديدة') : ''}
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${Object.entries(SECTION_META).map(([key, m]) => {
@@ -2979,7 +2989,12 @@ function renderSection() {
         <button type="button" data-hscroll-dir="next" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليسار">‹</button>
       </div>
       <div id="studyCardsContainer" class="space-y-3">
-        ${visible.map(it => renderStudyCard(currentSection, it)).join('')}
+        ${visible.length
+          ? visible.map(it => renderStudyCard(currentSection, it)).join('')
+          : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
+              <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${(items[currentSection] || []).length === 0 ? 'لا توجد بطاقات في هذا القسم بعد.' : 'لا توجد بطاقات مطابقة للتصفية الحالية.'}</div>
+              <button type="button" data-open-new-cards-cta="1" onclick="openNewCardsView()" class="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">✨ تنزيل الحزم من «بطاقات جديدة»</button>
+            </div>`}
         ${remaining > 0 ? `<button onclick="studyRenderLimit+=${PAGE_SIZE}; updateStudyCardsOnly()" class="w-full py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
       </div>
     </div>
@@ -3476,7 +3491,10 @@ function renderGroupedCardsWithEmptyToggle(entries, renderCardFn, opts = {}) {
   return `
     ${pop.length
       ? `<div class="${gridClass}">${pop.map(renderCardFn).join('')}</div>`
-      : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">${escapeHtml(emptyFallbackText)}</div>`}
+      : `<div id="sectionEmptyStateCard" class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(emptyFallbackText)}</div>
+          <button type="button" data-open-new-cards-cta="1" onclick="openNewCardsView()" class="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">✨ تنزيل الحزم من «بطاقات جديدة»</button>
+        </div>`}
     ${empty.length ? `
       <button type="button" data-empty-toggle="${escapeAttr(stateKey)}" onclick="toggleEmptyGroupsSection(this.dataset.emptyToggle)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
         <span>فئات فارغة (${empty.length})</span>
@@ -3665,7 +3683,7 @@ function renderStudyTopicsView() {
       } else {
         mainBodyHtml = renderGroupedCardsWithEmptyToggle(levelsSummary, renderWordLevelCard, {
           stateKey: 'words',
-          emptyFallbackText: 'لا توجد كلمات مطابقة للتصفية الحالية.'
+          emptyFallbackText: allRawList.length === 0 ? 'لا توجد كلمات بعد.' : 'لا توجد كلمات مطابقة للتصفية الحالية.'
         });
       }
     } else {
@@ -3714,7 +3732,7 @@ function renderStudyTopicsView() {
       } else {
         mainBodyHtml = renderGroupedCardsWithEmptyToggle(groupsSummary, renderWordGroupCard, {
           stateKey: 'words',
-          emptyFallbackText: 'لا توجد كلمات مطابقة للتصفية الحالية.'
+          emptyFallbackText: allRawList.length === 0 ? 'لا توجد كلمات بعد.' : 'لا توجد كلمات مطابقة للتصفية الحالية.'
         });
       }
     }
@@ -3766,7 +3784,10 @@ function renderStudyTopicsView() {
       </div>
 
       ${!allList.length ? `
-        <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-sm text-slate-500 font-bold">لا توجد بطاقات في هذا القسم بعد.</div>
+        <div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
+          <div class="text-sm text-slate-500 dark:text-[#94a3b8] font-bold">لا توجد بطاقات في هذا القسم بعد.</div>
+          <button type="button" data-open-new-cards-cta="1" onclick="openNewCardsView()" class="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">✨ تنزيل الحزم من «بطاقات جديدة»</button>
+        </div>
       ` : `
         ${topicsSummary.length > 1 ? `
           <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 flex items-center justify-between gap-3">

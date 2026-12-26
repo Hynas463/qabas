@@ -450,7 +450,7 @@ function renderDictationTab() {
         <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
           <div class="text-3xl">✍️</div>
           <div class="font-extrabold text-base">${scopeMode === 'review' ? 'لا توجد بطاقات مراجعة في هذا الفلتر بعد' : 'لا توجد بطاقات مطابقة لهذا الفلتر'}</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">${scopeMode === 'review' ? 'أنت في وضع «بطاقات المراجعة فقط». يمكنك التبديل إلى «الكل (شامل)» للتدرب فوراً دون المساس بمواعيد SM-2، أو دراسة بطاقات جديدة أولاً.' : 'أضف بطاقات لهذا القسم أو اختر جلسة أخرى.'}</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">${scopeMode === 'review' ? 'أنت في وضع «بطاقات المراجعة فقط». يمكنك التبديل إلى «الكل (شامل)» للتدرب فوراً دون المساس بمواعيد المراجعة، أو دراسة بطاقات جديدة أولاً.' : 'أضف بطاقات لهذا القسم أو اختر جلسة أخرى.'}</div>
           <div class="flex items-center justify-center flex-wrap gap-2">
             ${scopeMode === 'review' && allPoolCount > 0 ? `<button type="button" data-dict-scope="all" onclick="selectDictScopeModeFromBtn(this)" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">📚 التبديل إلى «الكل (شامل)» (${allPoolCount})</button>` : ''}
             <button type="button" onclick="navigate('home')" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-extrabold">📖 الذهاب لتبويب الدراسة</button>
@@ -467,7 +467,7 @@ function renderDictationTab() {
         <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
           <div class="text-3xl">🏆</div>
           <div class="font-extrabold text-base">أنهيت جلسة الإملاء بنجاح!</div>
-          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">أصبت في ${dictState.correctCount} من أصل ${dictState.answeredCount} محاولة • لم تتأثر مواعيد SM-2.</div>
+          <div class="text-xs text-slate-500 dark:text-[#94a3b8]">أصبت في ${dictState.correctCount} من أصل ${dictState.answeredCount} محاولة • لم تتأثر مواعيد المراجعة.</div>
           <button type="button" onclick="startDictationSession(dictState.filter, dictState.level, true)" class="px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">🔄 جولة إملاء جديدة</button>
         </div>
       </div>

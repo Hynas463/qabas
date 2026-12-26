@@ -229,12 +229,15 @@ function updateDrawerNewCardsBadge() {
     prefetchPendingPackLevelCounts(updatesState.catalog.packs);
   }
   if (info.hasUpdate) {
+    badge.dir = 'ltr';
     badge.textContent = info.pendingItems > 0 ? `+${info.pendingItems}` : (cefrActive ? '0' : 'جديد');
     badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 bg-teal-500 text-slate-950';
   } else if (info.totalPacks > 0 && updatesState.lastCheckedAt) {
+    badge.removeAttribute('dir');
     badge.textContent = 'محدّث';
     badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
   } else {
+    badge.removeAttribute('dir');
     badge.textContent = '';
     badge.className = 'hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0';
   }
@@ -256,7 +259,7 @@ function updateDrawerNewCardsBadge() {
           });
         });
       }
-      filterMeta.innerHTML = `<span class="truncate">المستوى: <span class="en-text font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(label)}</span> <span class="en-text">(${matchedCnt} / ${totalCnt})</span></span><button type="button" id="btnDrawerCefrShowAll" onclick="clearCefrLevelFilter()" class="text-teal-600 dark:text-teal-400 font-extrabold hover:underline shrink-0">إظهار الكل</button>`;
+      filterMeta.innerHTML = `<span class="truncate">المستوى: <span dir="ltr" class="en-text font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(label)}</span> <span dir="ltr" class="en-text">(${matchedCnt} / ${totalCnt})</span></span><button type="button" id="btnDrawerCefrShowAll" onclick="clearCefrLevelFilter()" class="text-teal-600 dark:text-teal-400 font-extrabold hover:underline shrink-0">إظهار الكل</button>`;
       filterMeta.classList.remove('hidden');
     } else {
       filterMeta.innerHTML = '';
@@ -607,7 +610,12 @@ async function checkUpdatesAndPacks(silentAuto = false) {
     updatesState.checking = false;
     updateDrawerNewCardsBadge();
     if (typeof updateAboutUpdateControlsDom === 'function') updateAboutUpdateControlsDom();
-    if (currentView === 'newCards') render();
+    if (currentView === 'newCards') {
+      render();
+    } else if (currentView === 'home') {
+      const totalLocal = Object.values(items || {}).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
+      if (totalLocal === 0) render();
+    }
   }
 }
 
@@ -621,6 +629,36 @@ let bulkSplitDownloadState = {
   failed: 0,
   currentTitle: ''
 };
+
+function isSplitPackAudioSaved(packId, accent) {
+  const entry = installedPacks && installedPacks[packId];
+  if (!entry || typeof entry !== 'object') return false;
+  const key = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  return !!(entry.audioOffline && entry.audioOffline[key] === true);
+}
+
+function markSplitPackAudioSaved(packId, accent) {
+  if (!packId || typeof installedPacks !== 'object' || !installedPacks) return;
+  const key = (accent === 'en-GB' || accent === 'en-US') ? accent : 'en-GB';
+  const prev = installedPacks[packId];
+  const entry = (prev && typeof prev === 'object')
+    ? prev
+    : { version: typeof prev === 'string' ? prev : '1.0.0' };
+  if (!entry.audioOffline || typeof entry.audioOffline !== 'object') {
+    entry.audioOffline = {};
+  }
+  entry.audioOffline[key] = true;
+  installedPacks[packId] = entry;
+  if (typeof persistInstalledPacks === 'function') persistInstalledPacks();
+}
+
+function openSectionFromInstalledPack(sec) {
+  const valid = ['sentences', 'words', 'tenses', 'dialogues'];
+  const target = valid.includes(sec) ? sec : 'sentences';
+  if (typeof navigate === 'function') {
+    navigate('section', target);
+  }
+}
 
 function openNewCardsView() {
   if (typeof closeDrawer === 'function') closeDrawer();
@@ -828,12 +866,18 @@ async function downloadAudioForSplitPack(packId) {
       level: pack.level
     });
     await refreshDialectAudioMissingStatus(true);
-    if (audioRes?.added > 0) {
-      showToast(`تم حفظ ${audioRes.added} صوت أوفلاين لـ ${getSplitPackDisplayTitle(pack)} (${activeAccent}) ✓`, 3800);
-    } else if (audioRes?.failed > 0) {
-      showToast(`تعذّر تنزيل ${audioRes.failed} ملف صوتي`, 3400);
+    const audioFailed = Math.max(0, Number(audioRes?.failed) || 0);
+    if (audioRes?.ok === false) {
+      showToast('تعذّر تنزيل صوتيات الحزمة', 3400);
+    } else if (audioFailed > 0) {
+      showToast(`تعذّر تنزيل ${audioFailed} ملف صوتي`, 3400);
     } else {
-      showToast(`صوتيات ${getSplitPackDisplayTitle(pack)} محفوظة بالفعل ✓`);
+      markSplitPackAudioSaved(pack.id, activeAccent);
+      if (audioRes?.added > 0) {
+        showToast(`تم حفظ ${audioRes.added} صوت أوفلاين لـ ${getSplitPackDisplayTitle(pack)} (${activeAccent}) ✓`, 3800);
+      } else {
+        showToast(`صوتيات ${getSplitPackDisplayTitle(pack)} محفوظة بالفعل ✓`);
+      }
     }
   } catch {
     showToast('تعذّر تنزيل صوتيات الحزمة');
@@ -902,6 +946,10 @@ function renderNewCardsView() {
   const useSplit = splitPacks.length > 0;
   const activeLevels = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels() : [];
   const cefrActive = activeLevels.length > 0;
+  const cefrLabel = typeof getCefrFilterLabel === 'function' ? getCefrFilterLabel(activeLevels) : activeLevels.join(' / ');
+  const cefrLevelsList = (typeof CEFR_LEVELS !== 'undefined' && Array.isArray(CEFR_LEVELS))
+    ? CEFR_LEVELS
+    : ['A1', 'A2', 'B1', 'B2', 'C1'];
   const info = getPendingNewCardsInfo();
   const activeAccent = (settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB';
   const isBulkActive = !!bulkSplitDownloadState.active;
@@ -913,6 +961,9 @@ function renderNewCardsView() {
     { key: 'tenses', label: 'القواعد' },
     { key: 'dialogues', label: 'المحادثات' }
   ];
+  const activeSecLabel = newCardsSectionFilter !== 'all'
+    ? (filterChips.find(c => c.key === newCardsSectionFilter)?.label || '')
+    : '';
 
   const filtered = useSplit ? getVisibleSplitPacks() : [];
   const pendingVisiblePacks = filtered.filter(sp => getPackInstallState(sp).code !== 'up_to_date');
@@ -929,7 +980,7 @@ function renderNewCardsView() {
       bulkActionHtml = `
         <div id="bulkDownloadProgress" class="pt-1 space-y-1.5">
           <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-teal-600 dark:text-teal-400">
-            <span class="shrink-0">⏳ جارٍ التنزيل: ${bulkSplitDownloadState.current} / ${bulkSplitDownloadState.total}</span>
+            <span class="shrink-0">⏳ جارٍ التنزيل: <span dir="ltr" class="en-text">${bulkSplitDownloadState.current} / ${bulkSplitDownloadState.total}</span></span>
             <span class="truncate text-slate-500 dark:text-[#94a3b8]">${escapeHtml(bulkSplitDownloadState.currentTitle)}</span>
           </div>
           <div class="w-full rounded-full bg-slate-200 dark:bg-[#1c2840] overflow-hidden" style="height:6px">
@@ -941,13 +992,21 @@ function renderNewCardsView() {
       const bulkDisabled = !!(updatesState.checking || updatesState.downloadingPackId);
       bulkActionHtml = `
         <button type="button" id="btnBulkDownloadPacks" onclick="downloadVisibleSplitPacks()" ${bulkDisabled ? 'disabled' : ''} class="w-full py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${bulkDisabled ? 'opacity-70' : ''}">
-          ⬇️ ${bulkBtnLabel} (${pendingVisiblePacks.length} حزمة • ~${pendingApproxKb} KB)
+          ⬇️ ${bulkBtnLabel} (${pendingVisiblePacks.length} حزمة • <span dir="ltr" class="en-text">~${pendingApproxKb} KB</span>)
         </button>
       `;
     } else if (filtered.length > 0) {
+      let doneMsgHtml = '✓ تم تنزيل جميع الحزم';
+      if (cefrActive && activeSecLabel) {
+        doneMsgHtml = `✓ تم تنزيل حزم ${escapeHtml(activeSecLabel)} <span dir="ltr" class="en-text">${escapeHtml(cefrLabel)}</span>`;
+      } else if (cefrActive) {
+        doneMsgHtml = `✓ تم تنزيل حزم <span dir="ltr" class="en-text">${escapeHtml(cefrLabel)}</span>`;
+      } else if (activeSecLabel) {
+        doneMsgHtml = `✓ تم تنزيل حزم ${escapeHtml(activeSecLabel)}`;
+      }
       bulkActionHtml = `
         <div id="bulkDownloadAllUpToDate" class="py-1.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 text-center">
-          ✓ كل الحزم محدّثة
+          ${doneMsgHtml}
         </div>
       `;
     }
@@ -976,23 +1035,26 @@ function renderNewCardsView() {
             const meta = SECTION_META?.[sp.section] || { icon: '📦', label: sp.section };
             const isBusy = updatesState.downloadingPackId === sp.id;
             const isAudioBusy = downloadingSplitAudioPackId === sp.id;
+            const isAudioSaved = st.code === 'up_to_date' && isSplitPackAudioSaved(sp.id, activeAccent);
             const statusCls = st.code === 'up_to_date'
               ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
               : st.code === 'update_available'
                 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
                 : 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30';
+            const badgeText = st.code === 'up_to_date' ? '✓ منزّلة' : st.label;
             const btnLabel = isBusy
               ? '⏳ جارٍ التنزيل...'
-              : st.code === 'up_to_date'
-                ? '✓ منزّلة'
-                : st.code === 'update_available'
-                  ? '🔄 تحديث الحزمة'
-                  : '⬇️ تنزيل الحزمة';
-            const btnCls = st.code === 'up_to_date'
-              ? 'py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-emerald-600 dark:text-emerald-400 text-xs font-extrabold border border-emerald-500/25'
-              : 'py-2 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.98] transition';
+              : st.code === 'update_available'
+                ? '🔄 تحديث الحزمة'
+                : '⬇️ تنزيل الحزمة';
             const feedback = updatesState.packFeedback[sp.id] || '';
-            const packBtnDisabled = isBusy || isBulkActive || st.code === 'up_to_date';
+            const packBtnDisabled = isBusy || isBulkActive;
+            const audioBtnCls = isAudioSaved
+              ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+              : 'bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200 active:scale-[0.98]';
+            const audioBtnLabel = isAudioBusy
+              ? '⏳ صوت...'
+              : (isAudioSaved ? '✓ الصوت محفوظ أوفلاين' : '🔊 صوت أوفلاين');
             return `
               <article data-split-pack-id="${escapeAttr(sp.id)}" data-pack-state="${escapeAttr(st.code)}" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
@@ -1001,27 +1063,31 @@ function renderNewCardsView() {
                     <div class="min-w-0">
                       <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="font-extrabold text-sm truncate">${escapeHtml(meta.label)}</span>
-                        <span class="en-text px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(sp.level)}</span>
+                        <span dir="ltr" class="en-text px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(sp.level)}</span>
                       </div>
                       <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] mt-0.5">
                         <span>${sp.itemCount} بطاقة</span>
                         <span class="mx-1">•</span>
-                        <span class="en-text">${escapeHtml(formatPackSizeKb(sp.sizeBytes))}</span>
+                        <span dir="ltr" class="en-text">${escapeHtml(formatPackSizeKb(sp.sizeBytes))}</span>
                       </div>
                     </div>
                   </div>
-                  <span data-pack-status-badge="${escapeAttr(sp.id)}" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${statusCls}">${escapeHtml(st.label)}</span>
+                  <span data-pack-status-badge="${escapeAttr(sp.id)}" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${statusCls}">${escapeHtml(badgeText)}</span>
                 </div>
 
-                <div class="flex items-center gap-2">
-                  <button type="button" data-download-pack="${escapeAttr(sp.id)}" onclick="downloadAndInstallSplitPack('${escapeAttr(sp.id)}')" ${packBtnDisabled ? 'disabled' : ''} class="flex-1 ${btnCls} ${isBusy || (isBulkActive && st.code !== 'up_to_date') ? 'opacity-70' : ''}">
-                    ${btnLabel}
-                  </button>
+                <div class="flex items-center flex-wrap gap-2">
                   ${st.code === 'up_to_date' ? `
-                    <button type="button" data-download-pack-audio="${escapeAttr(sp.id)}" onclick="downloadAudioForSplitPack('${escapeAttr(sp.id)}')" ${isAudioBusy || dialectAudioDownloading ? 'disabled' : ''} class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold text-slate-700 dark:text-slate-200 shrink-0 active:scale-[0.98] transition ${isAudioBusy ? 'opacity-70' : ''}" title="تنزيل صوتيات هذه الحزمة للأوفلاين (${escapeAttr(activeAccent)})">
-                      ${isAudioBusy ? '⏳ صوت...' : '🔊 صوت أوفلاين'}
+                    <button type="button" data-start-pack-study="${escapeAttr(sp.id)}" data-pack-section="${escapeAttr(sp.section)}" onclick="openSectionFromInstalledPack('${escapeAttr(sp.section)}')" class="flex-1 min-w-[130px] py-2 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.98] transition">
+                      📖 ابدأ الدراسة الآن
                     </button>
-                  ` : ''}
+                    <button type="button" data-download-pack-audio="${escapeAttr(sp.id)}" data-pack-audio-saved="${isAudioSaved ? 'true' : 'false'}" onclick="downloadAudioForSplitPack('${escapeAttr(sp.id)}')" ${isAudioSaved || isAudioBusy || dialectAudioDownloading ? 'disabled' : ''} class="py-2 px-3 rounded-xl text-[11px] font-extrabold shrink-0 transition ${audioBtnCls} ${isAudioBusy ? 'opacity-70' : ''}" title="${isAudioSaved ? `الصوت محفوظ أوفلاين (${escapeAttr(activeAccent)})` : `تنزيل صوتيات هذه الحزمة للأوفلاين (${escapeAttr(activeAccent)})`}">
+                      ${audioBtnLabel}
+                    </button>
+                  ` : `
+                    <button type="button" data-download-pack="${escapeAttr(sp.id)}" onclick="downloadAndInstallSplitPack('${escapeAttr(sp.id)}')" ${packBtnDisabled ? 'disabled' : ''} class="flex-1 py-2 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.98] transition ${isBusy || isBulkActive ? 'opacity-70' : ''}">
+                      ${btnLabel}
+                    </button>
+                  `}
                 </div>
 
                 ${feedback ? `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">${escapeHtml(feedback)}</div>` : ''}
@@ -1047,13 +1113,19 @@ function renderNewCardsView() {
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <div class="font-extrabold text-sm truncate">${escapeHtml(p.title)}</div>
-                  <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">${p.itemCount} بطاقة • <span class="en-text">v${escapeHtml(p.version)}</span></div>
+                  <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">${p.itemCount} بطاقة • <span dir="ltr" class="en-text">v${escapeHtml(p.version)}</span></div>
                 </div>
-                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${statusCls}">${escapeHtml(st.label)}</span>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${statusCls}">${escapeHtml(st.code === 'up_to_date' ? '✓ منزّلة' : st.label)}</span>
               </div>
-              <button type="button" onclick="downloadAndInstallPack('${escapeAttr(p.id)}')" ${isBusy || st.code === 'up_to_date' ? 'disabled' : ''} class="w-full py-2.5 px-3 rounded-xl ${st.code === 'up_to_date' ? 'bg-slate-100 dark:bg-[#1c2840] text-emerald-600 dark:text-emerald-400' : 'bg-teal-500 text-slate-950'} text-xs font-extrabold active:scale-[0.99] transition">
-                ${isBusy ? '⏳ جارٍ التنزيل...' : (st.code === 'up_to_date' ? '✓ منزّلة' : '⬇️ تنزيل الحزمة')}
-              </button>
+              ${st.code === 'up_to_date' ? `
+                <button type="button" onclick="navigate('home')" class="w-full py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition">
+                  📖 ابدأ الدراسة الآن
+                </button>
+              ` : `
+                <button type="button" onclick="downloadAndInstallPack('${escapeAttr(p.id)}')" ${isBusy ? 'disabled' : ''} class="w-full py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${isBusy ? 'opacity-70' : ''}">
+                  ${isBusy ? '⏳ جارٍ التنزيل...' : '⬇️ تنزيل الحزمة'}
+                </button>
+              `}
             </article>
           `;
         }).join('')}
@@ -1087,6 +1159,14 @@ function renderNewCardsView() {
         ${updatesState.offlineNotice ? `<div class="text-[11px] font-bold text-amber-600 dark:text-amber-400">${escapeHtml(updatesState.offlineNotice)}</div>` : ''}
         ${updatesState.errorNotice ? `<div class="text-[11px] font-bold text-rose-500">${escapeHtml(updatesState.errorNotice)}</div>` : ''}
       </section>
+
+      <div id="newCardsCefrBar" class="grid grid-cols-6 gap-1.5" role="group" aria-label="تصفية حسب المستوى">
+        <button type="button" data-cefr="ALL" onclick="toggleCefrLevelFilter('ALL')" ${isBulkActive ? 'disabled' : ''} aria-pressed="${!cefrActive ? 'true' : 'false'}" class="py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isBulkActive ? 'opacity-60' : ''} ${!cefrActive ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200'}">الكل</button>
+        ${cefrLevelsList.map(lv => {
+          const isAct = activeLevels.includes(lv);
+          return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" ${isBulkActive ? 'disabled' : ''} aria-pressed="${isAct ? 'true' : 'false'}" dir="ltr" class="en-text py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isBulkActive ? 'opacity-60' : ''} ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-700 dark:text-slate-200'}">${lv}</button>`;
+        }).join('')}
+      </div>
 
       ${cefrActive ? renderCefrFilterStatusBarHtml(info.pendingItems, info.pendingItemsAll, 'بطاقات جديدة') : ''}
 
