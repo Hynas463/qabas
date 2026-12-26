@@ -1465,6 +1465,9 @@ function openDrawer() {
   updateDrawerProfileUi();
   updateFavBadges();
   updateDrawerNewCardsBadge();
+  if (navigator.onLine && !updatesState.checking && !updatesState.lastCheckedAt) {
+    checkUpdatesAndPacks(true);
+  }
 }
 function closeDrawer() {
   const dr = document.getElementById('sideDrawer');
@@ -5086,14 +5089,30 @@ let dialectAudioMissingCount = 0;
 
 function getPendingNewCardsInfo() {
   const packs = Array.isArray(updatesState?.catalog?.packs) ? updatesState.catalog.packs : [];
+  const localTotal = (typeof PUBLIC_ARCHIVE_SECTIONS !== 'undefined' && Array.isArray(PUBLIC_ARCHIVE_SECTIONS))
+    ? PUBLIC_ARCHIVE_SECTIONS.reduce((acc, s) => acc + ((items?.[s] || []).length), 0)
+    : 0;
   let pendingPacks = 0;
   let pendingItems = 0;
   packs.forEach(p => {
     const st = getPackInstallState(p);
-    if (st.code !== 'up_to_date') {
+    if (st.code === 'up_to_date') return;
+    const remoteCount = Math.max(0, Number(p.itemCount) || 0);
+    if (st.code === 'update_available') {
+      const entry = installedPacks && installedPacks[p.id];
+      const prevCount = (entry && typeof entry === 'object') ? Math.max(0, Number(entry.itemCount) || 0) : 0;
+      const baseline = Math.max(prevCount, p.id === 'public-pack' ? localTotal : 0);
       pendingPacks += 1;
-      pendingItems += Math.max(0, Number(p.itemCount) || 0);
+      pendingItems += Math.max(0, remoteCount - baseline);
+      return;
     }
+    if (p.id === 'public-pack' && remoteCount > 0 && localTotal >= remoteCount) {
+      return;
+    }
+    pendingPacks += 1;
+    pendingItems += (p.id === 'public-pack' && localTotal > 0)
+      ? Math.max(0, remoteCount - localTotal)
+      : remoteCount;
   });
   return { totalPacks: packs.length, pendingPacks, pendingItems, hasUpdate: pendingPacks > 0 };
 }
@@ -5274,6 +5293,7 @@ async function fetchNewCardsFromDrawer() {
         installedPacks[pack.id] = {
           version: pack.version,
           title: pack.title,
+          itemCount: Math.max(0, Number(pack.itemCount) || 0),
           installedAt: new Date().toISOString()
         };
         installedAny = true;
@@ -5561,6 +5581,7 @@ async function downloadAndInstallPack(packId) {
     installedPacks[pack.id] = {
       version: pack.version,
       title: pack.title,
+      itemCount: Math.max(0, Number(pack.itemCount) || 0),
       installedAt: new Date().toISOString()
     };
     persistInstalledPacks();
@@ -5572,6 +5593,7 @@ async function downloadAndInstallPack(packId) {
   } finally {
     clearTimeout(timer);
     updatesState.downloadingPackId = '';
+    updateDrawerNewCardsBadge();
     if (currentView === 'settings') render();
   }
 }
@@ -6781,6 +6803,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initFileLaunchHandler();
   checkPendingSharedJson();
   checkAutoImports();
+  if (navigator.onLine) checkUpdatesAndPacks(true);
 });
 
 /*************************************************************************
