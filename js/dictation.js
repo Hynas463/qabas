@@ -598,7 +598,7 @@ function renderDictationTab() {
             ${kindLabel ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span>` : ''}
           </div>
           <div class="flex items-center gap-1.5">
-            <button type="button" onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">${speechRate}x</button>
+            <button type="button" onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
             <button type="button" id="dictSpeakBtn" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
           </div>
         </div>

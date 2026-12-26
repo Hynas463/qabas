@@ -42,6 +42,45 @@ function setDailyGoal(val) {
   showToast(`الهدف اليومي: ${num} بطاقة ✓`);
 }
 
+function setDailyReviewCap(val) {
+  const num = Math.max(5, Math.min(200, Math.round(Number(val) || 40)));
+  settings.dailyReviewCap = num;
+  persistSettings();
+  render();
+  showToast(`الحد الأقصى للمراجعة اليومية: ${num} بطاقة ✓`);
+}
+
+function isContextualClozeEnabled() {
+  return !(typeof settings !== 'undefined' && settings && settings.contextualCloze === false);
+}
+
+function toggleContextualCloze() {
+  if (typeof settings !== 'undefined' && settings) {
+    settings.contextualCloze = !isContextualClozeEnabled();
+    if (typeof persistSettings === 'function') persistSettings();
+  }
+  resetReviewCardTransientState();
+  render();
+  if (typeof showToast === 'function') {
+    showToast(isContextualClozeEnabled() ? 'الكلمات داخل جمل: مفعّل ✓' : 'الكلمات داخل جمل: متوقف');
+  }
+}
+
+function isLeechesClinicEnabled() {
+  return !(typeof settings !== 'undefined' && settings && settings.leechesClinic === false);
+}
+
+function toggleLeechesClinic() {
+  if (typeof settings !== 'undefined' && settings) {
+    settings.leechesClinic = !isLeechesClinicEnabled();
+    if (typeof persistSettings === 'function') persistSettings();
+  }
+  render();
+  if (typeof showToast === 'function') {
+    showToast(isLeechesClinicEnabled() ? 'عيادة البطاقات الصعبة: مفعّلة ✓' : 'عيادة البطاقات الصعبة: متوقفة');
+  }
+}
+
 let reviewDirection = (() => {
   try {
     return localStorage.getItem(LS_KEYS.reviewDirection) === 'ar-en' ? 'ar-en' : 'en-ar';
@@ -812,7 +851,6 @@ function stopAutoListen() {
  * 12. REVIEW UI (SM-2 + AUTO-LISTEN)
  *************************************************************************/
 function renderReviewUI(scope) {
-  const grammarInReviewOn = isGrammarInReviewEnabled();
   if (!reviewQueue.length) {
     return `
       <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
@@ -820,7 +858,7 @@ function renderReviewUI(scope) {
         <div class="font-extrabold text-base">لا توجد بطاقات مستحقة حالياً!</div>
         <div class="text-xs text-slate-500">أحسنت — عد لاحقاً لمواصلة المراجعة المتباعدة.</div>
         <div class="flex flex-wrap items-center justify-center gap-2">
-          <button type="button" id="btnToggleGrammarReview" onclick="toggleIncludeGrammarInReview()" aria-pressed="${grammarInReviewOn ? 'true' : 'false'}" class="px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition ${grammarInReviewOn ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="إدراج دروس القواعد ضمن المراجعة المتباعدة (FSRS)">📐 إدراج القواعد: ${grammarInReviewOn ? 'مفعّل' : 'مطفأ'}</button>
+          <button type="button" onclick="navigate('settings', { subPage: 'learning' })" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-[#24324a] text-xs font-extrabold">⚙️ نظام التعلّم</button>
           <button type="button" onclick="exitReviewSession()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار جلسة أخرى</button>
         </div>
       </div>
@@ -845,15 +883,17 @@ function renderReviewUI(scope) {
   const isGrammarCard = !!item.isGrammarCard;
   const p = getProgress(item.id);
   const isLeech = isCardLeech(item.id);
-  const isSlow = speechRate === 0.75;
+  const isSlow = speechRate < 1;
   const kindLabel = getCardKindLabel(item);
   const isArEn = reviewDirection === 'ar-en';
   const audioFirstOn = isAudioFirstReview();
   const audioFirstMasked = audioFirstOn && !isArEn && !reviewFlipped && !reviewAudioRevealed;
-  const clozeState = (!isArEn && !reviewFlipped && !audioFirstMasked && sec === 'words')
+  const clozeEnabled = isContextualClozeEnabled();
+  const clozeState = (clozeEnabled && !isArEn && !reviewFlipped && !audioFirstMasked && sec === 'words')
     ? getOrPickReviewCloze(item)
     : null;
   const showCloze = !!(clozeState && clozeState.clozeHtml && !clozeState.forceSingleWord);
+  const leechesClinicOn = isLeechesClinicEnabled();
   let reviewCtx = {};
   if (scope && typeof scope === 'object' && scope.type === 'custom' && Array.isArray(scope.topics) && scope.topics.length) {
     const matched = scope.topics.find(x => x && x.sec === sec && (
@@ -873,9 +913,7 @@ function renderReviewUI(scope) {
         <span>البطاقة ${reviewIdx + 1} / ${reviewQueue.length}</span>
         <div class="flex gap-1.5 flex-wrap items-center">
           <button type="button" onclick="toggleReviewDirection()" class="en-text px-2.5 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 text-[11px] font-extrabold border border-slate-300/70 dark:border-[#24324a]" title="تبديل اتجاه المراجعة">${isArEn ? 'AR ← EN' : 'EN ← AR'}</button>
-          <button type="button" onclick="toggleAudioFirstReview()" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${audioFirstOn ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="وضع الاستماع أولاً: إخفاء النص الإنجليزي قبل كشف الإجابة">👂 استماع أولاً</button>
-          <button type="button" id="btnToggleGrammarReview" onclick="toggleIncludeGrammarInReview()" aria-pressed="${grammarInReviewOn ? 'true' : 'false'}" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${grammarInReviewOn ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="إدراج دروس القواعد ضمن المراجعة المتباعدة (FSRS)">📐 القواعد</button>
-          <button type="button" id="btnToggleSmartInterleaving" onclick="toggleSmartInterleaving()" aria-pressed="${isSmartInterleavingEnabled() ? 'true' : 'false'}" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${isSmartInterleavingEnabled() ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]'}" title="خلط الأقسام والمجموعات لتجنّب تكرار نفس القسم متتالياً">🔀 مزج ذكي</button>
+          <button type="button" id="btnReviewAudioFirst" onclick="toggleAudioFirstReview()" ${isArEn ? 'disabled' : ''} aria-disabled="${isArEn ? 'true' : 'false'}" class="px-2.5 h-8 rounded-xl text-[11px] font-extrabold border transition ${isArEn ? 'qabas-btn-disabled bg-slate-100 dark:bg-[#1c2840] text-slate-400 dark:text-slate-500 border-slate-200 dark:border-[#24324a]' : (audioFirstOn ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]')}" title="${isArEn ? 'يعمل في اتجاه EN ← AR فقط' : 'وضع الاستماع أولاً: إخفاء النص الإنجليزي قبل كشف الإجابة'}">👂 استماع أولاً</button>
           ${!autoListenActive
             ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 استماع تلقائي</button>`
             : `<button type="button" onclick="togglePauseAutoListen()" class="px-2.5 h-8 rounded-xl bg-amber-500/15 text-amber-500 font-bold text-[11px]">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
@@ -931,7 +969,7 @@ function renderReviewUI(scope) {
               <div class="text-xs font-bold text-slate-500 dark:text-slate-400">اضغط للاستماع أو إظهار النص</div>
               <div class="flex items-center justify-center gap-2 flex-wrap">
                 <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shadow-sm active:scale-95 transition">🔊 استماع</button>
-                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
                 <button type="button" onclick="revealAudioFirstText()" class="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-bold">👁 إظهار النص</button>
               </div>
             </div>
@@ -952,7 +990,7 @@ function renderReviewUI(scope) {
             <div class="flex items-center justify-center gap-2 flex-wrap">
               <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
               ${showWordMic ? renderWordMicButtonHtml(wordMicKey, item.en) : ''}
-              <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+              <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
             </div>
             ${showWordMic && typeof renderWordMicFeedbackHtml === 'function' ? `<div class="text-right">${renderWordMicFeedbackHtml(wordMicKey)}</div>` : ''}
           </div>
@@ -986,7 +1024,7 @@ function renderReviewUI(scope) {
               <div class="flex items-center justify-center gap-2 flex-wrap">
                 <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
                 ${showWordMic ? renderWordMicButtonHtml(wordMicKey, item.en) : ''}
-                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${isSlow ? '0.75x' : '1x'}</button>
+                <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${isSlow ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
               </div>
               ${showWordMic && typeof renderWordMicFeedbackHtml === 'function' ? `<div class="text-right">${renderWordMicFeedbackHtml(wordMicKey)}</div>` : ''}
             ` : `
@@ -1002,7 +1040,7 @@ function renderReviewUI(scope) {
             ` : ''}
             ${sec === 'words' && typeof renderRelatedSentencesHtml === 'function' ? renderRelatedSentencesHtml(item, 3) : ''}
             ${!isGrammarCard && item.note ? `<div class="text-xs text-slate-400 pt-1">💡 ${escapeHtml(item.note)}</div>` : ''}
-            ${isLeech ? renderLeechClinicHtml(sec, item) : ''}
+            ${isLeech && leechesClinicOn ? renderLeechClinicHtml(sec, item) : ''}
           </div>
         ` : `<button type="button" onclick="flipReviewCard(true)" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-extrabold">إظهار الإجابة</button>`}
         </div>

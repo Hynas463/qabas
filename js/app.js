@@ -1338,12 +1338,19 @@ async function publishAndPushCardsToGithub() {
 function setSpeechRate(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return;
-  speechRate = num;
-  try { localStorage.setItem(LS_KEYS.speechRate, String(speechRate)); } catch {}
-  document.querySelectorAll('.speed-cycle-btn').forEach(b => { b.textContent = `${speechRate}x`; });
-  const isSlow = speechRate === 0.75;
+  if (typeof writeStoredSpeechRate === 'function') {
+    writeStoredSpeechRate(num);
+  } else {
+    speechRate = num;
+    try { localStorage.setItem(LS_KEYS.speechRate, String(speechRate)); } catch {}
+  }
+  const isSlow = speechRate < 1;
+  document.querySelectorAll('.speed-cycle-btn').forEach(b => {
+    b.textContent = `${speechRate}x`;
+    b.classList.toggle('is-slow', isSlow);
+  });
   document.querySelectorAll('.qabas-speed-toggle').forEach(b => {
-    b.textContent = isSlow ? '0.75x' : '1x';
+    b.textContent = `${speechRate}x`;
     b.classList.toggle('is-slow', isSlow);
   });
   const gAudio = document.getElementById('globalAudioEl');
@@ -1355,7 +1362,12 @@ function setSpeechRate(val) {
 }
 
 function toggleShadowSpeed() {
-  setSpeechRate(speechRate === 0.75 ? 1 : 0.75);
+  if (typeof cycleSpeechRate === 'function') {
+    cycleSpeechRate();
+    return;
+  }
+  const next = typeof getNextSpeechRate === 'function' ? getNextSpeechRate(speechRate) : (speechRate === 0.75 ? 1 : 0.75);
+  setSpeechRate(next);
 }
 
 function renderAccountView() {
@@ -2000,10 +2012,10 @@ function navigate(view, param = null, fromHistory = false) {
 }
 
 function getSettingsHeaderTitle() {
+  if (settingsSubPage === 'learning') return 'نظام التعلّم';
   if (settingsSubPage === 'updates') return 'حول التطبيق';
   if (settingsSubPage === 'backup') return 'الأرشيف';
   if (settingsSubPage === 'share') return 'الأرشيف';
-  if (settingsSubPage === 'dictation') return 'الإملاء والترقيم';
   if (settingsSubPage === 'audio') return 'الصوت';
   if (settingsSubPage === 'appearance') return 'المظهر';
   if (settingsSubPage === 'about') return 'حول التطبيق';
@@ -2744,12 +2756,7 @@ function renderReviewSessionPicker() {
       <div class="flex items-center gap-2 flex-wrap">
         <button type="button" onclick="toggleReviewLeechFilter(false)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
         <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (${leechCount})</button>
-        ${typeof isGrammarInReviewEnabled === 'function' ? `
-          <button type="button" id="btnPickerGrammarReview" onclick="toggleIncludeGrammarInReview()" aria-pressed="${isGrammarInReviewEnabled() ? 'true' : 'false'}" class="mr-auto px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isGrammarInReviewEnabled() ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}" title="إدراج دروس القواعد ضمن المراجعة المتباعدة (FSRS)">📐 القواعد ${isGrammarInReviewEnabled() ? '✓' : ''}</button>
-        ` : ''}
-        ${typeof isSmartInterleavingEnabled === 'function' ? `
-          <button type="button" id="btnPickerSmartInterleaving" onclick="toggleSmartInterleaving()" aria-pressed="${isSmartInterleavingEnabled() ? 'true' : 'false'}" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isSmartInterleavingEnabled() ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}" title="خلط الأقسام والمجموعات لمنع تكرار نفس القسم متتالياً">🔀 مزج ذكي ${isSmartInterleavingEnabled() ? '✓' : ''}</button>
-        ` : ''}
+        <button type="button" id="btnPickerLearningSettings" onclick="navigate('settings', { subPage: 'learning' })" class="mr-auto px-2.5 py-1.5 rounded-full text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] hover:text-teal-600 dark:hover:text-teal-400 border border-slate-200/80 dark:border-[#24324a] bg-white/70 dark:bg-[#131c2e]/70 transition" title="ضبط الجرعة اليومية وأسلوب المراجعة والقواعد والمزج الذكي">⚙️ نظام التعلّم</button>
       </div>
 
       <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl ${isLeechFilter ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'} flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
@@ -4303,7 +4310,7 @@ function renderStudyCard(sec, item, inSession = false) {
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="w-9 h-9 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold" title="استماع">🔊</button>
           ${sec === 'sentences' && canUseShadowMic() ? `<button type="button" data-mic-key="card_${escapeAttr(item.id)}" data-mic-text="${escapeAttr(item.en)}" onclick="toggleCardShadowMicFromBtn(this)" class="qabas-mic-btn w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-sm font-bold ${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? 'is-listening' : ''}" title="تظليل ونطق بالميكروفون">${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? '⏹' : '🎤'}</button>` : ''}
-          <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text h-9 px-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate === 0.75 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${speechRate === 0.75 ? '0.75x' : '1x'}</button>
+          <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text h-9 px-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
           <button type="button" data-copy-text="${escapeAttr(item.en)}" onclick="copyEnFromBtn(this)" class="btn-copy-en w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 active:scale-95 transition flex items-center justify-center" title="نسخ النص الإنجليزي" aria-label="نسخ النص الإنجليزي"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
           <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="toggleFavFromBtn(this)" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-sm" title="مفضّلة">${item.favorite ? '⭐' : '☆'}</button>
         </div>
@@ -4498,6 +4505,20 @@ function renderDialogueSummaryCard(d) {
 function toggleRevealShadowLine(lineIdx) {
   if (revealedShadowLines.has(lineIdx)) revealedShadowLines.delete(lineIdx);
   else revealedShadowLines.add(lineIdx);
+  render();
+}
+
+function toggleRevealDialogueLine(lineIdx, isRoleHidden, isHintMasked) {
+  const shadowRevealed = !isRoleHidden || revealedShadowLines.has(lineIdx);
+  const hintRevealed = !isHintMasked || revealedDialogueHintLines.has(lineIdx);
+  const currentlyFullyRevealed = shadowRevealed && hintRevealed;
+  if (currentlyFullyRevealed) {
+    if (isRoleHidden) revealedShadowLines.delete(lineIdx);
+    if (isHintMasked) revealedDialogueHintLines.delete(lineIdx);
+  } else {
+    if (isRoleHidden) revealedShadowLines.add(lineIdx);
+    if (isHintMasked) revealedDialogueHintLines.add(lineIdx);
+  }
   render();
 }
 
@@ -4899,7 +4920,7 @@ function renderDialogueDetail(id) {
           <button type="button" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${roleplayAutoAdvance ? 'true' : 'false'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${roleplayAutoAdvance ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}" title="الانتقال التلقائي للسطر التالي عند 80% فأعلى">⚡ انتقال تلقائي</button>
           ${typeof isSpeechSupported === 'function' && isSpeechSupported() ? `<button type="button" onclick="toggleRoleplayHandsFree()" aria-pressed="${roleplayHandsFree ? 'true' : 'false'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${roleplayHandsFree ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/40' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}" title="بدء الاستماع تلقائياً للسطر التالي عبر مؤقّت الصمت الداخلي">🎙️ بدون لمس</button>` : ''}
         ` : ''}
-        <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate === 0.75 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.75x / 1x)">${speechRate === 0.75 ? '0.75x' : '1x'}</button>
+        <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text mr-auto px-2.5 py-1 rounded-lg bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
       </div>
 
       <!-- Hint Ladder (تدرّج التلميحات) -->
@@ -4918,9 +4939,13 @@ function renderDialogueDetail(id) {
           const p = SPEAKER_PALETTES[sIdx % SPEAKER_PALETTES.length];
           const isLeftSide = sIdx % 2 === 1;
           const isRoleLine = shadowingTarget === code;
-          const isBlurred = isRoleLine && roleplayHideText && !revealedShadowLines.has(idx);
+          const isRoleHidden = isRoleLine && roleplayHideText;
+          const isHintMasked = dlgHintMode !== 'full';
+          const isBlurred = isRoleHidden && !revealedShadowLines.has(idx);
           const isHintRevealed = revealedDialogueHintLines.has(idx);
           const effectiveHintMode = isHintRevealed ? 'full' : dlgHintMode;
+          const canToggleReveal = isRoleHidden || isHintMasked;
+          const isLineRevealed = (!isRoleHidden || revealedShadowLines.has(idx)) && (!isHintMasked || isHintRevealed);
           const lineEnHtml = isBlurred
             ? escapeHtml(l.en)
             : (effectiveHintMode === 'full'
@@ -4945,7 +4970,7 @@ function renderDialogueDetail(id) {
           return `
             <div class="flex items-end gap-2 ${isLeftSide ? 'flex-row-reverse' : 'flex-row'}">
               <div class="w-8 h-8 rounded-full ${p.avatar} text-xs font-extrabold flex items-center justify-center shrink-0 mb-0.5">${initial}</div>
-              <div data-dlg-bubble-idx="${idx}" ${isRoleLine && roleplayHideText ? `onclick="toggleRevealShadowLine(${idx})"` : ''} class="max-w-[85%] p-3.5 rounded-2xl border ${p.bubble} ${isLeftSide ? 'rounded-tl-sm' : 'rounded-tr-sm'} space-y-1.5 transition ${isRoleLine && roleplayHideText ? 'cursor-pointer' : ''} ${isRoleTurnNow ? 'ring-2 ring-amber-400' : (isActiveLine ? 'ring-2 ring-teal-400' : '')}">
+              <div data-dlg-bubble-idx="${idx}" ${isRoleHidden ? `onclick="toggleRevealDialogueLine(${idx}, true, ${isHintMasked ? 'true' : 'false'})"` : ''} class="max-w-[85%] p-3.5 rounded-2xl border ${p.bubble} ${isLeftSide ? 'rounded-tl-sm' : 'rounded-tr-sm'} space-y-1.5 transition ${isRoleHidden ? 'cursor-pointer' : ''} ${isRoleTurnNow ? 'ring-2 ring-amber-400' : (isActiveLine ? 'ring-2 ring-teal-400' : '')}">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <span class="en-text text-[11px] font-extrabold ${p.name} truncate">${escapeHtml(l.name || code)}</span>
@@ -4953,7 +4978,7 @@ function renderDialogueDetail(id) {
                     <span data-cache-dot-id="${escapeAttr(lineCardId)}" data-cache-dot-text="${escapeAttr(l.en)}" class="inline-block w-2 h-2 rounded-full shrink-0 ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    ${!isBlurred && dlgHintMode !== 'full' ? `<button type="button" onclick="event.stopPropagation(); toggleRevealDialogueHintLine(${idx})" class="qabas-hint-reveal-btn" title="${isHintRevealed ? 'إخفاء السطر مجدداً' : 'كشف السطر مؤقتاً'}">${isHintRevealed ? '🙈 إخفاء' : '👁 كشف'}</button>` : ''}
+                    ${canToggleReveal ? `<button type="button" onclick="event.stopPropagation(); toggleRevealDialogueLine(${idx}, ${isRoleHidden ? 'true' : 'false'}, ${isHintMasked ? 'true' : 'false'})" class="qabas-hint-reveal-btn" title="${isLineRevealed ? 'إخفاء السطر مجدداً' : 'كشف السطر مؤقتاً'}">${isLineRevealed ? '🙈 إخفاء' : '👁 كشف'}</button>` : ''}
                     <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-line-idx="${idx}" onclick="event.stopPropagation(); speakDialogueLineFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-[#0b1220]/70 text-teal-600 dark:text-teal-400 text-xs shrink-0" title="استماع بصوت الشخصية">🔊</button>
                   </div>
                 </div>
@@ -5357,7 +5382,7 @@ function openSettingsRoute(view) {
   navigate(view);
 }
 
-function renderSettingsRow(id, icon, title, badgeText, onclickCode, badgeTone = 'neutral') {
+function renderSettingsRow(id, icon, title, badgeText, onclickCode, badgeTone = 'neutral', subtitle = '') {
   const toneCls = badgeTone === 'accent'
     ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30'
     : badgeTone === 'warn'
@@ -5367,7 +5392,10 @@ function renderSettingsRow(id, icon, title, badgeText, onclickCode, badgeTone = 
     <button type="button" id="${escapeAttr(id)}" onclick="${onclickCode}" class="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-right hover:bg-slate-50 dark:hover:bg-[#182338] active:bg-slate-100 dark:active:bg-[#1c2840] transition">
       <div class="flex items-center gap-3 min-w-0">
         <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-lg flex items-center justify-center shrink-0">${icon}</div>
-        <div class="font-extrabold text-sm text-slate-900 dark:text-white truncate">${escapeHtml(title)}</div>
+        <div class="min-w-0">
+          <div class="font-extrabold text-sm text-slate-900 dark:text-white truncate">${escapeHtml(title)}</div>
+          ${subtitle ? `<div class="text-[11px] font-medium text-slate-500 dark:text-[#94a3b8] truncate mt-0.5">${escapeHtml(subtitle)}</div>` : ''}
+        </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         ${badgeText ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${toneCls}">${escapeHtml(badgeText)}</span>` : ''}
@@ -5778,12 +5806,231 @@ function renderCreateCustomJsonGuideCard() {
   `;
 }
 
+const LEARNING_PRESETS = [
+  { key: 'relaxed', label: 'مريح', dailyGoal: 5, dailyReviewCap: 20, fsrsRetention: 0.85 },
+  { key: 'balanced', label: 'متوازن', dailyGoal: 10, dailyReviewCap: 40, fsrsRetention: 0.90 },
+  { key: 'intensive', label: 'مكثّف', dailyGoal: 20, dailyReviewCap: 60, fsrsRetention: 0.92 }
+];
+
+function getActiveLearningPresetKey() {
+  const goal = Number(settings.dailyGoal) || 10;
+  const cap = Number(settings.dailyReviewCap) || 40;
+  const ret = typeof getFsrsRetention === 'function' ? getFsrsRetention() : (Number(settings.fsrsRetention) || 0.90);
+  const found = LEARNING_PRESETS.find(p =>
+    p.dailyGoal === goal &&
+    p.dailyReviewCap === cap &&
+    Math.abs(p.fsrsRetention - ret) < 0.005
+  );
+  return found ? found.key : null;
+}
+
+function applyLearningPreset(key) {
+  const preset = LEARNING_PRESETS.find(p => p.key === key);
+  if (!preset) return;
+  settings.dailyGoal = preset.dailyGoal;
+  settings.dailyReviewCap = preset.dailyReviewCap;
+  settings.fsrsRetention = preset.fsrsRetention;
+  persistSettings();
+  render();
+  showToast(`تم تطبيق وضع «${preset.label}» ✓`);
+}
+
+function renderLearningSettingsSubPage() {
+  const activePreset = getActiveLearningPresetKey();
+  const retVal = typeof getFsrsRetention === 'function' ? getFsrsRetention() : (Number(settings.fsrsRetention) || 0.90);
+  const goalVal = Number(settings.dailyGoal) || 10;
+  const capVal = Number(settings.dailyReviewCap) || 40;
+  const grammarOn = typeof isGrammarInReviewEnabled === 'function' ? isGrammarInReviewEnabled() : !!settings.includeGrammarInReview;
+  const interleaveOn = typeof isSmartInterleavingEnabled === 'function' ? isSmartInterleavingEnabled() : !!settings.smartInterleaving;
+  const audioFirstOn = typeof isAudioFirstReview === 'function' ? isAudioFirstReview() : !!settings.audioFirstReview;
+  const clozeOn = typeof isContextualClozeEnabled === 'function' ? isContextualClozeEnabled() : (settings.contextualCloze !== false);
+  const leechesOn = typeof isLeechesClinicEnabled === 'function' ? isLeechesClinicEnabled() : (settings.leechesClinic !== false);
+  const pronOn = settings.showPronAr !== false;
+  const punctOn = !!settings.dictationIgnorePunctuation;
+  const dictHint = typeof getDictationHintMode === 'function' ? getDictationHintMode() : (settings.dictationHintMode === 'first_word' ? 'first_word' : 'hidden');
+  const dlgHint = typeof getDialogueHintMode === 'function' ? getDialogueHintMode() : (settings.dialogueHintMode || 'full');
+
+  return `
+    <div id="settingsLearningPage" class="space-y-4 animate-fade">
+      <!-- المجموعة 1 — الجرعة والجدولة اليومية -->
+      <section class="qabas-learning-group p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
+        <div class="qabas-learning-group-title">📅 الجرعة والجدولة اليومية</div>
+
+        <!-- أوضاع جاهزة (Presets) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span>أوضاع جاهزة</span>
+            <span class="text-[10px] font-bold text-slate-400">${activePreset ? 'وضع جاهز مفعّل' : 'إعداد مخصّص'}</span>
+          </div>
+          <div class="qabas-preset-grid">
+            ${LEARNING_PRESETS.map(p => {
+              const isAct = activePreset === p.key;
+              return `
+                <button type="button" data-preset="${p.key}" onclick="applyLearningPreset('${p.key}')" aria-pressed="${isAct ? 'true' : 'false'}" class="qabas-preset-btn ${isAct ? 'is-active' : ''}">
+                  <span class="font-extrabold text-xs">${p.label}</span>
+                  <span class="en-text text-[10px] opacity-80">${p.dailyGoal} / ${p.dailyReviewCap} · ${Math.round(p.fsrsRetention * 100)}%</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- كثافة الاسترجاع (fsrsRetention) -->
+        <div class="qabas-setting-row space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span>كثافة الاسترجاع</span>
+            <span class="en-text text-[11px] font-extrabold text-teal-500">${Math.round(retVal * 100)}%</span>
+          </div>
+          <div class="qabas-setting-micro">يحدّد مدى تكرار البطاقات؛ النسبة الأعلى تعني مراجعة أكثر وثباتاً أقوى.</div>
+          <div class="grid grid-cols-4 gap-1.5">
+            ${[0.85, 0.90, 0.92, 0.95].map(v => {
+              const active = Math.abs(retVal - v) < 0.005;
+              return `<button type="button" onclick="setFsrsRetention(${v})" class="en-text py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${Math.round(v * 100)}%</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- الهدف اليومي (dailyGoal) -->
+        <div class="qabas-setting-row space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span>الهدف اليومي</span>
+            <span class="en-text text-[11px] font-extrabold text-teal-500">${goalVal}</span>
+          </div>
+          <div class="qabas-setting-micro">عدد البطاقات التي تطمح لمراجعتها يومياً.</div>
+          <div class="flex gap-1.5 flex-wrap">
+            ${[5, 10, 20, 30, 50].map(g => {
+              const active = goalVal === g;
+              return `<button type="button" onclick="setDailyGoal(${g})" class="en-text flex-1 min-w-[44px] py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${g}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- الحد الأقصى للمراجعة اليومية (dailyReviewCap) -->
+        <div class="qabas-setting-row space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span>الحد الأقصى للمراجعة اليومية</span>
+            <span class="en-text text-[11px] font-extrabold text-teal-500">${capVal}</span>
+          </div>
+          <div class="qabas-setting-micro">سقف بطاقات الجلسة الواحدة لمنع التراكم والإرهاق.</div>
+          <div class="flex gap-1.5 flex-wrap">
+            ${[20, 40, 60, 100].map(c => {
+              const active = capVal === c;
+              return `<button type="button" onclick="setDailyReviewCap(${c})" class="en-text flex-1 min-w-[52px] py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${c}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- إدراج القواعد في المراجعة (includeGrammarInReview) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>إدراج القواعد في المراجعة</div>
+            <div class="qabas-setting-micro">يضيف دروس القواعد المستحقة مع بطاقاتك اليومية تلقائياً.</div>
+          </div>
+          <button type="button" id="btnLearnToggleGrammar" onclick="toggleIncludeGrammarInReview()" aria-pressed="${grammarOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${grammarOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${grammarOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+        </div>
+
+        <!-- المزج الذكي (smartInterleaving) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>المزج الذكي</div>
+            <div class="qabas-setting-micro">يخلط الأقسام والفئات داخل الجلسة لمنع تكرار بطاقات متشابهة متتالية.</div>
+          </div>
+          <button type="button" id="btnLearnToggleInterleaving" onclick="toggleSmartInterleaving()" aria-pressed="${interleaveOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${interleaveOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${interleaveOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+        </div>
+      </section>
+
+      <!-- المجموعة 2 — أسلوب التذكّر والمراجعة -->
+      <section class="qabas-learning-group p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
+        <div class="qabas-learning-group-title">🧠 أسلوب التذكّر والمراجعة</div>
+
+        <!-- الاستماع أولاً (audioFirstReview) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>الاستماع أولاً</div>
+            <div class="qabas-setting-micro">يخفي النص الإنجليزي قبل الكشف لتعتمد على أذنك أولاً (يعمل في اتجاه EN ← AR فقط).</div>
+          </div>
+          <button type="button" id="btnLearnToggleAudioFirst" onclick="toggleAudioFirstReview()" aria-pressed="${audioFirstOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${audioFirstOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${audioFirstOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+        </div>
+
+        <!-- الكلمات داخل جمل (contextualCloze) -->
+        <div class="qabas-setting-row space-y-2">
+          <div class="flex items-center justify-between gap-3">
+            <div class="space-y-0.5 min-w-0">
+              <div>الكلمات داخل جمل</div>
+              <div class="qabas-setting-micro">يعرض الكلمة داخل جملة من أرشيفك مع فراغ لتثبيت معناها بالسياق.</div>
+            </div>
+            <button type="button" id="btnLearnToggleCloze" onclick="toggleContextualCloze()" aria-pressed="${clozeOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${clozeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${clozeOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+          </div>
+          ${audioFirstOn ? `<div class="qabas-setting-note">ملاحظة: عند تفعيل الاستماع أولاً، يُخفى نص الجملة أيضاً حتى تكشف الإجابة.</div>` : ''}
+        </div>
+
+        <!-- عيادة البطاقات الصعبة (leechesClinic) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>عيادة البطاقات الصعبة</div>
+            <div class="qabas-setting-micro">تفتح مساعداً للبطاقات التي تنساها كثيراً لتسجيل رابط ذهني أو مقارنتها ببطاقة مشابهة.</div>
+          </div>
+          <button type="button" id="btnLearnToggleLeeches" onclick="toggleLeechesClinic()" aria-pressed="${leechesOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${leechesOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${leechesOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+        </div>
+      </section>
+
+      <!-- المجموعة 3 — النطق والإملاء والمحادثات -->
+      <section class="qabas-learning-group p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
+        <div class="qabas-learning-group-title">💬 النطق والإملاء والمحادثات</div>
+
+        <!-- إظهار النطق المعرّب (showPronAr) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>إظهار النطق المعرّب</div>
+            <div class="qabas-setting-micro">يعرض تقريباً عربياً لنطق الكلمات والجمل لمساعدة المبتدئين.</div>
+          </div>
+          <button type="button" id="btnToggleShowPronAr" onclick="toggleShowPronAr()" aria-pressed="${pronOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${pronOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${pronOn ? 'مفعّل ✓' : 'مخفي'}</button>
+        </div>
+
+        <!-- تجاهل علامات الترقيم في الإملاء (dictationIgnorePunctuation) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>تجاهل علامات الترقيم في الإملاء</div>
+            <div class="qabas-setting-micro">يقبل إجابتك في الإملاء حتى لو نسيت النقطة أو الفاصلة.</div>
+          </div>
+          <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" aria-pressed="${punctOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${punctOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${punctOn ? 'مفعّل ✓' : 'صارم'}</button>
+        </div>
+
+        <!-- تلميح الإملاء الافتراضي (dictationHintMode) -->
+        <div class="qabas-setting-row space-y-2">
+          <div>تلميح الإملاء الافتراضي</div>
+          <div class="qabas-setting-micro">يحدّد ما يظهر قبل الكتابة في الإملاء (مخفي افتراضياً لاختبار سمعك).</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="setDictationHintMode('hidden')" class="py-2 px-2.5 rounded-xl text-[11px] font-extrabold transition ${dictHint === 'hidden' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">مخفي</button>
+            <button type="button" onclick="setDictationHintMode('first_word')" class="py-2 px-2.5 rounded-xl text-[11px] font-extrabold transition ${dictHint === 'first_word' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">الكلمة الأولى</button>
+          </div>
+        </div>
+
+        <!-- تلميح المحادثات الافتراضي (dialogueHintMode) -->
+        <div class="qabas-setting-row space-y-2">
+          <div>تلميح المحادثات الافتراضي</div>
+          <div class="qabas-setting-micro">يتحكّم بمستوى إخفاء سطور المحادثة للتدرّب على التذكّر.</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" onclick="setDialogueHintMode('full')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'full' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">كامل</button>
+            <button type="button" onclick="setDialogueHintMode('first_word')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'first_word' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">الكلمة الأولى</button>
+            <button type="button" onclick="setDialogueHintMode('hidden')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'hidden' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">مخفي</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
 function renderSettings() {
   const totalItems = Object.values(items).reduce((s, a) => s + (a?.length || 0), 0);
   const dueNow = getDueItems('all').length;
   const audioBytes = audioList.reduce((s, a) => s + (a.size || 0), 0);
 
   // Sub-pages when a phone-style settings row is tapped
+  if (settingsSubPage === 'learning') {
+    return renderLearningSettingsSubPage();
+  }
+
   if (settingsSubPage === 'updates') {
     return renderUpdatesSettingsSubPage();
   }
@@ -5803,23 +6050,8 @@ function renderSettings() {
     `;
   }
 
-  if (settingsSubPage === 'dictation') {
-    const isOn = !!settings.dictationIgnorePunctuation;
-    return `
-      <div class="space-y-4 animate-fade">
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
-          <div class="space-y-0.5">
-            <div class="font-extrabold text-sm">✍️ الترقيم في الإملاء</div>
-            <div class="text-xs text-slate-500 dark:text-[#94a3b8]">الوضع: <span class="font-extrabold ${isOn ? 'text-teal-500' : 'text-amber-500'}">${isOn ? 'مرن' : 'صارم'}</span></div>
-          </div>
-          <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${isOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${isOn ? 'مرن' : 'صارم'}</button>
-        </div>
-      </div>
-    `;
-  }
-
   if (settingsSubPage === 'audio') {
-    const rateSteps = [0.5, 0.75, 1, 1.25];
+    const rateSteps = (typeof SPEECH_RATE_STEPS !== 'undefined' && Array.isArray(SPEECH_RATE_STEPS)) ? SPEECH_RATE_STEPS : [0.5, 0.75, 1, 1.25];
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold">
@@ -5851,11 +6083,10 @@ function renderSettings() {
   }
 
   if (settingsSubPage === 'appearance') {
-    const pronOn = settings.showPronAr !== false;
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
-          <div class="font-extrabold text-sm">🎨 المظهر وحجم الخط والنطق المعرّب</div>
+          <div class="font-extrabold text-sm">🎨 المظهر وحجم الخط</div>
           <div class="flex items-center justify-between">
             <span>وضع المظهر</span>
             <div class="flex gap-1.5">
@@ -5869,13 +6100,6 @@ function renderSettings() {
               <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
               <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
             </div>
-          </div>
-          <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-[#24324a]">
-            <div class="space-y-0.5">
-              <div>النطق المعرّب التقريبي في بطاقات الدراسة</div>
-              <div class="text-[11px] font-normal text-slate-500 dark:text-[#94a3b8]">إظهار تلميح اللفظ العربي أسفل الترجمة عند توفّره</div>
-            </div>
-            <button type="button" id="btnToggleShowPronAr" onclick="toggleShowPronAr()" class="px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 ${pronOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${pronOn ? 'مفعّل ✓' : 'مخفي'}</button>
           </div>
         </div>
       </div>
@@ -6015,6 +6239,8 @@ function renderSettings() {
   const audioBadge = settings.dialect === 'en-GB' ? 'UK' : 'US';
   const themeBadge = settings.theme === 'light' ? 'فاتح' : 'داكن';
   const aboutBadge = hasSwWaiting ? 'تحديث' : APP_VERSION;
+  const activePresetObj = LEARNING_PRESETS.find(p => p.key === getActiveLearningPresetKey());
+  const learningBadge = activePresetObj ? activePresetObj.label : 'مخصّص';
 
   return `
     <div class="space-y-5 animate-fade">
@@ -6028,41 +6254,13 @@ function renderSettings() {
         </div>
       ` : ''}
 
-      <!-- Simplified 4-Item Phone-Style Settings List -->
+      <!-- Unified Phone-Style Settings List -->
       <div id="settingsPhoneList" class="rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] divide-y divide-slate-100 dark:divide-[#24324a] overflow-hidden">
+        ${renderSettingsRow('settingsRowLearning', '⚙️', 'نظام التعلّم', learningBadge, "openSettingsSubPage('learning')", 'accent', 'الجرعة اليومية، أسلوب المراجعة، التلميحات، والنطق المعرّب')}
         ${renderSettingsRow('settingsRowAppearance', '🎨', 'المظهر', themeBadge, "openSettingsSubPage('appearance')")}
         ${renderSettingsRow('settingsRowArchiveBackup', '🗂️', 'الأرشيف', String(totalItems), "openSettingsSubPage('backup')")}
         ${renderSettingsRow('settingsRowAudio', '🔊', 'الصوت', audioBadge, "openSettingsSubPage('audio')")}
         ${renderSettingsRow('settingsRowAbout', 'ℹ️', 'حول التطبيق', aboutBadge, "openSettingsSubPage('about')", hasSwWaiting ? 'warn' : 'neutral')}
-      </div>
-
-      <!-- FSRS Retention Presets & Daily Goal -->
-      <div id="settingsFsrsCard" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3.5 text-xs font-bold">
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-extrabold text-sm">🧠 كثافة المراجعة (FSRS)</span>
-            <span class="en-text text-[11px] font-extrabold text-teal-500">${Math.round((typeof getFsrsRetention === 'function' ? getFsrsRetention() : 0.90) * 100)}%</span>
-          </div>
-          <div class="grid grid-cols-3 gap-1.5">
-            ${[
-              { val: 0.85, label: 'خفيف (85%)' },
-              { val: 0.90, label: 'متوازن (90%)' },
-              { val: 0.95, label: 'مكثّف (95%)' }
-            ].map(pr => {
-              const active = Math.abs((typeof getFsrsRetention === 'function' ? getFsrsRetention() : 0.90) - pr.val) < 0.005;
-              return `<button type="button" onclick="setFsrsRetention(${pr.val})" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${pr.label}</button>`;
-            }).join('')}
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-[#24324a]">
-          <span>🎯 هدف المراجعة اليومي</span>
-          <div class="flex gap-1">
-            ${[10, 20, 30, 50].map(g => {
-              const active = (Number(settings.dailyGoal) || 10) === g;
-              return `<button type="button" onclick="setDailyGoal(${g})" class="en-text px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${g}</button>`;
-            }).join('')}
-          </div>
-        </div>
       </div>
     </div>
   `;

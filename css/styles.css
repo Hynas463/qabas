@@ -1413,5 +1413,84 @@ html.dark .qabas-fluency-timer-track {
   transition: width 120ms linear;
 }
 
+/* v42: Unified Learning Settings & Disabled State */
+.qabas-learning-group-title {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+html.dark .qabas-learning-group-title {
+  color: #f8fafc;
+}
+.qabas-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.qabas-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  padding: 0.55rem 0.4rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #334155;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+html.dark .qabas-preset-btn {
+  border-color: #24324a;
+  background-color: #1c2840;
+  color: #cbd5e1;
+}
+.qabas-preset-btn.is-active {
+  background-color: #14b8a6;
+  border-color: #14b8a6;
+  color: #020617;
+}
+html.dark .qabas-preset-btn.is-active {
+  background-color: #14b8a6;
+  border-color: #14b8a6;
+  color: #020617;
+}
+.qabas-setting-row {
+  padding-top: 0.75rem;
+  border-top: 1px solid #f1f5f9;
+}
+html.dark .qabas-setting-row {
+  border-top-color: #24324a;
+}
+.qabas-setting-micro {
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  color: #64748b;
+}
+html.dark .qabas-setting-micro {
+  color: #94a3b8;
+}
+.qabas-setting-note {
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  font-weight: 600;
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.65rem;
+  background-color: rgba(20, 184, 166, 0.1);
+  border: 1px solid rgba(20, 184, 166, 0.25);
+  color: #0f766e;
+}
+html.dark .qabas-setting-note {
+  background-color: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.28);
+  color: #5eead4;
+}
+.qabas-btn-disabled,
+.qabas-btn-disabled:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 
 

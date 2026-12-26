@@ -1870,15 +1870,32 @@ async function regenerateItemAudio(cardId, text) {
 }
 
 function cycleSpeechRate() {
-  const steps = [1, 0.75, 0.5];
-  const idx = steps.indexOf(speechRate);
-  speechRate = steps[(idx + 1) % steps.length];
+  const next = typeof getNextSpeechRate === 'function'
+    ? getNextSpeechRate(speechRate)
+    : (() => {
+        const steps = (typeof SPEECH_RATE_STEPS !== 'undefined' && Array.isArray(SPEECH_RATE_STEPS))
+          ? SPEECH_RATE_STEPS
+          : [0.5, 0.75, 1, 1.25];
+        const idx = steps.indexOf(speechRate);
+        return steps[(idx + 1) % steps.length];
+      })();
+  if (typeof setSpeechRate === 'function') {
+    setSpeechRate(next);
+    return;
+  }
+  if (typeof writeStoredSpeechRate === 'function') writeStoredSpeechRate(next);
+  else speechRate = next;
   document.querySelectorAll('.speed-cycle-btn').forEach(b => { b.textContent = `${speechRate}x`; });
+  const isSlow = speechRate < 1;
+  document.querySelectorAll('.qabas-speed-toggle').forEach(b => {
+    b.textContent = `${speechRate}x`;
+    b.classList.toggle('is-slow', isSlow);
+  });
   const gAudio = document.getElementById('globalAudioEl');
   if (gAudio) gAudio.playbackRate = speechRate;
   const tAudio = document.getElementById('ttsAudioEl');
   if (tAudio) tAudio.playbackRate = speechRate;
-  showToast(`سرعة التشغيل: ${speechRate}x`);
+  showToast(`سرعة النطق: ${speechRate}x`);
 }
 
 /*************************************************************************

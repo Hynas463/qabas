@@ -646,17 +646,18 @@ let items = (_storedItems && typeof _storedItems === 'object' && !Array.isArray(
   if (changed) safeJsonSet(LS_KEYS.items, items);
 })();
 let progressMap = safeJsonGet(LS_KEYS.progress, {});
-let settings = Object.assign({
+const DEFAULT_SETTINGS = {
   theme: 'dark',
   dialect: 'en-US',
   geminiModel: 'gemini-2.5-flash-preview-tts',
   fontSize: 'normal',
   showPronAr: true,
   dailyReviewCap: 40,
-  dailyNewCap: 15,
   dailyGoal: 10,
   fsrsRetention: 0.90,
   audioFirstReview: false,
+  contextualCloze: true,
+  leechesClinic: true,
   autoListenDelaySec: 2,
   silentFallback: true,
   voicePref: { 'en-US': '', 'en-GB': '' },
@@ -667,7 +668,9 @@ let settings = Object.assign({
   dictationHintMode: 'hidden',
   includeGrammarInReview: false,
   smartInterleaving: false
-}, safeJsonGet(LS_KEYS.settings, {}));
+};
+let settings = Object.assign({}, DEFAULT_SETTINGS, safeJsonGet(LS_KEYS.settings, {}));
+if ('dailyNewCap' in settings) delete settings.dailyNewCap;
 if (settings.dictationHintMode === 'full') {
   settings.dictationHintMode = 'hidden';
   safeJsonSet(LS_KEYS.settings, settings);
@@ -749,15 +752,42 @@ let lastImportReport = null; // { sec, added, skipped, fileName }
 let lastContentPackReport = null; // { mode, contentVersion, added, skipped, total, fileName }
 let statsResetFilter = '';
 let statsSelectedCards = new Set();
-let settingsSubPage = null; // null | 'updates' | 'backup' | 'share' | 'dictation' | 'audio' | 'appearance' | 'about'
+let settingsSubPage = null; // null | 'learning' | 'updates' | 'backup' | 'share' | 'audio' | 'appearance' | 'about'
 let returnToSettings = false;
-let speechRate = (() => {
+const SPEECH_RATE_STEPS = [0.5, 0.75, 1, 1.25];
+function normalizeSpeechRate(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return 1;
+  let closest = SPEECH_RATE_STEPS[0];
+  let bestDiff = Math.abs(num - closest);
+  for (let i = 1; i < SPEECH_RATE_STEPS.length; i++) {
+    const diff = Math.abs(num - SPEECH_RATE_STEPS[i]);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      closest = SPEECH_RATE_STEPS[i];
+    }
+  }
+  return closest;
+}
+function readStoredSpeechRate() {
   try {
-    const saved = Number(localStorage.getItem(LS_KEYS.speechRate));
-    if (Number.isFinite(saved) && saved >= 0.5 && saved <= 2) return saved;
+    const raw = localStorage.getItem(LS_KEYS.speechRate);
+    if (raw !== null && raw !== '') return normalizeSpeechRate(raw);
   } catch {}
   return 1;
-})();
+}
+function writeStoredSpeechRate(val) {
+  const next = normalizeSpeechRate(val);
+  speechRate = next;
+  try { localStorage.setItem(LS_KEYS.speechRate, String(next)); } catch {}
+  return next;
+}
+function getNextSpeechRate(current = speechRate) {
+  const norm = normalizeSpeechRate(current);
+  const idx = SPEECH_RATE_STEPS.indexOf(norm);
+  return SPEECH_RATE_STEPS[(idx + 1) % SPEECH_RATE_STEPS.length];
+}
+let speechRate = readStoredSpeechRate();
 
 // Review & SM-2 state
 let reviewQueue = [];
