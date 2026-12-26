@@ -13,7 +13,6 @@ let dictState = {
   checked: false,
   lastEval: null,
   hintShown: false,
-  hintRevealed: false,
   correctCount: 0,
   answeredCount: 0,
   retryGapToggle: false
@@ -31,22 +30,6 @@ function setDictationScopeMode(mode) {
   settings.dictationScopeMode = mode === 'review' ? 'review' : 'all';
   persistSettings();
   startDictationSession(dictState.filter, dictState.level, false);
-}
-
-function getDictationHintMode() {
-  return settings.dictationHintMode === 'first_word' ? 'first_word' : 'hidden';
-}
-
-function setDictationHintMode(mode) {
-  settings.dictationHintMode = mode === 'first_word' ? 'first_word' : 'hidden';
-  dictState.hintRevealed = false;
-  persistSettings();
-  render();
-}
-
-function toggleDictationHintReveal() {
-  dictState.hintRevealed = !dictState.hintRevealed;
-  render();
 }
 
 function normalizeDictationFilter(filter = dictState.filter) {
@@ -265,7 +248,6 @@ function prepareCurrentDictationCard(autoPlay = false) {
   dictState.checked = false;
   dictState.lastEval = null;
   dictState.hintShown = false;
-  dictState.hintRevealed = false;
   const entry = dictState.queue[dictState.idx];
   if (!entry) return;
   const item = findDictCard(entry.sec, entry.cardId);
@@ -499,11 +481,6 @@ function renderDictationTab() {
 
   const kindLabel = getCardKindLabel(item);
   const showArabicPrompt = dictState.level !== 'hard' || dictState.hintShown || dictState.checked;
-  const dictHintMode = getDictationHintMode();
-  const effectiveDictHintMode = dictState.hintRevealed ? 'full' : dictHintMode;
-  const dictHintHtml = typeof formatTextByHintMode === 'function'
-    ? formatTextByHintMode(item.en, effectiveDictHintMode)
-    : (effectiveDictHintMode === 'full' ? escapeHtml(item.en) : '<span class="qabas-hint-hidden" aria-label="نص مخفي">•••••</span>');
 
   let workspaceHtml = '';
   if (dictState.level === 'easy' && entry.puzzle?.mode === 'scramble') {
@@ -602,22 +579,6 @@ function renderDictationTab() {
             <button type="button" id="dictSpeakBtn" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
           </div>
         </div>
-
-        ${typeof renderHintLadderHtml === 'function' ? `
-          <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-            <span class="text-[11px] font-bold text-slate-400">💡 التلميح:</span>
-            ${renderHintLadderHtml(dictHintMode, 'setDictationHintMode', false)}
-          </div>
-        ` : ''}
-
-        ${!dictState.checked ? `
-          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
-            <div class="en-text text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 leading-relaxed flex-1 text-left" dir="ltr">${dictHintHtml}</div>
-            ${dictHintMode !== 'full' ? `
-              <button type="button" onclick="toggleDictationHintReveal()" class="qabas-hint-reveal-btn shrink-0" title="${dictState.hintRevealed ? 'إخفاء التلميح' : 'كشف النص مؤقتاً'}">${dictState.hintRevealed ? '🙈 إخفاء' : '👁 كشف'}</button>
-            ` : ''}
-          </div>
-        ` : ''}
 
         ${showArabicPrompt ? `
           <div class="text-center space-y-1 py-1">

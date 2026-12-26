@@ -665,16 +665,11 @@ const DEFAULT_SETTINGS = {
   dictationIgnorePunctuation: true,
   dictationScopeMode: 'all',
   dialogueHintMode: 'full',
-  dictationHintMode: 'hidden',
   includeGrammarInReview: false,
   smartInterleaving: false
 };
 let settings = Object.assign({}, DEFAULT_SETTINGS, safeJsonGet(LS_KEYS.settings, {}));
 if ('dailyNewCap' in settings) delete settings.dailyNewCap;
-if (settings.dictationHintMode === 'full') {
-  settings.dictationHintMode = 'hidden';
-  safeJsonSet(LS_KEYS.settings, settings);
-}
 let stats = Object.assign({
   streak: 1,
   lastStudyDate: todayIso(),

@@ -5847,7 +5847,6 @@ function renderLearningSettingsSubPage() {
   const leechesOn = typeof isLeechesClinicEnabled === 'function' ? isLeechesClinicEnabled() : (settings.leechesClinic !== false);
   const pronOn = settings.showPronAr !== false;
   const punctOn = !!settings.dictationIgnorePunctuation;
-  const dictHint = typeof getDictationHintMode === 'function' ? getDictationHintMode() : (settings.dictationHintMode === 'first_word' ? 'first_word' : 'hidden');
   const dlgHint = typeof getDialogueHintMode === 'function' ? getDialogueHintMode() : (settings.dialogueHintMode || 'full');
 
   return `
@@ -5994,16 +5993,6 @@ function renderLearningSettingsSubPage() {
             <div class="qabas-setting-micro">يقبل إجابتك في الإملاء حتى لو نسيت النقطة أو الفاصلة.</div>
           </div>
           <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" aria-pressed="${punctOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${punctOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${punctOn ? 'مفعّل ✓' : 'صارم'}</button>
-        </div>
-
-        <!-- تلميح الإملاء الافتراضي (dictationHintMode) -->
-        <div class="qabas-setting-row space-y-2">
-          <div>تلميح الإملاء الافتراضي</div>
-          <div class="qabas-setting-micro">يحدّد ما يظهر قبل الكتابة في الإملاء (مخفي افتراضياً لاختبار سمعك).</div>
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" onclick="setDictationHintMode('hidden')" class="py-2 px-2.5 rounded-xl text-[11px] font-extrabold transition ${dictHint === 'hidden' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">مخفي</button>
-            <button type="button" onclick="setDictationHintMode('first_word')" class="py-2 px-2.5 rounded-xl text-[11px] font-extrabold transition ${dictHint === 'first_word' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">الكلمة الأولى</button>
-          </div>
         </div>
 
         <!-- تلميح المحادثات الافتراضي (dialogueHintMode) -->
