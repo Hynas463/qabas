@@ -2012,6 +2012,15 @@ function navigate(view, param = null, fromHistory = false) {
     activeDialogueId = null;
   } else if (view === 'archive') {
     archiveRenderLimit = PAGE_SIZE;
+    if (typeof canAutoProbeLocalServer === 'function' && canAutoProbeLocalServer()) {
+      if (localTts.ok === true) {
+        checkAutoImports();
+      } else {
+        checkLocalTts(false, { userInitiated: true }).then((ok) => {
+          if (ok) checkAutoImports();
+        });
+      }
+    }
   } else if (view === 'offline') {
     checkStorageStatus(false);
   } else if (view === 'settings') {
@@ -5132,7 +5141,17 @@ function openSettingsSubPage(sub) {
   openedSubPageFromDrawer = false;
   settingsSubPage = sub;
   pushNavState();
-  if (sub === 'audio') checkStorageStatus(false);
+  if (sub === 'audio') {
+    checkStorageStatus(false);
+    if (typeof canAutoProbeLocalServer === 'function' && canAutoProbeLocalServer()) {
+      checkLocalTts(false, { userInitiated: true });
+    }
+  }
+  if (sub === 'about' && typeof isDevOptionsUnlocked === 'function' && isDevOptionsUnlocked()) {
+    if (typeof canAutoProbeLocalServer === 'function' && canAutoProbeLocalServer()) {
+      checkLocalTts(false, { userInitiated: true });
+    }
+  }
   if (sub === 'updates' && !updatesState.checking && !updatesState.lastCheckedAt) {
     checkUpdatesAndPacks(true);
   }
@@ -6990,7 +7009,6 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   initIndexedDB();
   loadPregenAudioMap();
-  checkLocalTts(false);
   checkStorageStatus(true);
   updateOnlinePill();
   window.addEventListener('online', updateOnlinePill);
@@ -7039,7 +7057,11 @@ window.addEventListener('DOMContentLoaded', () => {
   hideAppSplash();
   initFileLaunchHandler();
   checkPendingSharedJson();
-  checkAutoImports();
+  if (typeof canAutoProbeLocalServer === 'function' && canAutoProbeLocalServer({ startup: true })) {
+    checkLocalTts(false, { startup: true }).then((ok) => {
+      if (ok) checkAutoImports({ startup: true });
+    });
+  }
   if (navigator.onLine) checkUpdatesAndPacks(true);
 });
 

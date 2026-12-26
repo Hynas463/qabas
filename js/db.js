@@ -1466,15 +1466,58 @@ async function syncLocalDiskAudioState() {
   showToast(`تمت المزامنة من القرص (${getDevTtsAccentLabel(sel)}): ${st.cached} محفوظ • ${st.missing} ناقص ✓`, 3500);
 }
 
-async function checkLocalTts(force = false) {
+function getCustomLocalServerUrl() {
+  return (typeof settings !== 'undefined' && settings)
+    ? String(settings.localTtsUrl || settings.ttsServerUrl || '').trim().replace(/\/+$/, '')
+    : '';
+}
+
+function getLocalServerBaseUrl() {
+  return getCustomLocalServerUrl() || (typeof LOCAL_TTS_URL !== 'undefined' ? LOCAL_TTS_URL : 'http://127.0.0.1:8765');
+}
+
+function isLocalNetworkHost(hostname) {
+  const h = String(hostname || (typeof window !== 'undefined' && window.location ? window.location.hostname : '') || '').trim().toLowerCase();
+  if (!h) return false;
+  if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]') return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  return false;
+}
+
+function canAutoProbeLocalServer(opts = {}) {
+  if (getCustomLocalServerUrl()) return true;
+  if (!isLocalNetworkHost()) return false;
+  if (opts && opts.startup) {
+    const baseUrl = getLocalServerBaseUrl();
+    let targetPort = '8765';
+    try { targetPort = new URL(baseUrl).port || '8765'; } catch {}
+    const currentPort = (typeof window !== 'undefined' && window.location) ? String(window.location.port || '') : '';
+    if (!currentPort || currentPort !== targetPort) return false;
+  }
+  return true;
+}
+
+async function checkLocalTts(force = false, opts = {}) {
   if (!settings.localTtsEnabled) return false;
-  const age = Date.now() - localTts.checkedAt;
-  if (!force && localTts.checkedAt && age < (localTts.ok ? 30000 : 15000)) return !!localTts.ok;
+  const userInitiated = !!(opts && opts.userInitiated);
+  const startup = !!(opts && opts.startup);
+  if (!force) {
+    if (!canAutoProbeLocalServer({ startup })) return !!localTts.ok;
+    if (localTts.sessionFailed && !userInitiated) return false;
+    const age = Date.now() - localTts.checkedAt;
+    if (localTts.checkedAt && age < (localTts.ok ? 30000 : 15000)) {
+      if (localTts.ok || !userInitiated) return !!localTts.ok;
+    }
+  }
+  const baseUrl = getLocalServerBaseUrl();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 1500);
   try {
-    const r = await fetch(LOCAL_TTS_URL + '/health', { signal: ctrl.signal });
+    const r = await fetch(baseUrl + '/health', { signal: ctrl.signal });
     localTts.ok = r.ok;
+    localTts.sessionFailed = !r.ok;
     localTts.info = r.ok ? '' : `الخادم رد بالرمز ${r.status}`;
     if (r.ok) {
       try {
@@ -1485,6 +1528,7 @@ async function checkLocalTts(force = false) {
     }
   } catch (e) {
     localTts.ok = false;
+    localTts.sessionFailed = true;
     localTts.info = e && e.name === 'AbortError' ? 'انتهت المهلة' : 'لا يوجد اتصال بالخادم';
   }
   clearTimeout(timer);

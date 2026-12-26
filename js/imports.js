@@ -2726,12 +2726,25 @@ function normalizeAutoImportPayload(data, defaultSec = 'sentences') {
   return found ? out : null;
 }
 
-async function checkAutoImports() {
+async function checkAutoImports(opts = {}) {
+  const force = !!(opts && opts.force);
+  const startup = !!(opts && opts.startup);
+  if (!force) {
+    if (typeof canAutoProbeLocalServer === 'function' && !canAutoProbeLocalServer({ startup })) {
+      return null;
+    }
+    if (typeof localTts !== 'undefined' && localTts.ok !== true) {
+      return null;
+    }
+  }
+  const baseUrl = (typeof getLocalServerBaseUrl === 'function')
+    ? getLocalServerBaseUrl()
+    : LOCAL_TTS_URL;
   let payload = null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2500);
   try {
-    const r = await fetch(LOCAL_TTS_URL + '/imports/pending', { signal: ctrl.signal });
+    const r = await fetch(baseUrl + '/imports/pending', { signal: ctrl.signal });
     if (!r.ok) return null;
     payload = await r.json();
   } catch { return null; } finally { clearTimeout(timer); }
@@ -2786,7 +2799,7 @@ async function checkAutoImports() {
   let moved = 0;
   if (toAck.length) {
     try {
-      const r = await fetchWithTimeout(LOCAL_TTS_URL + '/imports/ack', {
+      const r = await fetchWithTimeout(baseUrl + '/imports/ack', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ files: toAck })
