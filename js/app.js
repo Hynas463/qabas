@@ -5903,6 +5903,14 @@ async function checkUpdatesAndPacks(silentAuto = false) {
 
 let newCardsSectionFilter = 'all';
 let downloadingSplitAudioPackId = '';
+let bulkSplitDownloadState = {
+  active: false,
+  current: 0,
+  total: 0,
+  succeeded: 0,
+  failed: 0,
+  currentTitle: ''
+};
 
 function openNewCardsView() {
   if (typeof closeDrawer === 'function') closeDrawer();
@@ -5916,6 +5924,7 @@ function openNewCardsView() {
 }
 
 function setNewCardsSectionFilter(sec) {
+  if (bulkSplitDownloadState.active) return;
   const valid = ['all', 'sentences', 'words', 'tenses', 'dialogues'];
   newCardsSectionFilter = valid.includes(sec) ? sec : 'all';
   if (currentView === 'newCards') render();
@@ -5933,16 +5942,57 @@ function formatPackSizeKb(bytes) {
   return kb >= 100 ? `${Math.round(kb)} KB` : `${kb.toFixed(1)} KB`;
 }
 
+function getVisibleSplitPacks() {
+  const splitPacks = Array.isArray(updatesState.catalog?.splitPacks) ? updatesState.catalog.splitPacks : [];
+  const activeLevels = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels() : [];
+  const cefrActive = activeLevels.length > 0;
+  const sectionOrder = ['sentences', 'words', 'tenses', 'dialogues'];
+  const levelOrder = ['A1', 'A2', 'B1', 'B2', 'C1'];
+
+  return splitPacks
+    .filter(sp => (newCardsSectionFilter === 'all' || sp.section === newCardsSectionFilter))
+    .filter(sp => (!cefrActive || activeLevels.includes(sp.level)))
+    .slice()
+    .sort((a, b) => {
+      const sDiff = sectionOrder.indexOf(a.section) - sectionOrder.indexOf(b.section);
+      if (sDiff !== 0) return sDiff;
+      return levelOrder.indexOf(a.level) - levelOrder.indexOf(b.level);
+    });
+}
+
+async function installSingleSplitPack(pack) {
+  const safeUrl = sanitizePackFetchUrl(pack?.file);
+  if (!safeUrl) throw new Error('invalid_url');
+  const displayTitle = getSplitPackDisplayTitle(pack);
+  const bustUrl = `${safeUrl}${safeUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+  const res = await fetchWithTimeout(bustUrl, { cache: 'no-store' }, 12000);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const packJson = await res.json();
+  const mergeRes = mergeContentPackPayload(packJson, `${displayTitle} (v${pack.version})`, { silentToast: true });
+  if (!mergeRes || !mergeRes.ok) throw new Error('merge_failed');
+
+  installedPacks[pack.id] = {
+    version: pack.version,
+    section: pack.section,
+    level: pack.level,
+    title: displayTitle,
+    itemCount: Math.max(0, Number(pack.itemCount) || 0),
+    installedAt: new Date().toISOString()
+  };
+  persistInstalledPacks();
+  updatesState.packFeedback[pack.id] = `أُضيف ${mergeRes.added} جديد${mergeRes.updated ? ` • حُدِّث ${mergeRes.updated}` : ''}${mergeRes.skipped ? ` • تخطّي ${mergeRes.skipped}` : ''} ✓`;
+  return { mergeRes, displayTitle };
+}
+
 async function downloadAndInstallSplitPack(packId) {
-  if (!packId || updatesState.downloadingPackId) return;
+  if (!packId || updatesState.downloadingPackId || bulkSplitDownloadState.active) return;
   const splitPacks = Array.isArray(updatesState.catalog?.splitPacks) ? updatesState.catalog.splitPacks : [];
   const pack = splitPacks.find(p => p.id === packId);
   if (!pack) {
     showToast('اضغط «تحديث الفهرس» أولاً لتحميل قائمة الحزم.');
     return;
   }
-  const safeUrl = sanitizePackFetchUrl(pack.file);
-  if (!safeUrl) {
+  if (!sanitizePackFetchUrl(pack.file)) {
     showToast('رابط الحزمة غير صالح.');
     return;
   }
@@ -5960,23 +6010,7 @@ async function downloadAndInstallSplitPack(packId) {
 
   const displayTitle = getSplitPackDisplayTitle(pack);
   try {
-    const bustUrl = `${safeUrl}${safeUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
-    const res = await fetchWithTimeout(bustUrl, { cache: 'no-store' }, 12000);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const packJson = await res.json();
-    const mergeRes = mergeContentPackPayload(packJson, `${displayTitle} (v${pack.version})`, { silentToast: true });
-    if (!mergeRes || !mergeRes.ok) throw new Error('merge_failed');
-
-    installedPacks[pack.id] = {
-      version: pack.version,
-      section: pack.section,
-      level: pack.level,
-      title: displayTitle,
-      itemCount: Math.max(0, Number(pack.itemCount) || 0),
-      installedAt: new Date().toISOString()
-    };
-    persistInstalledPacks();
-    updatesState.packFeedback[pack.id] = `أُضيف ${mergeRes.added} جديد${mergeRes.updated ? ` • حُدِّث ${mergeRes.updated}` : ''}${mergeRes.skipped ? ` • تخطّي ${mergeRes.skipped}` : ''} ✓`;
+    const { mergeRes } = await installSingleSplitPack(pack);
     showToast(`تم تنزيل «${displayTitle}»: +${mergeRes.added} بطاقة ✓`, 3800);
     refreshDialectAudioMissingStatus(false);
   } catch {
@@ -5986,6 +6020,76 @@ async function downloadAndInstallSplitPack(packId) {
     updatesState.downloadingPackId = '';
     updateDrawerNewCardsBadge();
     if (currentView === 'newCards') render();
+  }
+}
+
+async function downloadVisibleSplitPacks() {
+  if (bulkSplitDownloadState.active || updatesState.downloadingPackId || updatesState.checking) return;
+  const targets = getVisibleSplitPacks().filter(sp => getPackInstallState(sp).code !== 'up_to_date');
+  if (!targets.length) return;
+
+  if (!navigator.onLine) {
+    updatesState.offlineNotice = 'أنت بدون إنترنت حالياً — اتصل بالإنترنت لتنزيل الحزم.';
+    if (currentView === 'newCards') render();
+    showToast('تنزيل الحزم يحتاج اتصالاً بالإنترنت');
+    return;
+  }
+
+  bulkSplitDownloadState = {
+    active: true,
+    current: 0,
+    total: targets.length,
+    succeeded: 0,
+    failed: 0,
+    currentTitle: ''
+  };
+  updatesState.offlineNotice = '';
+  updatesState.errorNotice = '';
+
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const pack = targets[i];
+      bulkSplitDownloadState.current = i + 1;
+      bulkSplitDownloadState.currentTitle = getSplitPackDisplayTitle(pack);
+      updatesState.downloadingPackId = pack.id;
+      if (currentView === 'newCards') render();
+
+      try {
+        await installSingleSplitPack(pack);
+        bulkSplitDownloadState.succeeded += 1;
+        updateDrawerNewCardsBadge();
+      } catch {
+        bulkSplitDownloadState.failed += 1;
+      }
+    }
+  } finally {
+    const { succeeded, failed, total } = bulkSplitDownloadState;
+    bulkSplitDownloadState = {
+      active: false,
+      current: 0,
+      total: 0,
+      succeeded: 0,
+      failed: 0,
+      currentTitle: ''
+    };
+    updatesState.downloadingPackId = '';
+
+    if (succeeded > 0) refreshDialectAudioMissingStatus(false);
+    if (failed > 0) {
+      updatesState.errorNotice = succeeded > 0
+        ? `تم تنزيل ${succeeded} من ${total} حزمة، وتعذّر تنزيل ${failed} حزمة — حاول مجدداً عند استقرار الاتصال.`
+        : `تعذّر تنزيل ${failed} حزمة — تحقق من الاتصال بالإنترنت وحاول مجدداً.`;
+    }
+    updateDrawerNewCardsBadge();
+    if (currentView === 'newCards') render();
+
+    if (failed === 0 && succeeded > 0) {
+      showToast(`تم تنزيل ${succeeded} حزمة بنجاح ✓`, 4200);
+    } else if (succeeded > 0 && failed > 0) {
+      showToast(`تم تنزيل ${succeeded} من ${total} حزمة • فشل ${failed}`, 4800);
+    } else if (failed > 0) {
+      showToast(`تعذّر تنزيل ${failed} حزمة — حاول مجدداً`, 4500);
+    }
   }
 }
 
@@ -6090,9 +6194,7 @@ function renderNewCardsView() {
   const cefrActive = activeLevels.length > 0;
   const info = getPendingNewCardsInfo();
   const activeAccent = (settings.dialect === 'en-GB' || settings.dialect === 'en-US') ? settings.dialect : 'en-GB';
-
-  const sectionOrder = ['sentences', 'words', 'tenses', 'dialogues'];
-  const levelOrder = ['A1', 'A2', 'B1', 'B2', 'C1'];
+  const isBulkActive = !!bulkSplitDownloadState.active;
 
   const filterChips = [
     { key: 'all', label: 'الكل' },
@@ -6101,6 +6203,45 @@ function renderNewCardsView() {
     { key: 'tenses', label: 'القواعد' },
     { key: 'dialogues', label: 'المحادثات' }
   ];
+
+  const filtered = useSplit ? getVisibleSplitPacks() : [];
+  const pendingVisiblePacks = filtered.filter(sp => getPackInstallState(sp).code !== 'up_to_date');
+  const pendingTotalBytes = pendingVisiblePacks.reduce((acc, sp) => acc + Math.max(0, Number(sp.sizeBytes) || 0), 0);
+  const pendingApproxKb = pendingTotalBytes > 0 ? Math.max(1, Math.round(pendingTotalBytes / 1024)) : 0;
+  const bulkBtnLabel = (cefrActive || newCardsSectionFilter !== 'all') ? 'تنزيل المطابق' : 'تنزيل الكل';
+  const bulkPct = bulkSplitDownloadState.total > 0
+    ? Math.min(100, Math.round((bulkSplitDownloadState.current / bulkSplitDownloadState.total) * 100))
+    : 0;
+
+  let bulkActionHtml = '';
+  if (useSplit) {
+    if (isBulkActive) {
+      bulkActionHtml = `
+        <div id="bulkDownloadProgress" class="pt-1 space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-teal-600 dark:text-teal-400">
+            <span class="shrink-0">⏳ جارٍ التنزيل: ${bulkSplitDownloadState.current} / ${bulkSplitDownloadState.total}</span>
+            <span class="truncate text-slate-500 dark:text-[#94a3b8]">${escapeHtml(bulkSplitDownloadState.currentTitle)}</span>
+          </div>
+          <div class="w-full rounded-full bg-slate-200 dark:bg-[#1c2840] overflow-hidden" style="height:6px">
+            <div class="h-full rounded-full bg-teal-500 transition-all duration-200" style="width:${bulkPct}%"></div>
+          </div>
+        </div>
+      `;
+    } else if (pendingVisiblePacks.length > 0) {
+      const bulkDisabled = !!(updatesState.checking || updatesState.downloadingPackId);
+      bulkActionHtml = `
+        <button type="button" id="btnBulkDownloadPacks" onclick="downloadVisibleSplitPacks()" ${bulkDisabled ? 'disabled' : ''} class="w-full py-2.5 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.99] transition ${bulkDisabled ? 'opacity-70' : ''}">
+          ⬇️ ${bulkBtnLabel} (${pendingVisiblePacks.length} حزمة • ~${pendingApproxKb} KB)
+        </button>
+      `;
+    } else if (filtered.length > 0) {
+      bulkActionHtml = `
+        <div id="bulkDownloadAllUpToDate" class="py-1.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 text-center">
+          ✓ كل الحزم محدّثة
+        </div>
+      `;
+    }
+  }
 
   let listHtml = '';
   if (updatesState.checking && !useSplit && !legacyPacks.length) {
@@ -6111,16 +6252,6 @@ function renderNewCardsView() {
       </div>
     `;
   } else if (useSplit) {
-    const filtered = splitPacks
-      .filter(sp => (newCardsSectionFilter === 'all' || sp.section === newCardsSectionFilter))
-      .filter(sp => (!cefrActive || activeLevels.includes(sp.level)))
-      .slice()
-      .sort((a, b) => {
-        const sDiff = sectionOrder.indexOf(a.section) - sectionOrder.indexOf(b.section);
-        if (sDiff !== 0) return sDiff;
-        return levelOrder.indexOf(a.level) - levelOrder.indexOf(b.level);
-      });
-
     if (!filtered.length) {
       listHtml = `
         <div class="p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs font-bold text-slate-500 dark:text-[#94a3b8]">
@@ -6151,6 +6282,7 @@ function renderNewCardsView() {
               ? 'py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-emerald-600 dark:text-emerald-400 text-xs font-extrabold border border-emerald-500/25'
               : 'py-2 px-3 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-[0.98] transition';
             const feedback = updatesState.packFeedback[sp.id] || '';
+            const packBtnDisabled = isBusy || isBulkActive || st.code === 'up_to_date';
             return `
               <article data-split-pack-id="${escapeAttr(sp.id)}" data-pack-state="${escapeAttr(st.code)}" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
@@ -6172,7 +6304,7 @@ function renderNewCardsView() {
                 </div>
 
                 <div class="flex items-center gap-2">
-                  <button type="button" data-download-pack="${escapeAttr(sp.id)}" onclick="downloadAndInstallSplitPack('${escapeAttr(sp.id)}')" ${isBusy || st.code === 'up_to_date' ? 'disabled' : ''} class="flex-1 ${btnCls} ${isBusy ? 'opacity-70' : ''}">
+                  <button type="button" data-download-pack="${escapeAttr(sp.id)}" onclick="downloadAndInstallSplitPack('${escapeAttr(sp.id)}')" ${packBtnDisabled ? 'disabled' : ''} class="flex-1 ${btnCls} ${isBusy || (isBulkActive && st.code !== 'up_to_date') ? 'opacity-70' : ''}">
                     ${btnLabel}
                   </button>
                   ${st.code === 'up_to_date' ? `
@@ -6237,10 +6369,11 @@ function renderNewCardsView() {
                 : 'فهرس الحزم المتاحة للتنزيل عند الطلب'}
             </div>
           </div>
-          <button type="button" id="btnRefreshNewCardsCatalog" onclick="checkUpdatesAndPacks(false)" ${updatesState.checking ? 'disabled' : ''} class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 active:scale-95 transition">
+          <button type="button" id="btnRefreshNewCardsCatalog" onclick="checkUpdatesAndPacks(false)" ${updatesState.checking || isBulkActive ? 'disabled' : ''} class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 active:scale-95 transition ${isBulkActive ? 'opacity-60' : ''}">
             ${updatesState.checking ? '⏳ فحص...' : '🔍 تحديث الفهرس'}
           </button>
         </div>
+        ${bulkActionHtml}
         ${updatesState.offlineNotice ? `<div class="text-[11px] font-bold text-amber-600 dark:text-amber-400">${escapeHtml(updatesState.offlineNotice)}</div>` : ''}
         ${updatesState.errorNotice ? `<div class="text-[11px] font-bold text-rose-500">${escapeHtml(updatesState.errorNotice)}</div>` : ''}
       </section>
@@ -6251,7 +6384,7 @@ function renderNewCardsView() {
         <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           ${filterChips.map(c => {
             const active = newCardsSectionFilter === c.key;
-            return `<button type="button" onclick="setNewCardsSectionFilter('${c.key}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}">${c.label}</button>`;
+            return `<button type="button" onclick="setNewCardsSectionFilter('${c.key}')" ${isBulkActive ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition ${isBulkActive ? 'opacity-60' : ''} ${active ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}">${c.label}</button>`;
           }).join('')}
         </div>
       ` : ''}
