@@ -9,9 +9,10 @@
 
 const BACKGROUND_INERT_IDS = ['topHeader', 'swUpdateBannerSlot', 'pwaInstallBannerSlot', 'mainContent', 'miniAudioPlayer', 'bottomNav'];
 function syncOverlayInert() {
+  const modalOpen = isModalOpen();
   const drawerOpen = isDrawerOpen();
   const sheetOpen = typeof isQabasSheetOpen === 'function' && isQabasSheetOpen();
-  const active = isModalOpen() || drawerOpen || sheetOpen;
+  const active = modalOpen || drawerOpen || sheetOpen;
   BACKGROUND_INERT_IDS.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.inert = active;
@@ -19,8 +20,23 @@ function syncOverlayInert() {
   const dr = document.getElementById('sideDrawer');
   if (dr) {
     dr.inert = !drawerOpen;
-    if (drawerOpen) dr.removeAttribute('aria-hidden');
-    else dr.setAttribute('aria-hidden', 'true');
+    if (drawerOpen) {
+      dr.removeAttribute('aria-hidden');
+      dr.setAttribute('aria-modal', 'true');
+    } else {
+      dr.setAttribute('aria-hidden', 'true');
+      dr.removeAttribute('aria-modal');
+    }
+  }
+  const ov = document.getElementById('modalOverlay');
+  if (ov) {
+    if (modalOpen) {
+      ov.removeAttribute('aria-hidden');
+      ov.setAttribute('aria-modal', 'true');
+    } else {
+      ov.setAttribute('aria-hidden', 'true');
+      ov.removeAttribute('aria-modal');
+    }
   }
 }
 function initOverlayInertObserver() {
@@ -609,7 +625,7 @@ function updateHeaderAndNav() {
       nav.innerHTML = `
         <div class="h-16 max-w-3xl mx-auto grid grid-cols-3 text-xs font-bold">
           <button id="navBtnStudy" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>📖</span><span>دراسة</span></button>
-          <button id="navBtnReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('globalReview')" class="relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>🧠</span><span>مراجعة</span><span id="navReviewDueBadge" dir="ltr" class="en-text hidden absolute top-1.5 left-1/2 translate-x-3.5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] leading-tight">0</span></button>
+          <button id="navBtnReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('globalReview')" class="relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>🧠</span><span>مراجعة</span><span id="navReviewDueBadge" dir="ltr" class="en-text hidden absolute top-1.5 left-1/2 translate-x-3.5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] leading-tight">0</span></button>
           <button id="navBtnDictation" onclick="returnToSettings=false; settingsSubPage=null; navigate('dictation')" class="flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>✍️</span><span>تدرّب</span></button>
         </div>
       `;
@@ -620,7 +636,8 @@ function updateHeaderAndNav() {
     const dueBadge = document.getElementById('navReviewDueBadge');
     const setNavBtnState = (btn, active) => {
       if (!btn) return;
-      btn.classList.toggle('text-teal-500', active);
+      btn.classList.toggle('text-teal-700', active);
+      btn.classList.toggle('dark:text-teal-400', active);
       btn.classList.toggle('text-slate-500', !active);
       btn.classList.toggle('dark:text-[#94a3b8]', !active);
       if (active) btn.setAttribute('aria-current', 'page');

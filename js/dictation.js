@@ -568,20 +568,20 @@ function renderDictationTab() {
       <div class="space-y-3">
         <div id="dictScrambleAnswerBox" class="en-text min-h-[52px] p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] flex items-center justify-center flex-wrap gap-1.5">
           ${dictState.pickedTiles.length
-            ? dictState.pickedTiles.map((tPos, pIdx) => `<button type="button" onclick="popDictationTile(${pIdx})" class="w-9 h-10 rounded-lg bg-teal-500 text-slate-950 font-extrabold text-base shadow-sm">${escapeHtml(tiles[tPos]?.ch || '')}</button>`).join('')
+            ? dictState.pickedTiles.map((tPos, pIdx) => `<button type="button" onclick="popDictationTile(${pIdx})" class="min-w-[40px] min-h-[44px] px-2.5 rounded-lg bg-teal-500 text-slate-950 font-extrabold text-base shadow-sm inline-flex items-center justify-center">${escapeHtml(tiles[tPos]?.ch || '')}</button>`).join('')
             : `<span class="text-xs text-slate-400">انقر على الحروف المبعثرة بالترتيب الصحيح...</span>`
           }
         </div>
         <div class="en-text flex items-center justify-center flex-wrap gap-1.5">
           ${tiles.map((t, pos) => {
             const used = pickedSet.has(pos);
-            return `<button type="button" data-tile-pos="${pos}" onclick="pickDictationTile(${pos})" ${used || dictState.checked ? 'disabled' : ''} class="w-9 h-10 rounded-lg font-extrabold text-base border transition ${used ? 'opacity-25 bg-slate-200 dark:bg-[#1c2840] border-transparent cursor-not-allowed' : 'bg-white dark:bg-[#1c2840] border-slate-300 dark:border-[#24324a] active:scale-95'}">${escapeHtml(t.ch)}</button>`;
+            return `<button type="button" data-tile-pos="${pos}" onclick="pickDictationTile(${pos})" ${used || dictState.checked ? 'disabled' : ''} class="min-w-[40px] min-h-[44px] px-2.5 rounded-lg font-extrabold text-base border transition inline-flex items-center justify-center ${used ? 'opacity-25 bg-slate-200 dark:bg-[#1c2840] border-transparent cursor-not-allowed' : 'bg-white dark:bg-[#1c2840] border-slate-300 dark:border-[#24324a] active:scale-95'}">${escapeHtml(t.ch)}</button>`;
           }).join('')}
         </div>
         ${!dictState.checked ? `
           <div class="flex justify-center gap-2 text-xs font-bold">
-            <button type="button" onclick="popDictationTile()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1c2840]">⌫ حذف حرف</button>
-            <button type="button" onclick="clearDictationTiles()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#1c2840]">🔄 مسح</button>
+            <button type="button" onclick="popDictationTile()" class="min-h-[44px] px-3 py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840] inline-flex items-center justify-center">⌫ حذف حرف</button>
+            <button type="button" onclick="clearDictationTiles()" class="min-h-[44px] px-3 py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840] inline-flex items-center justify-center">🔄 مسح</button>
           </div>
         ` : ''}
       </div>
@@ -600,7 +600,7 @@ function renderDictationTab() {
         ${!dictState.checked ? `
           <div class="en-text flex items-center justify-center flex-wrap gap-2">
             ${pz.choices.map(ch => `
-              <button type="button" data-choice="${escapeAttr(ch)}" onclick="pickDictationChoiceFromBtn(this)" class="px-3 py-1.5 rounded-xl text-xs font-extrabold border ${dictState.userInput === ch ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(ch)}</button>
+              <button type="button" data-choice="${escapeAttr(ch)}" onclick="pickDictationChoiceFromBtn(this)" class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-extrabold border inline-flex items-center justify-center ${dictState.userInput === ch ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(ch)}</button>
             `).join('')}
           </div>
         ` : ''}
@@ -660,8 +660,8 @@ function renderDictationTab() {
             ${kindLabel ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span>` : ''}
           </div>
           <div class="flex items-center gap-1.5">
-            <button type="button" onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
-            <button type="button" id="dictSpeakBtn" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
+            <button type="button" onclick="cycleSpeechRate()" class="speed-cycle-btn en-text min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold inline-flex items-center justify-center ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
+            <button type="button" id="dictSpeakBtn" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-700 dark:text-teal-400 text-xs font-extrabold inline-flex items-center justify-center">🔊 استماع</button>
           </div>
         </div>
 

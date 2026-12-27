@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v77';
+const CACHE_NAME = 'qabas-shell-v78';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -35,6 +35,14 @@ const CORE_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
+
+const CORE_ASSET_PATHS = new Set(
+  CORE_ASSETS.map((asset) => new URL(asset, self.location.href).pathname)
+);
+
+function isCoreAssetRequest(url) {
+  return CORE_ASSET_PATHS.has(url.pathname);
+}
 
 const OPTIONAL_ASSETS = [
   './packs/audio-map.json'
@@ -189,6 +197,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin && isPacksDynamicOrAudio(url)) {
     event.respondWith(
       fetch(new Request(event.request, { cache: 'no-store' }))
+        .catch(() => new Response('', { status: 503 }))
     );
     return;
   }
@@ -209,25 +218,32 @@ self.addEventListener('fetch', (event) => {
       });
 
     const matchFallback = () =>
-      caches.match(event.request, { ignoreSearch: true }).then((hit) => {
-        if (hit) return hit;
-        if (isNav) {
-          return caches.match('./index.html').then((idx) => idx || caches.match('./'));
-        }
-        return Response.error();
-      });
-
-    if (isNav || isLocalHost || isAudioMapRequest(url)) {
-      // Network-first for HTML navigations (index.html), audio-map, and localhost edits, falling back to cache offline
-      event.respondWith(fetchAndCache().catch(matchFallback));
-    } else {
-      // Stale-while-revalidate on phone / remote hosting for instant offline-first startup
-      event.respondWith(
-        caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-          const net = fetchAndCache().catch(() => cached);
-          return cached || net.then((r) => r || matchFallback());
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(event.request, { ignoreSearch: true }).then((hit) => {
+          if (hit) return hit;
+          if (isNav) {
+            return cache.match('./index.html').then((idx) => idx || cache.match('./'));
+          }
+          return Response.error();
         })
       );
+
+    if (isLocalHost || isAudioMapRequest(url)) {
+      // Network-first for audio-map and localhost edits, falling back to cache offline
+      event.respondWith(fetchAndCache().catch(matchFallback));
+    } else if (isNav || isCoreAssetRequest(url)) {
+      // Cache-first tied to versioned CACHE_NAME so index.html and core JS/CSS never mismatch
+      event.respondWith(
+        caches.open(CACHE_NAME).then((cache) =>
+          cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+            if (cached) return cached;
+            return fetchAndCache().catch(matchFallback);
+          })
+        )
+      );
+    } else {
+      // Network-first fallback to cache for other same-origin requests
+      event.respondWith(fetchAndCache().catch(matchFallback));
     }
     return;
   }

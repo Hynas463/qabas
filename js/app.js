@@ -2171,7 +2171,7 @@ function renderReviewTopBarHtml() {
       <div class="flex items-center justify-between gap-2 text-xs font-extrabold">
         <div class="flex items-center gap-1.5">
           <span>${goalDone ? '🎯' : '📈'} هدف اليوم:</span>
-          <span class="${goalDone ? 'text-emerald-500' : 'text-teal-500'} en-text">${doneToday} / ${goal}</span>
+          <span class="${goalDone ? 'text-emerald-700 dark:text-emerald-400' : 'text-teal-700 dark:text-teal-400'} en-text">${doneToday} / ${goal}</span>
         </div>
         <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 text-[11px] font-extrabold">🔥 ${streak} يوم</span>
       </div>
@@ -2241,7 +2241,7 @@ function renderReviewSetupSheetBodyHtml() {
     const cnt = isDlg ? (items.dialogues || []).length : getDueItems(sec).length;
     const badgeCls = isDlg
       ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400'
-      : (cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400');
+      : (cnt > 0 ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400');
     const badgeLabel = isDlg ? 'تدرّب' : String(cnt);
     return `
       <button type="button" id="quickReview_${sec}" data-sec="${escapeAttr(sec)}" onclick="startSectionReviewFromBtn(this)" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[44px] p-3 rounded-2xl border text-right flex items-center justify-between gap-2 active:scale-[0.99] transition ${isSelected ? 'bg-teal-500/10 border-teal-500 text-teal-700 dark:text-teal-300' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] hover:border-teal-500/50'}">
@@ -2264,7 +2264,7 @@ function renderReviewSetupSheetBodyHtml() {
             <div class="font-extrabold text-xs truncate flex items-center gap-1">${isPinned ? '<span class="text-amber-500 text-[11px]" title="مثبّتة">📌</span>' : ''}<span>${escapeHtml(s.name)}</span></div>
             <div class="text-[10px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate">${escapeHtml(describeCustomSession(s))}</div>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400'}">${cnt}</span>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${cnt > 0 ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400'}">${cnt}</span>
         </button>
         <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="renameCustomSessionFromBtn(this)" title="إعادة تسمية الجلسة" aria-label="إعادة تسمية الجلسة" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 font-extrabold text-xs shrink-0">✎</button>
         <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="togglePinCustomSessionFromBtn(this)" title="${isPinned ? 'مثبّتة ومحمية — اضغط لفك التثبيت' : 'تثبيت وحماية من الحذف'}" aria-label="${isPinned ? 'فك تثبيت الجلسة' : 'تثبيت الجلسة'}" class="w-9 h-9 rounded-xl text-xs font-extrabold shrink-0 border transition ${isPinned ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400 border-transparent hover:text-amber-500'}">${isPinned ? '🔒' : '📌'}</button>
@@ -2295,7 +2295,7 @@ function renderReviewSetupSheetBodyHtml() {
         <div class="qabas-sheet-section-label">تصفية البطاقات</div>
         <div class="flex items-center gap-2 flex-wrap">
           <button type="button" onclick="toggleReviewLeechFilter(false)" aria-pressed="${!isLeechFilter ? 'true' : 'false'}" class="min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
-          <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" aria-pressed="${isLeechFilter ? 'true' : 'false'}" class="min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (<span dir="ltr" class="en-text">${leechCount}</span>)</button>
+          <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" aria-pressed="${isLeechFilter ? 'true' : 'false'}" class="min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-700 dark:text-rose-400 border-rose-500/30'}">صعبة (<span dir="ltr" class="en-text">${leechCount}</span>)</button>
           <button type="button" id="btnPickerLearningSettings" onclick="closeQabasSheet({ restoreFocus: false }); navigate('settings', { subPage: 'learning' })" class="mr-auto min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 border border-slate-200/80 dark:border-[#24324a] bg-white/80 dark:bg-[#131c2e]/80 active:scale-95 transition" title="ضبط الجرعة اليومية وأسلوب المراجعة والقواعد والمزج الذكي">⚙️ نظام التعلّم</button>
         </div>
       </div>
@@ -2307,7 +2307,7 @@ function renderReviewSetupSheetBodyHtml() {
             <div class="font-extrabold text-xs sm:text-sm">${isLeechFilter ? '🔴 الكل — البطاقات الصعبة فقط' : '🧠 الكل — مراجعة شاملة'}</div>
             <div class="text-[11px] font-bold opacity-80">راجعت اليوم: <span dir="ltr" class="en-text">${stats.reviewedToday || 0}</span></div>
           </div>
-          <span id="reviewAllDueCount" class="px-2.5 py-1 rounded-full ${isAllScope || isLeechFilter ? 'bg-slate-950/15' : 'bg-rose-500/15 text-rose-500'} text-xs font-extrabold shrink-0"><span dir="ltr" class="en-text">${dueAll}</span> ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
+          <span id="reviewAllDueCount" class="px-2.5 py-1 rounded-full ${isAllScope || isLeechFilter ? 'bg-slate-950/15' : 'bg-rose-500/15 text-rose-700 dark:text-rose-400'} text-xs font-extrabold shrink-0"><span dir="ltr" class="en-text">${dueAll}</span> ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
         </button>
         <div class="grid grid-cols-2 gap-2">${quick}</div>
       </div>
@@ -2383,7 +2383,7 @@ function renderGlobalReviewTab() {
       <div id="reviewSessionHeader" class="px-3 py-2 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 min-w-0 text-xs">
           <span id="reviewScopeTitle" class="font-extrabold truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</span>
-          <span class="shrink-0 text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">مستحقة: <span id="reviewDueScopeCount" class="font-extrabold text-rose-500 en-text">${dueScope}</span> • اليوم: <span id="reviewTodayCount" class="font-extrabold text-teal-500 en-text">${stats.reviewedToday || 0}</span></span>
+          <span class="shrink-0 text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">مستحقة: <span id="reviewDueScopeCount" class="font-extrabold text-rose-700 dark:text-rose-400 en-text">${dueScope}</span> • اليوم: <span id="reviewTodayCount" class="font-extrabold text-teal-700 dark:text-teal-400 en-text">${stats.reviewedToday || 0}</span></span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0 mr-auto">
           <button id="reviewSheetTriggerBtn" type="button" onclick="openReviewSetupSheet(this)" aria-haspopup="dialog" class="qabas-sheet-trigger ${isFiltered ? 'has-active' : ''} min-h-[40px] px-3 py-1.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 transition">
@@ -2440,7 +2440,7 @@ function renderHome() {
       <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
         <div class="space-y-1">
           <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">مرحباً بك في قبس</div>
-          <div class="text-xl sm:text-2xl font-extrabold">السلسلة: <span class="text-teal-500">${typeof getEffectiveStreak === 'function' ? getEffectiveStreak() : stats.streak} يوم</span></div>
+          <div class="text-xl sm:text-2xl font-extrabold">السلسلة: <span class="text-teal-700 dark:text-teal-400">${typeof getEffectiveStreak === 'function' ? getEffectiveStreak() : stats.streak} يوم</span></div>
           <div class="text-xs text-slate-500 dark:text-[#94a3b8]">${stats.newToday || 0} دُرست اليوم • ${stats.reviewedToday || 0} مراجعة اليوم • ${totalItems} عنصر محفوظ</div>
         </div>
         <div class="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-500/30 text-2xl flex items-center justify-center shrink-0">🔥</div>
@@ -3542,7 +3542,7 @@ function renderStudyTopicsView() {
                       <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
                       <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
                         <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
-                        ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+                        ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">✓ مكتمل</span>`}
                       </div>
                     </div>
                     <button type="button" data-study-group="${escapeAttr(activeSentenceGroup)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'sentences')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
@@ -3640,7 +3640,7 @@ function renderStudyTopicsView() {
                         <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
                         <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
                           <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
-                          ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+                          ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">✓ مكتمل</span>`}
                         </div>
                       </div>
                       <button type="button" data-study-level="${escapeAttr(activeWordLevel)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'words')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
@@ -3689,7 +3689,7 @@ function renderStudyTopicsView() {
                         <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
                         <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
                           <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.studiedCount} / ${t.total}</span>
-                          ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ مكتمل</span>`}
+                          ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">✓ مكتمل</span>`}
                         </div>
                       </div>
                       <button type="button" data-study-group="${escapeAttr(activeWordGroup)}" data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'words')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
@@ -3746,7 +3746,7 @@ function renderStudyTopicsView() {
               <div class="font-extrabold text-sm sm:text-base truncate">📚 كل المواضيع</div>
               <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
                 <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${formatCardCountAr(allList.length)}</span>
-                ${totalNew > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${totalNew} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ الكل في المراجعة</span>`}
+                ${totalNew > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${totalNew} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">✓ الكل في المراجعة</span>`}
               </div>
             </div>
             <button data-study-topic="__ALL__" onclick="startStudySessionFromBtn(this,'${currentSection}')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
@@ -3761,7 +3761,7 @@ function renderStudyTopicsView() {
                 <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
                   <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${formatCardCountAr(t.total)}</span>
                   ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : ''}
-                  ${t.reviewCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">${t.reviewCount} للمراجعة</span>` : ''}
+                  ${t.reviewCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">${t.reviewCount} للمراجعة</span>` : ''}
                 </div>
               </div>
               <button data-study-topic="${escapeAttr(t.topic)}" onclick="startStudySessionFromBtn(this,'${currentSection}')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">بدء الدراسة</button>
@@ -3997,7 +3997,7 @@ function renderStudyCard(sec, item, inSession = false) {
           ${item.topic ? `<span class="qabas-topic-badge px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300" title="${escapeAttr(item.topic)}">${escapeHtml(item.topic)}</span>` : ''}
           ${item.pos ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-500 whitespace-nowrap shrink-0">${escapeHtml(item.pos)}</span>` : ''}
           ${item.level ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25 whitespace-nowrap shrink-0">${escapeHtml(item.level)}</span>` : ''}
-          ${isNew ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap shrink-0">جديدة</span>` : (inSession ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500 whitespace-nowrap shrink-0">في المراجعة</span>` : '')}
+          ${isNew ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap shrink-0">جديدة</span>` : (inSession ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">في المراجعة</span>` : '')}
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           ${sec !== 'sentences' && sec !== 'words' ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center" title="استماع" aria-label="استماع">🔊</button>` : ''}
@@ -4249,7 +4249,7 @@ function renderContentPackSettingsCard() {
 
       ${rpt ? `
         <div id="lastImportResultLine" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/30 text-[11px] font-bold truncate">
-          آخر استيراد (${escapeHtml(rpt.fileName)}): أُضيف <span class="text-emerald-500">${rpt.added}</span>${rpt.updated ? ` • دُمج <span class="text-teal-500">${rpt.updated}</span>` : ''} • تخطّي <span class="text-amber-500">${rpt.skipped}</span>
+          آخر استيراد (${escapeHtml(rpt.fileName)}): أُضيف <span class="text-emerald-700 dark:text-emerald-400">${rpt.added}</span>${rpt.updated ? ` • دُمج <span class="text-teal-700 dark:text-teal-400">${rpt.updated}</span>` : ''} • تخطّي <span class="text-amber-500">${rpt.skipped}</span>
         </div>
       ` : ''}
     </div>
@@ -4327,7 +4327,7 @@ function renderOffline() {
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
         <div class="flex items-center justify-between gap-2 text-xs">
           <span class="font-bold">حماية التخزين من الحذف التلقائي</span>
-          <span class="font-bold px-2.5 py-0.5 rounded-full ${storageStatus.persisted?'bg-emerald-500/15 text-emerald-500':'bg-amber-500/15 text-amber-500'}">${storageStatus.persisted?'● محمي من الحذف التلقائي':'● غير محمي بعد'}</span>
+          <span class="font-bold px-2.5 py-0.5 rounded-full ${storageStatus.persisted?'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400':'bg-amber-500/15 text-amber-500'}">${storageStatus.persisted?'● محمي من الحذف التلقائي':'● غير محمي بعد'}</span>
         </div>
         ${!storageStatus.persisted ? `<button onclick="checkStorageStatus(true)" class="w-full py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">طلب حماية التخزين الدائم</button>` : ''}
         ${storageStatus.supported ? `
@@ -4574,7 +4574,7 @@ function renderStats() {
         <div class="grid grid-cols-2 gap-2 text-xs font-bold">
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a] flex items-center justify-between">
             <span class="text-slate-500 dark:text-[#94a3b8]">بطاقات دُرست اليوم</span>
-            <span class="text-base font-extrabold text-teal-500">${stats.newToday || 0}</span>
+            <span class="text-base font-extrabold text-teal-700 dark:text-teal-400">${stats.newToday || 0}</span>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a] flex items-center justify-between">
             <span class="text-slate-500 dark:text-[#94a3b8]">مراجعات اليوم</span>

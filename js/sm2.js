@@ -1048,9 +1048,9 @@ function renderReviewUI(scope) {
           <button type="button" onclick="toggleReviewDirection()" class="en-text px-2.5 min-h-[40px] rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 text-[11px] font-extrabold border border-slate-300/70 dark:border-[#24324a]" title="تبديل اتجاه المراجعة">${isArEn ? 'AR ← EN' : 'EN ← AR'}</button>
           <button type="button" id="btnReviewAudioFirst" onclick="toggleAudioFirstReview()" ${isArEn ? 'disabled' : ''} aria-disabled="${isArEn ? 'true' : 'false'}" class="px-2.5 min-h-[40px] rounded-xl text-[11px] font-extrabold border transition ${isArEn ? 'qabas-btn-disabled bg-slate-100 dark:bg-[#1c2840] text-slate-400 dark:text-slate-500 border-slate-200 dark:border-[#24324a]' : (audioFirstOn ? 'bg-teal-500/20 text-teal-600 dark:text-teal-300 border-teal-500/40' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-[#24324a]')}" title="${isArEn ? 'يعمل في اتجاه EN ← AR فقط' : 'وضع الاستماع أولاً: إخفاء النص الإنجليزي قبل كشف الإجابة'}">👂 استماع أولاً</button>
           ${!autoListenActive
-            ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 min-h-[40px] rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 تلقائي</button>`
+            ? `<button type="button" onclick="startAutoListen()" ${isArEn ? 'disabled' : ''} class="px-2.5 min-h-[40px] rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-bold text-[11px] ${isArEn ? 'opacity-45 cursor-not-allowed' : ''}" title="${isArEn ? 'غير متاح في وضع عربي ← إنجليزي (يُشغّل الصوت عند القلب)' : 'استماع تلقائي'}">🎧 تلقائي</button>`
             : `<button type="button" onclick="togglePauseAutoListen()" class="px-2.5 min-h-[40px] rounded-xl bg-amber-500/15 text-amber-500 font-bold text-[11px]">${autoListenPaused?'▶ متابعة':'⏸ إيقاف مؤقت'}</button>
-               <button type="button" onclick="stopAutoListen(); render()" class="qabas-icon-btn rounded-xl bg-rose-500/15 text-rose-500 font-extrabold" title="إيقاف الاستماع التلقائي" aria-label="إيقاف الاستماع التلقائي">✕</button>`
+               <button type="button" onclick="stopAutoListen(); render()" class="qabas-icon-btn rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 font-extrabold" title="إيقاف الاستماع التلقائي" aria-label="إيقاف الاستماع التلقائي">✕</button>`
           }
           <button type="button" onclick="undoLastReview()" class="qabas-icon-btn rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 border border-slate-300/70 dark:border-[#24324a] font-extrabold" title="تراجع (Z)" aria-label="تراجع">↶</button>
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="min-h-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-100 border border-slate-300/70 dark:border-[#24324a] text-[11px] font-extrabold inline-flex items-center gap-1" title="تعليق البطاقة وإخفاؤها من المراجعة" aria-label="تعليق البطاقة">⊘ تعليق</button>
@@ -1061,11 +1061,11 @@ function renderReviewUI(scope) {
         <div class="w-full flex flex-col items-center justify-center gap-2 min-h-[96px]">
           <div class="flex items-center justify-center gap-1.5 flex-wrap">
             <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500">${SECTION_META[sec]?.label || sec}</span>
-            ${item.pos ? `<span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-500">${escapeHtml(item.pos)}</span>` : ''}
+            ${item.pos ? `<span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">${escapeHtml(item.pos)}</span>` : ''}
             ${item.level ? `<span class="en-text text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${escapeHtml(item.level)}</span>` : ''}
             ${isArEn && topicHint ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(topicHint)}</span>` : ''}
             ${kindLabel ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span>` : ''}
-            ${isLeech ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-500 border border-rose-500/30">صعبة</span>` : ''}
+            ${isLeech ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">صعبة</span>` : ''}
           </div>
           ${isLeech ? `
             <div class="flex items-center justify-center gap-1.5 flex-wrap text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300">
@@ -1185,7 +1185,7 @@ function renderReviewUI(scope) {
 
       ${reviewFlipped ? `
         <div id="reviewRatingGrid" class="grid grid-cols-4 gap-2 text-xs font-extrabold">
-          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,1)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30">أعد (1)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,1)}</div></button>
+          <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,1)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">أعد (1)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,1)}</div></button>
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,2)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">صعب (2)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,2)}</div></button>
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,3)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30">جيد (3)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,3)}</div></button>
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,4)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">سهل (4)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,4)}</div></button>
@@ -1612,7 +1612,7 @@ function renderFluencySprintUI() {
 
       <div class="grid grid-cols-2 gap-2.5">
         <button type="button" onclick="answerFluencyCard(true)" class="py-3.5 px-4 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm active:scale-[0.98] transition">✓ تذكّرتها</button>
-        <button type="button" onclick="answerFluencyCard(false)" class="py-3.5 px-4 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30 font-extrabold text-sm active:scale-[0.98] transition">✗ نسيتها</button>
+        <button type="button" onclick="answerFluencyCard(false)" class="py-3.5 px-4 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30 font-extrabold text-sm active:scale-[0.98] transition">✗ نسيتها</button>
       </div>
       <div class="text-center">
         <button type="button" onclick="skipFluencyCard()" class="text-xs font-bold text-slate-500 dark:text-[#94a3b8] hover:text-teal-500 px-3 py-1">تخطّي البطاقة بدون احتساب ←</button>

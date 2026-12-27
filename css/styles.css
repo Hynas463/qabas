@@ -9,6 +9,7 @@
   --border: #24324a;
   --accent: #14b8a6;
   --accent-contrast: #020617;
+  --qabas-on-accent: #020617;
   --danger: #ef4444;
   --danger-contrast: #ffffff;
   --success: #10b981;
@@ -27,12 +28,20 @@ html:not(.dark) {
   --border: #e2e8f0;
   --accent: #14b8a6;
   --accent-contrast: #020617;
+  --qabas-on-accent: #020617;
   --danger: #dc2626;
   --danger-contrast: #ffffff;
   --success: #059669;
   --warn: #d97706;
 }
 .hidden { display: none !important; }
+
+/* v78: Missing Tailwind utility fallbacks */
+html.dark .dark\:bg-\[\#131c2e\]\/80 { background-color: rgba(19, 28, 46, 0.8); }
+html.dark .dark\:bg-\[\#0b1220\]\/80 { background-color: rgba(11, 18, 32, 0.8); }
+.bg-white\/15 { background-color: rgba(255, 255, 255, 0.15); }
+.bg-rose-600 { background-color: #e11d48; }
+.min-h-\[38px\] { min-height: 38px; }
 
 /* Smooth opacity-only Splash Screen (zero scale/zoom, zero flash) */
 #appSplash {
@@ -97,6 +106,10 @@ body {
   font-family: 'Inter', sans-serif;
   direction: ltr;
   unicode-bidi: isolate;
+}
+#mainContent .en-text:not(button):not(input):not(.qabas-filter-chip) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -401,7 +414,11 @@ html.dark .qabas-speed-toggle.is-slow {
 /* Compact filter chips & contextual example for Words section */
 .qabas-filter-chip {
   flex-shrink: 0;
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 12px;
   border-radius: 9999px;
   font-size: 11px;
   font-weight: 700;
@@ -415,6 +432,7 @@ html.dark .qabas-filter-chip {
   background-color: #131c2e;
   color: #cbd5e1;
 }
+html.dark .qabas-filter-chip.is-active,
 .qabas-filter-chip.is-active {
   background-color: #14b8a6;
   border-color: #14b8a6;
@@ -587,6 +605,7 @@ html.dark .qabas-seg-toggle {
 html.dark .qabas-seg-btn {
   color: #94a3b8;
 }
+html.dark .qabas-seg-btn.is-active,
 .qabas-seg-btn.is-active {
   background-color: #14b8a6;
   color: #020617;
@@ -1626,6 +1645,7 @@ html[data-theme="sepia"]:not(.dark) {
   --border: #dfd3be;
   --accent: #b45309;
   --accent-contrast: #ffffff;
+  --qabas-on-accent: #ffffff;
   --danger: #c81e1e;
   --danger-contrast: #ffffff;
 }
@@ -1638,6 +1658,7 @@ html.dark[data-theme="sepia"] {
   --border: #43372b;
   --accent: #d97706;
   --accent-contrast: #120d08;
+  --qabas-on-accent: #020617;
   --danger: #ef4444;
   --danger-contrast: #ffffff;
 }
@@ -1651,6 +1672,7 @@ html.dark[data-theme="emerald"] {
   --border: #1e473c;
   --accent: #10b981;
   --accent-contrast: #022c22;
+  --qabas-on-accent: #020617;
   --danger: #ef4444;
   --danger-contrast: #ffffff;
 }
@@ -1663,6 +1685,7 @@ html[data-theme="emerald"]:not(.dark) {
   --border: #c5ded3;
   --accent: #047857;
   --accent-contrast: #ffffff;
+  --qabas-on-accent: #ffffff;
   --danger: #dc2626;
   --danger-contrast: #ffffff;
 }
@@ -1676,6 +1699,7 @@ html.dark[data-theme="midnight"] {
   --border: #2c3f5e;
   --accent: #38bdf8;
   --accent-contrast: #082f49;
+  --qabas-on-accent: #020617;
   --danger: #f87171;
   --danger-contrast: #1c0505;
 }
@@ -1688,6 +1712,7 @@ html[data-theme="midnight"]:not(.dark) {
   --border: #cbd8ea;
   --accent: #0369a1;
   --accent-contrast: #ffffff;
+  --qabas-on-accent: #ffffff;
   --danger: #dc2626;
   --danger-contrast: #ffffff;
 }
@@ -1860,10 +1885,11 @@ html[data-theme]:not([data-theme="default"]) .qabas-filter-chip.is-active,
 html[data-theme]:not([data-theme="default"]) .qabas-seg-btn.is-active,
 html[data-theme]:not([data-theme="default"]) .qabas-g-level-pill.is-active,
 html[data-theme]:not([data-theme="default"]) .qabas-hint-btn.is-active,
-html[data-theme]:not([data-theme="default"]) .qabas-pill-btn--primary {
+html[data-theme]:not([data-theme="default"]) .qabas-pill-btn--primary,
+html[data-theme]:not([data-theme="default"]) .qabas-sheet-done {
   background-color: var(--accent) !important;
   border-color: var(--accent) !important;
-  color: var(--accent-contrast) !important;
+  color: var(--qabas-on-accent, var(--accent-contrast)) !important;
 }
 html[data-theme]:not([data-theme="default"]) .bg-rose-500 {
   background-color: var(--danger) !important;
@@ -2540,7 +2566,7 @@ body.qabas-sheet-open {
   border-radius: 0.85rem;
   border: none;
   background-color: var(--accent);
-  color: #0b1220;
+  color: var(--qabas-on-accent, #020617);
   font-size: 0.875rem;
   font-weight: 800;
   cursor: pointer;

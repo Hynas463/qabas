@@ -75,6 +75,7 @@
       state.open = true;
       els.sheet.inert = false;
       els.sheet.removeAttribute('aria-hidden');
+      els.sheet.setAttribute('aria-modal', 'true');
       els.scrim.removeAttribute('aria-hidden');
       els.scrim.classList.add('is-open');
       els.sheet.classList.add('is-open');
@@ -113,6 +114,7 @@
     if (els.sheet) {
       els.sheet.classList.remove('is-open');
       els.sheet.setAttribute('aria-hidden', 'true');
+      els.sheet.removeAttribute('aria-modal');
       els.sheet.inert = true;
     }
     if (els.scrim) {
