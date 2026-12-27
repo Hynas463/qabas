@@ -242,6 +242,7 @@
     if (!clozeState.answered || clozeState.completed) return;
     if (clozeState.index + 1 >= clozeState.questions.length) {
       clozeState.completed = true;
+      if (typeof recordDailyActivity === 'function') recordDailyActivity(1);
       if (window.QabasSfx) window.QabasSfx.complete();
     } else {
       clozeState.index += 1;

@@ -549,6 +549,7 @@ function applySm2(cardId, quality) {
   stats.history[t] = (stats.history[t] || 0) + 1;
   persistStats();
   if (typeof recordRetentionOutcome === 'function') recordRetentionOutcome(quality, t);
+  if (typeof recordDailyActivity === 'function') recordDailyActivity(1, t);
 
   reviewFlipped = false;
   resetReviewCardTransientState();
@@ -589,6 +590,7 @@ function undoLastReview() {
     }
     persistStats();
     if (typeof revertRetentionOutcome === 'function' && last.quality) revertRetentionOutcome(last.quality, dk);
+    if (typeof revertDailyActivity === 'function') revertDailyActivity(1, dk);
   }
 
   reviewIdx = last.idx;

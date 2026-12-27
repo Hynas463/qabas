@@ -179,6 +179,7 @@
       const done = matchState.matchedIds.size >= matchState.pairs.length && matchState.pairs.length > 0;
       if (done) {
         matchState.completed = true;
+        if (typeof recordDailyActivity === 'function') recordDailyActivity(1);
         if (window.QabasSfx) window.QabasSfx.complete();
       } else {
         if (window.QabasSfx) window.QabasSfx.success();

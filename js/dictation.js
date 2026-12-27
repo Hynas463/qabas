@@ -411,6 +411,7 @@ function submitDictationAnswer() {
 
   if (ev.passed) {
     dictState.correctCount += 1;
+    if (typeof recordDailyActivity === 'function') recordDailyActivity(1);
     if (window.QabasSfx) window.QabasSfx.success();
   } else {
     if (window.QabasSfx) window.QabasSfx.error();

@@ -4174,6 +4174,9 @@ function renderStats() {
         </div>
       </section>
 
+      <!-- Section 2.5: Collapsible Daily Activity Heatmap (v75) -->
+      ${typeof renderActivityHeatmapCardHtml === 'function' ? renderActivityHeatmapCardHtml() : ''}
+
       <!-- Section 3: Read-Only Section Breakdown -->
       <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
         <h2 class="font-extrabold text-sm">📚 تقدّم الأقسام</h2>
