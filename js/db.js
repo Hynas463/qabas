@@ -2115,7 +2115,7 @@ function cycleSpeechRate() {
     : (() => {
         const steps = (typeof SPEECH_RATE_STEPS !== 'undefined' && Array.isArray(SPEECH_RATE_STEPS))
           ? SPEECH_RATE_STEPS
-          : [0.5, 0.75, 1, 1.25];
+          : [0.5, 0.6, 0.75, 1, 1.25];
         const idx = steps.indexOf(speechRate);
         return steps[(idx + 1) % steps.length];
       })();
@@ -2127,9 +2127,15 @@ function cycleSpeechRate() {
   else speechRate = next;
   document.querySelectorAll('.speed-cycle-btn').forEach(b => { b.textContent = `${speechRate}x`; });
   const isSlow = speechRate < 1;
+  const isSlow06 = speechRate === 0.6;
   document.querySelectorAll('.qabas-speed-toggle').forEach(b => {
     b.textContent = `${speechRate}x`;
     b.classList.toggle('is-slow', isSlow);
+    b.setAttribute('aria-pressed', isSlow ? 'true' : 'false');
+  });
+  document.querySelectorAll('.qabas-slow06-btn').forEach(b => {
+    b.classList.toggle('is-active', isSlow06);
+    b.setAttribute('aria-pressed', isSlow06 ? 'true' : 'false');
   });
   const gAudio = document.getElementById('globalAudioEl');
   if (gAudio) gAudio.playbackRate = speechRate;

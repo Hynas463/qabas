@@ -483,7 +483,7 @@ function renderSettings() {
   }
 
   if (settingsSubPage === 'audio') {
-    const rateSteps = (typeof SPEECH_RATE_STEPS !== 'undefined' && Array.isArray(SPEECH_RATE_STEPS)) ? SPEECH_RATE_STEPS : [0.5, 0.75, 1, 1.25];
+    const rateSteps = (typeof SPEECH_RATE_STEPS !== 'undefined' && Array.isArray(SPEECH_RATE_STEPS)) ? SPEECH_RATE_STEPS : [0.5, 0.6, 0.75, 1, 1.25];
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 text-xs font-bold">
@@ -494,11 +494,11 @@ function renderSettings() {
           </div>
         </div>
 
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 text-xs font-bold">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap text-xs font-bold">
           <span>سرعة النطق</span>
-          <div class="flex gap-1.5">
+          <div class="flex gap-1.5 flex-wrap">
             ${rateSteps.map(r => `
-              <button type="button" onclick="setSpeechRate(${r})" aria-pressed="${speechRate===r?'true':'false'}" dir="ltr" class="en-text min-h-[36px] min-w-[42px] px-2.5 py-1.5 rounded-xl active:scale-95 transition ${speechRate===r?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">${r}x</button>
+              <button type="button" onclick="setSpeechRate(${r})" aria-pressed="${speechRate===r?'true':'false'}" dir="ltr" class="en-text min-h-[36px] min-w-[42px] px-2.5 py-1.5 rounded-xl active:scale-95 transition ${speechRate===r?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">${r === 0.6 ? '🐢 ' : ''}${r}x</button>
             `).join('')}
           </div>
         </div>

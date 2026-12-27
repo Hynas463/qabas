@@ -109,9 +109,26 @@ function scheduleHandsFreeListen(dlgId, lineIdx, delayMs = 450) {
   }, delayMs);
 }
 
+function attachActiveShadowWaveform(evalKey) {
+  if (!evalKey || typeof startWaveform !== 'function') return;
+  const run = () => {
+    if (speechEvalState.activeKey !== evalKey || (!speechEvalState.listening && !speechEvalState.recording)) return;
+    const canvases = document.querySelectorAll('.qabas-wave-canvas');
+    for (let i = 0; i < canvases.length; i++) {
+      if (canvases[i].getAttribute('data-wave-key') === evalKey) {
+        startWaveform(canvases[i]);
+        return;
+      }
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else setTimeout(run, 16);
+}
+
 function stopShadowSpeechAttempt(shouldRender = true) {
   cancelRoleplayTimers();
   const wasActive = !!(speechEvalState.activeKey || speechEvalState.listening || speechEvalState.recording);
+  if (typeof stopWaveform === 'function') stopWaveform();
   if (typeof stopListening === 'function') stopListening(false);
   if (typeof stopRecording === 'function') stopRecording();
   speechEvalState.activeKey = '';
@@ -126,6 +143,7 @@ function cleanupSpeechOnCardChange() {
 }
 
 function finishShadowSpeechAttempt() {
+  if (typeof stopWaveform === 'function') stopWaveform();
   if (speechEvalState.listening && typeof stopListening === 'function') {
     stopListening(true);
     return;
@@ -150,7 +168,9 @@ async function toggleShadowABRecording(evalKey) {
   speechEvalState.recording = true;
   render();
   const ok = await startRecording(evalKey).catch(() => false);
-  if (!ok && speechEvalState.activeKey === evalKey) {
+  if (ok && speechEvalState.activeKey === evalKey && speechEvalState.recording) {
+    attachActiveShadowWaveform(evalKey);
+  } else if (!ok && speechEvalState.activeKey === evalKey) {
     speechEvalState.activeKey = '';
     speechEvalState.recording = false;
     showToast('تعذّر بدء التسجيل — تحقّق من إذن الميكروفون.');
@@ -184,7 +204,7 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
     speechEvalState.listening = true;
     speechEvalState.recording = false;
     render();
-    startListening({
+    const started = startListening({
       lang: (settings && settings.dialect) || 'en-US',
       targetText,
       silenceMs: opts.handsFree ? 2200 : 2500,
@@ -229,6 +249,7 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
         };
       },
       onEnd: () => {
+        if (typeof stopWaveform === 'function') stopWaveform();
         if (speechEvalState.activeKey === evalKey) {
           speechEvalState.activeKey = '';
           speechEvalState.listening = false;
@@ -237,6 +258,7 @@ async function startShadowSpeechAttempt(evalKey, targetText, opts = {}) {
         setTimeout(() => render(), 70);
       }
     });
+    if (started) attachActiveShadowWaveform(evalKey);
   } else {
     // Fallback to MediaRecorder-only when SpeechRecognition is unsupported
     await toggleShadowABRecording(evalKey);
@@ -295,10 +317,10 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
   if (!isListening && !isRecording && !res && (!hasAudio || hideInlineReplay)) return '';
 
   if (isListening) {
-    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-500"><span>🎙️ جارٍ الاستماع... تكلّم الآن</span><button type="button" onclick="event.stopPropagation(); finishShadowSpeechAttempt()" class="px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-[10px]">⏹ إيقاف وتقييم</button></div>`;
+    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 flex-wrap text-[11px] font-extrabold text-rose-500"><div class="flex items-center gap-2 min-w-0"><span>🎙️ جارٍ الاستماع... تكلّم الآن</span><canvas class="qabas-wave-canvas hidden" data-wave-key="${escapeAttr(evalKey)}" width="112" height="24" aria-hidden="true"></canvas></div><button type="button" onclick="event.stopPropagation(); finishShadowSpeechAttempt()" class="min-h-[36px] px-3 py-1 rounded-lg bg-rose-500 text-white text-[11px] shrink-0">⏹ إيقاف وتقييم</button></div>`;
   }
   if (isRecording) {
-    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-500"><span>● جارٍ تسجيل صوتك للمقارنة...</span><button type="button" onclick="event.stopPropagation(); stopShadowSpeechAttempt(true)" class="px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-[10px]">⏹ حفظ التسجيل</button></div>`;
+    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 flex-wrap text-[11px] font-extrabold text-rose-500"><div class="flex items-center gap-2 min-w-0"><span>● جارٍ تسجيل صوتك للمقارنة...</span><canvas class="qabas-wave-canvas hidden" data-wave-key="${escapeAttr(evalKey)}" width="112" height="24" aria-hidden="true"></canvas></div><button type="button" onclick="event.stopPropagation(); stopShadowSpeechAttempt(true)" class="min-h-[36px] px-3 py-1 rounded-lg bg-rose-500 text-white text-[11px] shrink-0">⏹ حفظ التسجيل</button></div>`;
   }
   const micDenied = (typeof isMicPermissionDenied === 'function' && isMicPermissionDenied())
     || !!(res && (res.errorCode === 'not-allowed' || res.errorCode === 'service-not-allowed'));
@@ -316,6 +338,12 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
     const badgeCls = score >= 80
       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
       : (score >= 50 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30');
+    const diffHtml = res.words.map(w => {
+      const st = w.status || (w.matched ? 'matched' : (w.close ? 'close' : 'missed'));
+      const cls = st === 'matched' ? 'qabas-word-ok' : (st === 'close' ? 'qabas-word-close' : 'qabas-word-miss');
+      const tip = st === 'matched' ? 'نطق صحيح' : (st === 'close' ? 'قريبة نطقياً (نصف درجة)' : 'كلمة مفقودة أو غير مطابقة');
+      return `<span class="qabas-word-token ${cls}" title="${tip}">${escapeHtml(w.text)}</span>`;
+    }).join('');
     const heardHtml = res.spoken
       ? `<div class="qabas-heard-line text-[11px] text-slate-500 dark:text-slate-400">سمعت: <span dir="ltr" class="qabas-heard-ltr en-text font-semibold text-slate-700 dark:text-slate-200">"${escapeHtml(res.spoken)}"</span></div>`
       : '';
@@ -325,7 +353,7 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
           <span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}">${score}%</span>
           ${replayBtn}
         </div>
-        <div class="en-text text-xs leading-relaxed flex flex-wrap gap-x-1.5 gap-y-0.5">${res.words.map(w => `<span class="${w.matched ? 'qabas-word-ok' : 'qabas-word-miss'}">${escapeHtml(w.text)}</span>`).join('')}</div>
+        <div dir="ltr" class="qabas-word-diff-ltr en-text text-xs leading-relaxed flex flex-wrap gap-x-1.5 gap-y-1" aria-label="مقارنة النطق كلمة بكلمة">${diffHtml}</div>
         ${heardHtml}
       </div>
     `;
@@ -934,7 +962,8 @@ function renderDialogueDetail(id) {
         const pauseSelect = lines.length
           ? `<select id="shadowPauseSelect" aria-label="مدة التوقف للترديد" title="مدة التوقف بين الجمل للترديد" onchange="setShadowingPauseMs(this.value)" class="min-h-[40px] px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 focus:outline-none focus:border-teal-400">${SHADOW_PAUSE_OPTIONS.map(o => `<option value="${o.ms}" ${curPauseMs === o.ms ? 'selected' : ''}>⏱ ${o.label}</option>`).join('')}</select>`
           : '';
-        const speedBtn = `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>`;
+        const slow06Btn = `<button type="button" onclick="toggleSlow06Speed()" aria-pressed="${speechRate === 0.6 ? 'true' : 'false'}" dir="ltr" class="qabas-slow06-btn en-text min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate === 0.6 ? 'is-active' : ''}" title="نطق بطيء جداً 0.6×">🐢 0.6×</button>`;
+        const speedBtn = `<button type="button" onclick="toggleShadowSpeed()" aria-pressed="${speechRate < 1 ? 'true' : 'false'}" dir="ltr" class="qabas-speed-toggle en-text min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.6x / 0.75x / 1x / 1.25x)">${speechRate}x</button>`;
         return `
           <div id="roleplayControlsBar" class="p-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2">
             <div class="flex items-center justify-between gap-1.5 flex-wrap">
@@ -947,8 +976,9 @@ function renderDialogueDetail(id) {
                 ` : ''}
                 ${activeFlagsBadge}
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
+              <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                 ${pauseSelect}
+                ${slow06Btn}
                 ${speedBtn}
               </div>
             </div>

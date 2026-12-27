@@ -653,27 +653,82 @@ html.dark .qabas-seg-btn {
 .qabas-shadow-strip {
   padding: 8px 10px;
   border-radius: 12px;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background-color: var(--surface-2, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
 }
 html.dark .qabas-shadow-strip {
-  background-color: #0f172a;
-  border-color: #24324a;
+  background-color: var(--surface-2, #0f172a);
+  border-color: var(--border, #24324a);
+}
+.qabas-wave-canvas {
+  display: inline-block;
+  width: 112px;
+  height: 24px;
+  border-radius: 8px;
+  color: var(--danger, #f43f5e);
+  background-color: color-mix(in srgb, var(--danger, #f43f5e) 10%, transparent);
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.qabas-word-diff-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+.qabas-word-token {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 7px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 .qabas-word-ok {
-  color: #059669;
+  color: var(--success, #059669);
+  background-color: color-mix(in srgb, var(--success, #059669) 14%, transparent);
   font-weight: 700;
 }
 html.dark .qabas-word-ok {
-  color: #34d399;
+  color: var(--success, #34d399);
+}
+.qabas-word-close {
+  color: var(--warn, #d97706);
+  background-color: color-mix(in srgb, var(--warn, #d97706) 15%, transparent);
+  text-decoration: underline dotted color-mix(in srgb, var(--warn, #d97706) 65%, transparent);
+  text-underline-offset: 2px;
+  font-weight: 700;
+}
+html.dark .qabas-word-close {
+  color: var(--warn, #fbbf24);
 }
 .qabas-word-miss {
-  color: #e11d48;
+  color: var(--danger, #dc2626);
+  background-color: color-mix(in srgb, var(--danger, #dc2626) 13%, transparent);
   font-weight: 700;
-  text-decoration: underline wavy rgba(225, 29, 72, 0.55);
+  text-decoration: underline wavy color-mix(in srgb, var(--danger, #dc2626) 55%, transparent);
+  text-underline-offset: 2px;
 }
 html.dark .qabas-word-miss {
-  color: #fb7185;
+  color: var(--danger, #fb7185);
+}
+.qabas-slow06-btn {
+  transition: background-color var(--qabas-dur-micro) var(--qabas-ease-out), color var(--qabas-dur-micro) var(--qabas-ease-out), border-color var(--qabas-dur-micro) var(--qabas-ease-out);
+}
+.qabas-slow06-btn.is-active,
+.qabas-slow06-btn[aria-pressed="true"] {
+  background-color: color-mix(in srgb, var(--warn, #f59e0b) 20%, transparent) !important;
+  color: var(--warn, #d97706) !important;
+  border-color: color-mix(in srgb, var(--warn, #f59e0b) 48%, transparent) !important;
+}
+html[data-theme]:not([data-theme="default"]) .qabas-slow06-btn:not(.is-active),
+html[data-theme]:not([data-theme="default"]) .qabas-speed-toggle:not(.is-slow) {
+  background-color: var(--surface-2) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+html[data-theme]:not([data-theme="default"]) .qabas-speed-toggle.is-slow {
+  background-color: color-mix(in srgb, var(--warn, #f59e0b) 18%, transparent) !important;
+  color: var(--warn, #d97706) !important;
+  border-color: color-mix(in srgb, var(--warn, #f59e0b) 45%, transparent) !important;
 }
 .qabas-heard-line {
   border-top: 1px dashed rgba(148, 163, 184, 0.35);

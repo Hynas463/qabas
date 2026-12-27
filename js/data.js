@@ -3,7 +3,7 @@
  *************************************************************************/
 const APP_NAME = 'قبس';
 const APP_VERSION = 'v1.9.1';
-const APP_BUILD = 'v70';
+const APP_BUILD = 'v71';
 const APP_DISPLAY_VERSION = `${APP_VERSION} (${APP_BUILD})`;
 const PAGE_SIZE = 25;
 
@@ -822,7 +822,7 @@ let statsResetFilter = '';
 let statsSelectedCards = new Set();
 let settingsSubPage = null; // null | 'learning' | 'updates' | 'backup' | 'share' | 'audio' | 'appearance' | 'about'
 let returnToSettings = false;
-const SPEECH_RATE_STEPS = [0.5, 0.75, 1, 1.25];
+const SPEECH_RATE_STEPS = [0.5, 0.6, 0.75, 1, 1.25];
 function normalizeSpeechRate(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return 1;

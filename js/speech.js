@@ -24,6 +24,14 @@
   let micPermissionDenied = false;
   const recordingUrls = new Map(); // key -> blobUrl
 
+  // Live waveform visualizer state (Web Audio API AnalyserNode + Canvas)
+  let waveRafId = 0;
+  let waveAudioCtx = null;
+  let waveAnalyser = null;
+  let waveSource = null;
+  let waveOwnStream = null;
+  let waveSessionId = 0;
+
   const CONTRACTIONS = {
     "i'm": 'i am', "im": 'i am',
     "you're": 'you are', "youre": 'you are',
@@ -323,6 +331,20 @@
     return false;
   }
 
+  // Phonetic or orthographic near-match (scored with partial 0.5 weight in word-level diff)
+  function isCloseWordMatch(a, b) {
+    if (!a || !b || a === b) return false;
+    const la = a.length;
+    const lb = b.length;
+    if (la < 3 || lb < 3) return false;
+    if (levenshteinDistance(a, b, 1) <= 1) return true;
+    if (la >= 5 && lb >= 5 && levenshteinDistance(a, b, 2) <= 2) return true;
+    const ka = toPhoneticKey(a);
+    const kb = toPhoneticKey(b);
+    if (ka.length >= 2 && ka === kb) return true;
+    return false;
+  }
+
   function scorePronunciation(targetText, spokenText) {
     const cleanSpoken = String(spokenText || '').trim();
     const rawTokens = String(targetText || '').trim().split(/\s+/).filter(Boolean);
@@ -352,7 +374,15 @@
 
     const m = targetUnits.length;
     const n = spokenTokens.length;
-    const matchedUnitFlags = new Array(m).fill(false);
+    const unitStatuses = new Array(m).fill('missed');
+
+    const isExactOrProperMatch = (unit, sw) => {
+      const tw = unit.word;
+      if (tw === sw) return true;
+      if (unit.isProper && isProperNameMatch(tw, sw, true)) return true;
+      if (PROPER_NAME_CANONICAL.has(tw) && isProperNameMatch(tw, sw, false)) return true;
+      return false;
+    };
 
     if (m > 0 && n > 0) {
       const cols = n + 1;
@@ -368,8 +398,11 @@
           if (tw === sw) {
             const cand = dp[prevOff + j - 1] + 1000;
             if (cand > best) best = cand;
-          } else if (isFuzzyWordMatch(tw, sw, unit.isProper)) {
+          } else if (isExactOrProperMatch(unit, sw)) {
             const cand = dp[prevOff + j - 1] + 999;
+            if (cand > best) best = cand;
+          } else if (isCloseWordMatch(tw, sw) || isFuzzyWordMatch(tw, sw, false)) {
+            const cand = dp[prevOff + j - 1] + 500;
             if (cand > best) best = cand;
           }
           // Support 2-word SpeechRecognition split for known proper names (e.g. "hide her" / "hi there" -> "haider")
@@ -390,11 +423,11 @@
         const sw = spokenTokens[j - 1];
         const diag = dp[(i - 1) * cols + (j - 1)];
         if (tw === sw && cur === diag + 1000) {
-          matchedUnitFlags[i - 1] = true;
+          unitStatuses[i - 1] = 'matched';
           i -= 1;
           j -= 1;
-        } else if (tw !== sw && isFuzzyWordMatch(tw, sw, unit.isProper) && cur === diag + 999) {
-          matchedUnitFlags[i - 1] = true;
+        } else if (tw !== sw && isExactOrProperMatch(unit, sw) && cur === diag + 999) {
+          unitStatuses[i - 1] = 'matched';
           i -= 1;
           j -= 1;
         } else if (
@@ -403,9 +436,13 @@
           isProperNameMultiMatch(tw, spokenTokens[j - 2], sw) &&
           cur === dp[(i - 1) * cols + (j - 2)] + 998
         ) {
-          matchedUnitFlags[i - 1] = true;
+          unitStatuses[i - 1] = 'matched';
           i -= 1;
           j -= 2;
+        } else if ((isCloseWordMatch(tw, sw) || isFuzzyWordMatch(tw, sw, false)) && cur === diag + 500) {
+          unitStatuses[i - 1] = 'close';
+          i -= 1;
+          j -= 1;
         } else if (dp[(i - 1) * cols + j] >= dp[i * cols + (j - 1)]) {
           i -= 1;
         } else {
@@ -415,14 +452,20 @@
     }
 
     const tokenMatchedCounts = new Array(rawTokens.length).fill(0);
+    const tokenCloseCounts = new Array(rawTokens.length).fill(0);
     let earnedWeight = 0;
     let totalWeight = 0;
     for (let uIdx = 0; uIdx < m; uIdx++) {
       const unit = targetUnits[uIdx];
-      if (matchedUnitFlags[uIdx]) {
+      const st = unitStatuses[uIdx];
+      if (st === 'matched') {
         earnedWeight += 1;
         totalWeight += 1;
         tokenMatchedCounts[unit.tokenIdx] += 1;
+      } else if (st === 'close') {
+        earnedWeight += 0.5;
+        totalWeight += 1;
+        tokenCloseCounts[unit.tokenIdx] += 1;
       } else {
         // Soften penalty for known Arabic/Iraqi proper names when browser transcription is unclear
         totalWeight += unit.isKnownProper ? 0.35 : 1;
@@ -431,11 +474,17 @@
 
     const words = rawTokens.map((display, idx) => {
       const totalForTok = tokenUnits[idx].length;
-      const isMatched = totalForTok === 0 ? true : tokenMatchedCounts[idx] === totalForTok;
+      let status = 'missed';
+      if (totalForTok === 0 || tokenMatchedCounts[idx] === totalForTok) {
+        status = 'matched';
+      } else if (tokenMatchedCounts[idx] > 0 || tokenCloseCounts[idx] > 0) {
+        status = 'close';
+      }
       return {
         text: display,
-        matched: isMatched,
-        status: isMatched ? 'matched' : 'missed'
+        matched: status === 'matched',
+        close: status === 'close',
+        status
       };
     });
 
@@ -471,6 +520,7 @@
 
   function stopListening(commit = false) {
     clearRecTimers();
+    stopWaveform();
     if (!activeRec) return;
     const rec = activeRec;
     if (commit) {
@@ -625,6 +675,7 @@
 
       rec.onend = () => {
         clearRecTimers();
+        stopWaveform();
         if (activeRec === rec) activeRec = null;
         if (!emittedFinal) {
           if (lastTranscript) {
@@ -647,13 +698,157 @@
       return true;
     } catch {
       clearRecTimers();
+      stopWaveform();
       activeRec = null;
       if (typeof opts.onError === 'function') opts.onError('start-failed', 'تعذّر تشغيل الميكروفون.');
       return false;
     }
   }
 
+  function stopWaveform() {
+    waveSessionId += 1;
+    if (waveRafId) {
+      try { global.cancelAnimationFrame(waveRafId); } catch {}
+      waveRafId = 0;
+    }
+    if (waveSource) {
+      try { waveSource.disconnect(); } catch {}
+      waveSource = null;
+    }
+    if (waveAnalyser) {
+      try { waveAnalyser.disconnect(); } catch {}
+      waveAnalyser = null;
+    }
+    if (waveOwnStream) {
+      try { waveOwnStream.getTracks().forEach(t => t.stop()); } catch {}
+      waveOwnStream = null;
+    }
+    if (waveAudioCtx) {
+      const ctx = waveAudioCtx;
+      waveAudioCtx = null;
+      try { if (ctx.state !== 'closed' && typeof ctx.close === 'function') ctx.close().catch(() => {}); } catch {}
+    }
+  }
+
+  async function startWaveform(canvas) {
+    stopWaveform();
+    const mySession = waveSessionId;
+    if (!canvas || !canvas.getContext) return false;
+    const AudioCtxCtor = global.AudioContext || global.webkitAudioContext;
+    if (!AudioCtxCtor) {
+      try { canvas.classList.add('hidden'); } catch {}
+      return false;
+    }
+
+    let stream = null;
+    let ownsStream = false;
+    try {
+      const hasLiveMediaStream = !!(
+        mediaStream &&
+        typeof mediaStream.getAudioTracks === 'function' &&
+        mediaStream.getAudioTracks().some(t => t.readyState === 'live')
+      );
+      if (hasLiveMediaStream) {
+        stream = mediaStream;
+      } else if (global.navigator && global.navigator.mediaDevices && typeof global.navigator.mediaDevices.getUserMedia === 'function') {
+        stream = await global.navigator.mediaDevices.getUserMedia({ audio: true });
+        ownsStream = true;
+      } else {
+        try { canvas.classList.add('hidden'); } catch {}
+        return false;
+      }
+    } catch {
+      // Silent fallback to the default listening/recording text indicator
+      try { canvas.classList.add('hidden'); } catch {}
+      return false;
+    }
+
+    if (waveSessionId !== mySession || !canvas.isConnected) {
+      if (ownsStream && stream) {
+        try { stream.getTracks().forEach(t => t.stop()); } catch {}
+      }
+      return false;
+    }
+
+    try {
+      const ctx = new AudioCtxCtor();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.78;
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+
+      waveAudioCtx = ctx;
+      waveAnalyser = analyser;
+      waveSource = source;
+      if (ownsStream) waveOwnStream = stream;
+
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        ctx.resume().catch(() => {});
+      }
+
+      const drawCtx = canvas.getContext('2d');
+      if (!drawCtx) {
+        stopWaveform();
+        return false;
+      }
+      const data = new Uint8Array(analyser.fftSize);
+      const bars = 20;
+
+      const drawFrame = () => {
+        if (waveSessionId !== mySession || !canvas.isConnected || !waveAnalyser) {
+          stopWaveform();
+          return;
+        }
+        waveAnalyser.getByteTimeDomainData(data);
+        const w = canvas.width || 120;
+        const h = canvas.height || 24;
+        drawCtx.clearRect(0, 0, w, h);
+
+        let barColor = '#f43f5e';
+        try {
+          const cs = global.getComputedStyle(canvas);
+          if (cs && cs.color) barColor = cs.color;
+        } catch {}
+        drawCtx.fillStyle = barColor;
+
+        const step = Math.max(1, Math.floor(data.length / bars));
+        const slotW = w / bars;
+        const barW = Math.max(2, Math.floor(slotW * 0.55));
+        const midY = h / 2;
+
+        for (let i = 0; i < bars; i++) {
+          let peak = 0;
+          const start = i * step;
+          const end = Math.min(data.length, start + step);
+          for (let j = start; j < end; j++) {
+            const amp = Math.abs(data[j] - 128) / 128;
+            if (amp > peak) peak = amp;
+          }
+          const barH = Math.max(3, Math.min(h - 2, Math.round(peak * h * 2.1) + 3));
+          const x = Math.round(i * slotW + (slotW - barW) / 2);
+          const y = Math.round(midY - barH / 2);
+          drawCtx.fillRect(x, y, barW, barH);
+        }
+
+        waveRafId = global.requestAnimationFrame(drawFrame);
+      };
+
+      canvas.classList.remove('hidden');
+      waveRafId = global.requestAnimationFrame(drawFrame);
+      return true;
+    } catch {
+      if (ownsStream && stream) {
+        try { stream.getTracks().forEach(t => t.stop()); } catch {}
+      }
+      stopWaveform();
+      try { canvas.classList.add('hidden'); } catch {}
+      return false;
+    }
+  }
+
   function releaseStream() {
+    stopWaveform();
     if (mediaStream) {
       try { mediaStream.getTracks().forEach(t => t.stop()); } catch {}
       mediaStream = null;
@@ -773,13 +968,24 @@
     return micPermissionDenied;
   }
 
+  function isActive() {
+    return !!(
+      activeRec ||
+      (mediaRecorder && mediaRecorder.state !== 'inactive') ||
+      (replayAudio && !replayAudio.paused && !replayAudio.ended)
+    );
+  }
+
   const api = {
     isAndroidOrMobile,
     isSpeechSupported,
     isRecorderSupported,
     isMicPermissionDenied,
+    isActive,
     startListening,
     stopListening,
+    startWaveform,
+    stopWaveform,
     scorePronunciation,
     toPhoneticKey,
     pickBestAlternative,
@@ -798,6 +1004,8 @@
   global.isMicPermissionDenied = isMicPermissionDenied;
   global.startListening = startListening;
   global.stopListening = stopListening;
+  global.startWaveform = startWaveform;
+  global.stopWaveform = stopWaveform;
   global.scorePronunciation = scorePronunciation;
   global.startRecording = startRecording;
   global.stopRecording = stopRecording;
@@ -807,10 +1015,19 @@
   global.clearLastRecording = clearLastRecording;
 
   try {
-    global.addEventListener('pagehide', () => {
+    const cleanupAll = () => {
+      stopWaveform();
       stopListening(false);
       stopRecording();
       clearLastRecording();
-    });
+    };
+    global.addEventListener('pagehide', cleanupAll);
+    if (global.document && typeof global.document.addEventListener === 'function') {
+      global.document.addEventListener('visibilitychange', () => {
+        if (global.document.visibilityState === 'hidden') {
+          stopWaveform();
+        }
+      });
+    }
   } catch {}
 })(window);

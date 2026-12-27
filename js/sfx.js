@@ -18,7 +18,10 @@
     try {
       const ttsEl = typeof document !== 'undefined' ? document.getElementById('ttsAudioEl') : null;
       if (ttsEl && !ttsEl.paused && !ttsEl.ended && ttsEl.currentTime > 0) return true;
+      const globalEl = typeof document !== 'undefined' ? document.getElementById('globalAudioEl') : null;
+      if (globalEl && !globalEl.paused && !globalEl.ended && globalEl.currentTime > 0) return true;
       if (typeof window !== 'undefined' && window.speechSynthesis && window.speechSynthesis.speaking) return true;
+      if (typeof window !== 'undefined' && window.QabasSpeech && typeof window.QabasSpeech.isActive === 'function' && window.QabasSpeech.isActive()) return true;
       if (typeof speechEvalState !== 'undefined' && speechEvalState && (speechEvalState.listening || speechEvalState.recording)) return true;
       if (typeof autoListenActive !== 'undefined' && autoListenActive) return true;
       return false;

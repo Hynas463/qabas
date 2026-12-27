@@ -1345,13 +1345,20 @@ function setSpeechRate(val) {
     try { localStorage.setItem(LS_KEYS.speechRate, String(speechRate)); } catch {}
   }
   const isSlow = speechRate < 1;
+  const isSlow06 = speechRate === 0.6;
   document.querySelectorAll('.speed-cycle-btn').forEach(b => {
     b.textContent = `${speechRate}x`;
     b.classList.toggle('is-slow', isSlow);
+    b.setAttribute('aria-pressed', isSlow ? 'true' : 'false');
   });
   document.querySelectorAll('.qabas-speed-toggle').forEach(b => {
     b.textContent = `${speechRate}x`;
     b.classList.toggle('is-slow', isSlow);
+    b.setAttribute('aria-pressed', isSlow ? 'true' : 'false');
+  });
+  document.querySelectorAll('.qabas-slow06-btn').forEach(b => {
+    b.classList.toggle('is-active', isSlow06);
+    b.setAttribute('aria-pressed', isSlow06 ? 'true' : 'false');
   });
   const gAudio = document.getElementById('globalAudioEl');
   if (gAudio) gAudio.playbackRate = speechRate;
@@ -1359,6 +1366,10 @@ function setSpeechRate(val) {
   if (tAudio) tAudio.playbackRate = speechRate;
   showToast(`سرعة النطق: ${speechRate}x`);
   if (currentView === 'settings' && settingsSubPage === 'audio') render();
+}
+
+function toggleSlow06Speed() {
+  setSpeechRate(speechRate === 0.6 ? 1 : 0.6);
 }
 
 function toggleShadowSpeed() {
@@ -3527,7 +3538,7 @@ function renderStudyCard(sec, item, inSession = false) {
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           ${sec !== 'sentences' && sec !== 'words' ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center" title="استماع" aria-label="استماع">🔊</button>` : ''}
-          ${sec !== 'sentences' && sec !== 'words' ? `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>` : ''}
+          ${sec !== 'sentences' && sec !== 'words' ? `<button type="button" onclick="toggleShadowSpeed()" aria-pressed="${speechRate < 1 ? 'true' : 'false'}" dir="ltr" class="qabas-speed-toggle en-text min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.6x / 0.75x / 1x / 1.25x)">${speechRate}x</button>` : ''}
           <button type="button" data-copy-text="${escapeAttr(item.en)}" onclick="copyEnFromBtn(this)" class="btn-copy-en w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 active:scale-95 transition flex items-center justify-center" title="نسخ النص الإنجليزي" aria-label="نسخ النص الإنجليزي"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
           <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="toggleFavFromBtn(this)" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-sm inline-flex items-center justify-center" title="مفضّلة" aria-label="مفضّلة">${item.favorite ? '⭐' : '☆'}</button>
         </div>
@@ -3538,7 +3549,8 @@ function renderStudyCard(sec, item, inSession = false) {
         <div class="space-y-2">
           <div class="flex items-center gap-2 flex-wrap">
             <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.98] transition" title="${sec === 'words' ? 'استماع للكلمة' : 'استماع للجملة'}">🔊 استمع</button>
-            <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
+            <button type="button" onclick="toggleSlow06Speed()" aria-pressed="${speechRate === 0.6 ? 'true' : 'false'}" dir="ltr" class="qabas-slow06-btn en-text min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate === 0.6 ? 'is-active' : ''}" title="نطق بطيء جداً 0.6×">🐢 0.6×</button>
+            <button type="button" onclick="toggleShadowSpeed()" aria-pressed="${speechRate < 1 ? 'true' : 'false'}" dir="ltr" class="qabas-speed-toggle en-text min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.6x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
             ${renderWordMicButtonHtml(sec === 'words' ? `word_${item.id}` : `card_${item.id}`, item.en)}
           </div>
           ${sec === 'words' ? renderWordMicFeedbackHtml(`word_${item.id}`) : renderShadowFeedbackStripHtml(`card_${item.id}`)}
