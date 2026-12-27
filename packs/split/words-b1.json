@@ -25,7 +25,8 @@
         "pos": "adj",
         "level": "B1",
         "group": "المشاعر والأفعال والصفات المجردة",
-        "example": "Accurate measurements are essential in engineering."
+        "example": "Accurate measurements are essential in engineering.",
+        "ipa": "/ˈækjɝət/"
       },
       {
         "id": "w_2",
@@ -39,7 +40,8 @@
         "pos": "noun",
         "level": "B1",
         "group": "العمل والدراسة والمال",
-        "example": "We need a practical approach to this problem."
+        "example": "We need a practical approach to this problem.",
+        "ipa": "/əˈpɹoʊtʃ/"
       },
       {
         "id": "w_5",
@@ -53,7 +55,8 @@
         "pos": "adj",
         "level": "B1",
         "group": "العمل والدراسة والمال",
-        "example": "An efficient system saves time and energy."
+        "example": "An efficient system saves time and energy.",
+        "ipa": "/ɪˈfɪʃənt/"
       },
       {
         "id": "w_6",
@@ -67,7 +70,8 @@
         "pos": "verb",
         "level": "B1",
         "group": "المشاعر والأفعال والصفات المجردة",
-        "example": "Please confirm your attendance by email."
+        "example": "Please confirm your attendance by email.",
+        "ipa": "/kənˈfɝm/"
       },
       {
         "id": "w_7",
@@ -81,7 +85,8 @@
         "pos": "verb",
         "level": "B1",
         "group": "الجغرافيا والأماكن والسفر",
-        "example": "My morning commute in Basrah takes thirty minutes."
+        "example": "My morning commute in Basrah takes thirty minutes.",
+        "ipa": "/kəmˈjut/"
       },
       {
         "id": "w_8",
@@ -95,7 +100,8 @@
         "pos": "adj",
         "level": "B1",
         "group": "المشاعر والأفعال والصفات المجردة",
-        "example": "We rely on reliable data sources."
+        "example": "We rely on reliable data sources.",
+        "ipa": "/ɹiˈɫaɪəbəɫ/"
       },
       {
         "id": "sp_w_1",
@@ -109,7 +115,8 @@
         "pos": "noun",
         "level": "B1",
         "group": "العمل والدراسة والمال",
-        "example": "We must submit the project before Thursday's deadline."
+        "example": "We must submit the project before Thursday's deadline.",
+        "ipa": "/ˈdɛdˌɫaɪn/"
       },
       {
         "id": "sp_w_2",
@@ -123,7 +130,8 @@
         "pos": "verb",
         "level": "B1",
         "group": "المشاعر والأفعال والصفات المجردة",
-        "example": "They decided to postpone the meeting until next week."
+        "example": "They decided to postpone the meeting until next week.",
+        "ipa": "/poʊˈspoʊn/"
       },
       {
         "id": "sp_w_4",
@@ -137,7 +145,8 @@
         "pos": "adj",
         "level": "B1",
         "group": "المشاعر والأفعال والصفات المجردة",
-        "example": "Safety equipment is essential inside the laboratory."
+        "example": "Safety equipment is essential inside the laboratory.",
+        "ipa": "/ɛˈsɛnʃəɫ/"
       },
       {
         "id": "w_1797908138728_0_8",
@@ -151,7 +160,8 @@
         "pos": "noun",
         "level": "B1",
         "group": "العمل والدراسة والمال",
-        "example": "Ali shared a short summary of the lecture."
+        "example": "Ali shared a short summary of the lecture.",
+        "ipa": "/ˈsəmɝi/"
       },
       {
         "id": "w_1797908138728_0_10",
@@ -165,7 +175,8 @@
         "pos": "other",
         "level": "B1",
         "group": "الجغرافيا والأماكن والسفر",
-        "example": "I'm going to head to the library after class."
+        "example": "I'm going to head to the library after class.",
+        "ipa": "/ˈhɛd ˈtu/"
       }
     ]
   }

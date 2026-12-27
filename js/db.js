@@ -2396,6 +2396,7 @@ function mergeSyncResponseIntoLocal(serverData) {
           locCard.note = String(inc.note || '').trim();
           locCard.favorite = !!inc.favorite;
           if (inc.pronAr && String(inc.pronAr).trim()) locCard.pronAr = String(inc.pronAr).trim();
+          if (inc.ipa && String(inc.ipa).trim()) locCard.ipa = String(inc.ipa).trim();
           if (inc.audioUrl && String(inc.audioUrl).trim()) locCard.audioUrl = String(inc.audioUrl).trim();
           if (inc.pos !== undefined) locCard.pos = String(inc.pos || '').trim();
           if (inc.kind !== undefined) locCard.kind = String(inc.kind || '').trim();

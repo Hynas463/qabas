@@ -1052,6 +1052,7 @@ function renderReviewUI(scope) {
             </div>
           ` : `
             <div class="en-text text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">${reviewFlipped && sec === 'sentences' && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(item.en) : escapeHtml(item.en)}</div>
+            ${typeof renderIpaCollapsibleHtml === 'function' ? renderIpaCollapsibleHtml(item, { centered: true }) : ''}
           `}
         </div>
         ${!isGrammarCard && !isArEn && !audioFirstMasked ? `
@@ -1090,6 +1091,7 @@ function renderReviewUI(scope) {
               `;
             })() : isArEn ? `
               <div class="en-text text-2xl sm:text-3xl font-extrabold text-teal-600 dark:text-teal-400">${sec === 'sentences' && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(item.en) : escapeHtml(item.en)}</div>
+              ${typeof renderIpaCollapsibleHtml === 'function' ? renderIpaCollapsibleHtml(item, { centered: true }) : ''}
               <div class="flex items-center justify-center gap-2 flex-wrap">
                 <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[42px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold">🔊 استماع</button>
                 ${showWordMic ? renderWordMicButtonHtml(wordMicKey, item.en) : ''}
@@ -1100,6 +1102,7 @@ function renderReviewUI(scope) {
             ` : `
               <div class="text-lg font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(primary.msa)}</div>
               ${settings.showIraqi !== false && primary.iraqi ? `<div class="text-sm text-slate-600 dark:text-slate-300 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
+              ${(audioFirstMasked || showCloze) && typeof renderIpaCollapsibleHtml === 'function' ? renderIpaCollapsibleHtml(item, { centered: true }) : ''}
             `}
             ${!isGrammarCard ? renderOtherMeaningsHtml(others) : ''}
             ${!isGrammarCard && String(item.example || '').trim() ? `

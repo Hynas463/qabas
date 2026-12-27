@@ -1629,6 +1629,7 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
     updatedAt: ts
   };
   if (r.pronAr !== undefined && String(r.pronAr).trim()) obj.pronAr = String(r.pronAr).trim();
+  if (r.ipa !== undefined && String(r.ipa).trim()) obj.ipa = String(r.ipa).trim();
   if (r.audioUrl !== undefined && String(r.audioUrl).trim()) obj.audioUrl = String(r.audioUrl).trim();
   if (r.kind !== undefined && String(r.kind).trim()) obj.kind = String(r.kind).trim();
   if (r.role !== undefined && String(r.role).trim()) obj.role = String(r.role).trim();
@@ -1674,7 +1675,7 @@ function buildImportedObject(r, cleanEn, id, topic, favorite) {
 function fillMissingCardTextFields(prev, r, keepTimestamp = false) {
   if (!prev || !r || typeof r !== 'object') return false;
   let updated = false;
-  const textKeys = ['pronAr', 'audioUrl', 'iraqi', 'note', 'pos', 'level', 'group', 'kind', 'role', 'category', 'title', 'titleAr', 'summaryAr', 'noteAr'];
+  const textKeys = ['pronAr', 'ipa', 'audioUrl', 'iraqi', 'note', 'pos', 'level', 'group', 'kind', 'role', 'category', 'title', 'titleAr', 'summaryAr', 'noteAr'];
   textKeys.forEach(k => {
     const cur = prev[k] !== undefined && prev[k] !== null ? String(prev[k]).trim() : '';
     const inc = r[k] !== undefined && r[k] !== null ? String(r[k]).trim() : '';
@@ -1849,6 +1850,7 @@ function mergeImportedCardContext(prev, r, forceTopic = null) {
   if (hasAlternateSenseOrTopic) {
     const headwordFields = {
       pronAr: r.pronAr,
+      ipa: r.ipa,
       audioUrl: r.audioUrl,
       pos: r.pos,
       level: r.level,
@@ -2041,7 +2043,7 @@ function sanitizePackCard(it, sec) {
     const card = {
       id: sanitizeId(it.id, 't')
     };
-    const strKeys = ['category', 'level', 'title', 'titleAr', 'summaryAr', 'noteAr', 'en', 'msa', 'iraqi', 'topic', 'group', 'note', 'pronAr', 'audioUrl', 'pos', 'kind', 'role'];
+    const strKeys = ['category', 'level', 'title', 'titleAr', 'summaryAr', 'noteAr', 'en', 'msa', 'iraqi', 'topic', 'group', 'note', 'pronAr', 'ipa', 'audioUrl', 'pos', 'kind', 'role'];
     strKeys.forEach(k => {
       if (it[k] !== undefined && it[k] !== null && String(it[k]).trim()) {
         card[k] = String(it[k]).trim();
@@ -2089,6 +2091,7 @@ function sanitizePackCard(it, sec) {
   };
   if (!card.en || !card.msa) return null;
   if (it.pronAr !== undefined && String(it.pronAr).trim()) card.pronAr = String(it.pronAr).trim();
+  if (it.ipa !== undefined && String(it.ipa).trim()) card.ipa = String(it.ipa).trim();
   if (it.audioUrl !== undefined && String(it.audioUrl).trim()) card.audioUrl = String(it.audioUrl).trim();
   if (it.pos !== undefined && String(it.pos).trim()) card.pos = String(it.pos).trim();
   if (it.level !== undefined && String(it.level).trim()) card.level = String(it.level).trim();

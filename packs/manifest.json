@@ -1,6 +1,6 @@
 {
   "appVersion": "1.9.1",
-  "appBuild": "v71",
+  "appBuild": "v72",
   "updatedAt": "2026-12-25T00:23:42Z",
   "releaseNotes": [
     "v1.9.1 — إعادة تصميم قسم القواعد بواجهتين انسيابيتين: بحث، فلاتر مستوى، قوائم قابلة للطي، شريط إتقان، وتدريبات متتابعة (1/3–3/3).",
@@ -91,7 +91,7 @@
       "level": "A2",
       "file": "packs/split/words-a2.json",
       "itemCount": 3,
-      "sizeBytes": 1886,
+      "sizeBytes": 1981,
       "version": "1.0.8"
     },
     {
@@ -100,7 +100,7 @@
       "level": "B1",
       "file": "packs/split/words-b1.json",
       "itemCount": 11,
-      "sizeBytes": 5695,
+      "sizeBytes": 6059,
       "version": "1.0.8"
     },
     {
@@ -109,7 +109,7 @@
       "level": "B2",
       "file": "packs/split/words-b2.json",
       "itemCount": 4,
-      "sizeBytes": 2285,
+      "sizeBytes": 2434,
       "version": "1.0.8"
     },
     {
@@ -118,7 +118,7 @@
       "level": "C1",
       "file": "packs/split/words-c1.json",
       "itemCount": 4,
-      "sizeBytes": 2379,
+      "sizeBytes": 2521,
       "version": "1.0.8"
     },
     {

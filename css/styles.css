@@ -1913,6 +1913,88 @@ html[data-theme]:not([data-theme="default"]) .bg-rose-500 {
   flex-shrink: 0;
 }
 
+/* v72: Collapsed-by-default IPA phonetic disclosure (all 4 themes + light/dark) */
+.qabas-ipa-details {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 0.25rem;
+  text-align: right;
+}
+.qabas-ipa-details.is-centered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 0.35rem;
+}
+.qabas-ipa-summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: border-color var(--qabas-dur-micro) var(--qabas-ease-out),
+              color var(--qabas-dur-micro) var(--qabas-ease-out),
+              background-color var(--qabas-dur-micro) var(--qabas-ease-out);
+}
+.qabas-ipa-summary::-webkit-details-marker {
+  display: none;
+}
+.qabas-ipa-summary::marker {
+  content: "";
+}
+.qabas-ipa-summary:hover,
+.qabas-ipa-summary:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+.qabas-ipa-details[open] > .qabas-ipa-summary {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background-color: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  color: var(--accent);
+}
+.qabas-ipa-chevron {
+  display: inline-block;
+  font-size: 0.7rem;
+  line-height: 1;
+  transition: transform var(--qabas-dur-micro) var(--qabas-ease-out);
+}
+.qabas-ipa-details[open] > .qabas-ipa-summary .qabas-ipa-chevron {
+  transform: rotate(180deg);
+}
+.qabas-ipa-body {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface-2);
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+.qabas-ipa-text {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: ui-sans-serif, "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  color: var(--text);
+  word-break: break-word;
+}
+
 
 
 

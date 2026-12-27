@@ -25,7 +25,8 @@
         "pos": "verb",
         "level": "C1",
         "group": "العمل والدراسة والمال",
-        "example": "Students learn to derive the formula from basic principles."
+        "example": "Students learn to derive the formula from basic principles.",
+        "ipa": "/dɝˈaɪv/"
       },
       {
         "id": "sp_w_5",
@@ -39,7 +40,8 @@
         "pos": "noun",
         "level": "C1",
         "group": "العمل والدراسة والمال",
-        "example": "Thermal equilibrium occurs when heat flow stops."
+        "example": "Thermal equilibrium occurs when heat flow stops.",
+        "ipa": "/ˌikwəˈɫɪbɹiəm/"
       },
       {
         "id": "sp_w_8",
@@ -53,7 +55,8 @@
         "pos": "adj",
         "level": "C1",
         "group": "العمل والدراسة والمال",
-        "example": "This engineering plan is practical and feasible."
+        "example": "This engineering plan is practical and feasible.",
+        "ipa": "/ˈfizəbəɫ/"
       },
       {
         "id": "sp_w_9",
@@ -67,7 +70,8 @@
         "pos": "noun",
         "level": "C1",
         "group": "العمل والدراسة والمال",
-        "example": "The team designed an experiment to test their hypothesis."
+        "example": "The team designed an experiment to test their hypothesis.",
+        "ipa": "/haɪˈpɑθəsəs/"
       }
     ]
   }

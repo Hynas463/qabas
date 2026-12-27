@@ -25,7 +25,8 @@
         "pos": "adj",
         "level": "B2",
         "group": "المشاعر والأفعال والصفات المجردة",
-        "example": "Consistent daily practice builds fluency."
+        "example": "Consistent daily practice builds fluency.",
+        "ipa": "/kənˈsɪstənt/"
       },
       {
         "id": "a_7",
@@ -39,7 +40,8 @@
         "pos": "verb",
         "level": "B2",
         "group": "العمل والدراسة والمال",
-        "example": "We need to evaluate the accuracy of our lab results."
+        "example": "We need to evaluate the accuracy of our lab results.",
+        "ipa": "/iˈvæɫjuˌeɪt/"
       },
       {
         "id": "a_9",
@@ -53,7 +55,8 @@
         "pos": "verb",
         "level": "B2",
         "group": "العمل والدراسة والمال",
-        "example": "Please justify your conclusion with clear evidence."
+        "example": "Please justify your conclusion with clear evidence.",
+        "ipa": "/ˈdʒəstəˌfaɪ/"
       },
       {
         "id": "sp_w_3",
@@ -67,7 +70,8 @@
         "pos": "verb",
         "level": "B2",
         "group": "المشاعر والأفعال والصفات المجردة",
-        "example": "Could you clarify this point before we move on?"
+        "example": "Could you clarify this point before we move on?",
+        "ipa": "/ˈkɫɛɹəˌfaɪ/"
       }
     ]
   }

@@ -3509,6 +3509,23 @@ function renderWordMicFeedbackHtml(evalKey) {
   return renderShadowFeedbackStripHtml(evalKey, !hasAudio);
 }
 
+function renderIpaCollapsibleHtml(item, opts = {}) {
+  const ipaText = item && item.ipa ? String(item.ipa).trim() : '';
+  if (!ipaText) return '';
+  const centeredCls = opts && opts.centered ? ' is-centered' : '';
+  return `
+    <details class="qabas-ipa-details${centeredCls}">
+      <summary class="qabas-ipa-summary">
+        <span class="qabas-ipa-chevron" aria-hidden="true">▾</span>
+        <span>النطق الصوتي <span class="en-text" dir="ltr">IPA</span></span>
+      </summary>
+      <div class="qabas-ipa-body">
+        <span class="qabas-ipa-text" dir="ltr">${escapeHtml(ipaText)}</span>
+      </div>
+    </details>
+  `;
+}
+
 function renderStudyCard(sec, item, inSession = false) {
   const safeEn = escapeAttr(item.en).replace(/'/g, "\\'");
   const fontCls = settings.fontSize === 'large' ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl';
@@ -3562,6 +3579,7 @@ function renderStudyCard(sec, item, inSession = false) {
         <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(resolvedPrimary.msa)}</div>
         ${settings.showIraqi !== false && resolvedPrimary.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">العامية: ${escapeHtml(resolvedPrimary.iraqi)}</div>` : ''}
         ${pronArText ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 font-normal leading-relaxed pt-0.5">النطق: ${escapeHtml(pronArText)}</div>` : ''}
+        ${renderIpaCollapsibleHtml(item)}
         ${renderOtherMeaningsHtml(resolvedOthers)}
       </div>
 
@@ -4674,6 +4692,7 @@ function openWordQuickPopover(wordId) {
         ${msaText ? `<div class="font-bold text-slate-800 dark:text-slate-100 leading-snug">${escapeHtml(msaText)}</div>` : ''}
         ${iraqiText ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold leading-snug">العامية: ${escapeHtml(iraqiText)}</div>` : ''}
         ${pronArText ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 leading-relaxed pt-0.5">النطق: ${escapeHtml(pronArText)}</div>` : ''}
+        ${renderIpaCollapsibleHtml(wordItem)}
       </div>
 
       <div class="grid grid-cols-2 gap-2 pt-2">
