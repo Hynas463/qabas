@@ -592,12 +592,22 @@ function navigate(view, param = null, fromHistory = false) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
+function goBack(opts = {}) {
+  return navBack(opts);
+}
+
 function updateHeaderAndNav() {
   const leftBtn = document.getElementById('headerLeftBtn');
+  const backBtn = document.getElementById('headerBackBtn');
   const titleEl = document.getElementById('headerTitle');
   if (leftBtn) {
     leftBtn.textContent = '☰';
     leftBtn.setAttribute('aria-label', 'القائمة الجانبية');
+  }
+  if (backBtn) {
+    const showBack = Array.isArray(navStack) && navStack.length > 1;
+    backBtn.classList.toggle('hidden', !showBack);
+    backBtn.classList.toggle('flex', showBack);
   }
 
   if (titleEl) {

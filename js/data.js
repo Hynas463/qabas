@@ -3,7 +3,7 @@
  *************************************************************************/
 const APP_NAME = 'قبس';
 const APP_VERSION = 'v1.9.1';
-const APP_BUILD = 'v78';
+const APP_BUILD = 'v79';
 const APP_DISPLAY_VERSION = `${APP_VERSION} (${APP_BUILD})`;
 const PAGE_SIZE = 25;
 
@@ -780,6 +780,8 @@ let activeDialogueGroup = null;
 let dialogueEmptyGroupsOpen = false;
 let dialogueGroupSearch = '';
 let dialogueLevelFilter = 'ALL';
+let dialogueRenderLimit = 20;
+let dialogueSearchDebounceTimer = null;
 
 // Study & Pagination state (60/90/120Hz optimized)
 let searchOpen = false;
@@ -790,6 +792,7 @@ let isShuffled = true;
 let cachedShuffleKey = '';
 let cachedShuffleIds = [];
 let studyRenderLimit = PAGE_SIZE;
+let searchRenderLimit = 25;
 let studyModeView = 'topics'; // 'topics' | 'list'
 let activeSentenceGroup = null;
 let sentenceEmptyGroupsOpen = false;

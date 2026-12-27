@@ -50,7 +50,8 @@
   <!-- TOP STICKY HEADER (Solid background — NO backdrop-filter blur) -->
   <header id="topHeader" class="sticky top-0 z-30 h-14 px-3 sm:px-5 flex items-center justify-between gap-2 bg-white dark:bg-[#0b1220] border-b border-slate-200 dark:border-[#24324a]">
     <div class="flex items-center gap-2 min-w-0">
-      <button id="headerLeftBtn" onclick="handleHeaderLeftAction()" aria-label="القائمة أو رجوع" class="w-10 h-10 rounded-xl flex items-center justify-center bg-slate-100 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-lg font-bold active:scale-95 transition shrink-0">☰</button>
+      <button id="headerLeftBtn" onclick="handleHeaderLeftAction()" aria-label="القائمة الجانبية" class="w-10 h-10 rounded-xl flex items-center justify-center bg-slate-100 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-lg font-bold active:scale-95 transition shrink-0">☰</button>
+      <button id="headerBackBtn" type="button" onclick="goBack()" aria-label="رجوع" title="رجوع" class="hidden w-10 h-10 rounded-xl items-center justify-center bg-slate-100 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-lg font-extrabold active:scale-95 transition shrink-0">→</button>
       <h1 id="headerTitle" class="text-base sm:text-lg font-extrabold truncate">قبس</h1>
     </div>
     <div class="flex items-center gap-2 shrink-0">
@@ -124,13 +125,13 @@
   <div id="miniAudioPlayer" class="hidden fixed bottom-16 left-0 right-0 z-30 px-3 pb-2 pointer-events-none">
     <div class="max-w-3xl mx-auto p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/40 shadow-lg pointer-events-auto space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <button id="miniPlayBtn" onclick="toggleMiniAudio()" class="w-9 h-9 rounded-xl bg-teal-500 text-slate-950 font-bold text-sm shrink-0">▶</button>
+        <button id="miniPlayBtn" onclick="toggleMiniAudio()" aria-label="تشغيل أو إيقاف الصوت" class="w-9 h-9 rounded-xl bg-teal-500 text-slate-950 font-bold text-sm shrink-0">▶</button>
         <div class="min-w-0 flex-1">
           <div id="miniAudioTitle" class="text-xs font-extrabold truncate">—</div>
           <div id="miniAudioRepeat" class="text-[11px] text-teal-600 dark:text-teal-400 font-bold">تكرار: 0 / 10</div>
         </div>
         <button onclick="cycleSpeechRate()" class="speed-cycle-btn en-text px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold shrink-0">1x</button>
-        <button onclick="closeMiniAudio()" class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold shrink-0">✕</button>
+        <button onclick="closeMiniAudio()" aria-label="إغلاق مشغّل الصوت" class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold shrink-0">✕</button>
       </div>
       <div class="flex items-center gap-2">
         <span id="miniCurTime" class="en-text text-[10px] text-slate-400 w-9">0:00</span>

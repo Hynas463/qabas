@@ -593,7 +593,7 @@ function renderDictationTab() {
         <div class="en-text p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-base font-bold leading-relaxed flex flex-wrap items-center gap-1.5">
           ${pz.before ? `<span>${escapeHtml(pz.before)}</span>` : ''}
           <span>${escapeHtml(pz.leadPunct)}</span>
-          <input id="dictInput" type="text" dir="ltr" autocomplete="off" spellcheck="false" ${dictState.checked ? 'disabled' : ''} value="${escapeAttr(dictState.userInput)}" oninput="dictState.userInput=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();submitDictationAnswer();}" placeholder="......" class="en-text px-2.5 py-1 w-36 rounded-lg bg-white dark:bg-[#131c2e] border-2 border-teal-500/60 text-center font-extrabold text-sm focus:outline-none" />
+          <input id="dictInput" type="text" dir="ltr" aria-label="كتابة الإجابة بالإنجليزية" autocomplete="off" spellcheck="false" ${dictState.checked ? 'disabled' : ''} value="${escapeAttr(dictState.userInput)}" oninput="dictState.userInput=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();submitDictationAnswer();}" placeholder="......" class="en-text px-2.5 py-1 w-36 rounded-lg bg-white dark:bg-[#131c2e] border-2 border-teal-500/60 text-center font-extrabold text-sm focus:outline-none" />
           <span>${escapeHtml(pz.trailPunct)}</span>
           ${pz.after ? `<span>${escapeHtml(pz.after)}</span>` : ''}
         </div>
@@ -609,7 +609,7 @@ function renderDictationTab() {
   } else {
     workspaceHtml = `
       <div class="space-y-2">
-        <input id="dictInput" type="text" dir="ltr" autocomplete="off" spellcheck="false" ${dictState.checked ? 'disabled' : ''} value="${escapeAttr(dictState.userInput)}" oninput="dictState.userInput=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();submitDictationAnswer();}" placeholder="${dictState.level === 'hard' ? 'استمع للصوت واكتب النص الإنجليزي كاملاً...' : 'اكتب الكلمة أو الجملة بالإنجليزية...'}" class="en-text w-full px-3.5 py-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-300 dark:border-[#24324a] text-base font-bold focus:outline-none focus:border-teal-400" />
+        <input id="dictInput" type="text" dir="ltr" aria-label="كتابة الإجابة بالإنجليزية" autocomplete="off" spellcheck="false" ${dictState.checked ? 'disabled' : ''} value="${escapeAttr(dictState.userInput)}" oninput="dictState.userInput=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();submitDictationAnswer();}" placeholder="${dictState.level === 'hard' ? 'استمع للصوت واكتب النص الإنجليزي كاملاً...' : 'اكتب الكلمة أو الجملة بالإنجليزية...'}" class="en-text w-full px-3.5 py-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-300 dark:border-[#24324a] text-base font-bold focus:outline-none focus:border-teal-400" />
       </div>
     `;
   }

@@ -1238,7 +1238,7 @@ function renderLeechClinicHtml(sec, item) {
       <div class="qabas-leech-clinic-body">
         ${savedMnemonic ? `<div class="qabas-leech-saved-mnemonic">🧠 ${escapeHtml(savedMnemonic)}</div>` : ''}
         <div class="qabas-leech-form">
-          <input id="leechMnemonicInput" type="text" maxlength="280" value="${escapeAttr(savedMnemonic)}" placeholder="أضف رابطاً ذهنياً أو تلميحاً شخصياً يثبّتها..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveLeechMnemonicFromBtn(this.nextElementSibling);}" class="qabas-leech-input" />
+          <input id="leechMnemonicInput" type="text" aria-label="إضافة رابط ذهني أو تلميح" maxlength="280" value="${escapeAttr(savedMnemonic)}" placeholder="أضف رابطاً ذهنياً أو تلميحاً شخصياً يثبّتها..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveLeechMnemonicFromBtn(this.nextElementSibling);}" class="qabas-leech-input" />
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="saveLeechMnemonicFromBtn(this)" class="qabas-leech-save-btn">حفظ</button>
         </div>
         ${simBlock}

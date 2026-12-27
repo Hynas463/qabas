@@ -109,13 +109,20 @@ function selectOfflineSvgAvatar(paletteIdx, motifIdx) {
   });
 }
 
+const MAX_USER_AVATAR_LEN = 250 * 1024;
+const SAFE_USER_AVATAR_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
+function sanitizeUserAvatarDataUrl(val) {
+  if (typeof val !== 'string' || val.length > MAX_USER_AVATAR_LEN) return '';
+  return SAFE_USER_AVATAR_RE.test(val) ? val : '';
+}
+
 function loadUserProfile() {
   try {
     const raw = JSON.parse(localStorage.getItem(USER_PROFILE_STORAGE_KEY) || '{}');
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       return {
         name: String(raw.name || '').trim().slice(0, 40) || 'متعلّم قبس',
-        avatar: (typeof raw.avatar === 'string' && raw.avatar.startsWith('data:image/')) ? raw.avatar : ''
+        avatar: sanitizeUserAvatarDataUrl(raw.avatar)
       };
     }
   } catch {}
@@ -125,7 +132,7 @@ function loadUserProfile() {
 function saveUserProfile(profile) {
   const clean = {
     name: String(profile?.name || '').trim().slice(0, 40) || 'متعلّم قبس',
-    avatar: (typeof profile?.avatar === 'string' && profile.avatar.startsWith('data:image/')) ? profile.avatar : ''
+    avatar: sanitizeUserAvatarDataUrl(profile?.avatar)
   };
   safeJsonSet(USER_PROFILE_STORAGE_KEY, clean);
   updateDrawerProfileUi();
@@ -168,7 +175,7 @@ function openUserProfileModal() {
     <div class="space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="font-extrabold text-base">👤 الملف الشخصي</h3>
-        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button>
+        <button type="button" onclick="closeModal()" aria-label="إغلاق" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button>
       </div>
       <div class="flex flex-col items-center gap-2.5">
         <div id="profileModalAvatarPreview" class="w-20 h-20 rounded-full bg-teal-500/15 border-2 border-teal-500/40 text-teal-600 dark:text-teal-400 font-extrabold text-2xl flex items-center justify-center overflow-hidden">
@@ -352,7 +359,7 @@ function openDevPinModal() {
     <div class="space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="font-extrabold text-base">🔐 فتح خيارات المطور</h3>
-        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button>
+        <button type="button" onclick="closeModal()" aria-label="إغلاق" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold">✕</button>
       </div>
       <div class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">
         ${hasExistingPin ? 'أدخل رمز PIN لفتح خيارات المطور وأدوات الخادم المحلي.' : 'أدخل رمز PIN (4 إلى 16 رقماً) لتعيينه وفتح خيارات المطور.'}
@@ -1022,7 +1029,7 @@ async function openSelectiveArchiveDeleteConfirm() {
     <div id="selectiveArchiveDeleteModal" class="space-y-4">
       <div class="flex items-center justify-between gap-2">
         <h3 class="font-extrabold text-sm sm:text-base text-rose-600 dark:text-rose-400">⚠️ تأكيد الحذف الانتقائي</h3>
-        <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+        <button type="button" onclick="closeModal()" aria-label="إغلاق" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
       </div>
       <div class="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
         سيتم حذف <span class="text-rose-600 dark:text-rose-400 font-extrabold">${plan.counts.total} بطاقة</span> مع صوتياتها المرتبطة فقط من الأرشيف المحلي:
@@ -1966,7 +1973,7 @@ function openRenameCustomSessionModal(id) {
     <div id="renameCustomSessionModal" class="space-y-4">
       <div class="flex items-center justify-between gap-2">
         <h3 class="font-extrabold text-sm sm:text-base">✎ إعادة تسمية الجلسة</h3>
-        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+        <button type="button" onclick="closeModal()" aria-label="إغلاق" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
       </div>
       <div class="space-y-1.5">
         <input id="renameCustomSessionInput" type="text" maxlength="40" value="${escapeAttr(s.name)}" placeholder="${escapeAttr(defaultLabel)}" onkeydown="if(event.key==='Enter'){event.preventDefault();saveRenameCustomSessionModal();}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-bold focus:outline-none focus:border-teal-400" />
@@ -2118,7 +2125,7 @@ function openCustomSessionModal() {
     <div id="customSessionModal" class="space-y-4">
       <div class="flex items-center justify-between gap-2">
         <h3 class="font-extrabold text-sm sm:text-base">➕ تخصيص جلسة مراجعة</h3>
-        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+        <button type="button" onclick="closeModal()" aria-label="إغلاق" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
       </div>
       <input id="customSessionName" type="text" maxlength="40" placeholder="اسم الجلسة (مثال: مصطلحات الدراسة)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-sm font-bold focus:outline-none focus:border-teal-400" />
       <div class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">اختر الأقسام و/أو المواضيع الفرعية التي تُصفّى بها بطاقات المراجعة المستحقة:</div>
@@ -2505,11 +2512,51 @@ function getStudySheetActiveCount(sec = currentSection) {
   if (sec === 'words') {
     return (String(wordGroupSearch || '').trim() ? 1 : 0) + getWordActiveFilterCount();
   }
+  if (sec === 'dialogues') {
+    return (String(dialogueGroupSearch || '').trim() ? 1 : 0) +
+      (dialogueLevelFilter && dialogueLevelFilter !== 'ALL' ? 1 : 0);
+  }
   if (sec === 'tenses' && typeof grammarUiState !== 'undefined') {
     return (String(grammarUiState.search || '').trim() ? 1 : 0) +
       (grammarUiState.levelFilter && grammarUiState.levelFilter !== 'ALL' ? 1 : 0);
   }
   return 0;
+}
+
+function getStudySheetResultsCount(sec = currentSection) {
+  if (studyModeView === 'list') {
+    return getFilteredStudyItems().length;
+  }
+  if (sec === 'sentences') {
+    return String(sentenceGroupSearch || '').trim()
+      ? getFilteredSentenceSearchItems(sentenceGroupSearch).length
+      : (items.sentences || []).filter(matchesSentenceLevelFilter).length;
+  }
+  if (sec === 'words') {
+    return String(wordGroupSearch || '').trim()
+      ? getFilteredWordSearchItems(wordGroupSearch).length
+      : (items.words || []).filter(matchesWordFilters).length;
+  }
+  if (sec === 'dialogues') {
+    return typeof getFilteredDialogues === 'function' ? getFilteredDialogues().length : 0;
+  }
+  if (sec === 'tenses' && typeof grammarUiState !== 'undefined') {
+    if (typeof getFilteredGrammarLessonsCount === 'function') return getFilteredGrammarLessonsCount();
+    return Number(grammarUiState.lastLegacyCount) || 0;
+  }
+  return 0;
+}
+
+function updateStudySheetLiveCounts() {
+  if (typeof QabasSheet === 'undefined' || !QabasSheet || !QabasSheet.isOpen()) return;
+  if (!String(QabasSheet.getActiveId() || '').startsWith('study-')) return;
+  const totalCount = getStudySheetResultsCount(currentSection);
+  const doneBtn = document.getElementById('qabasSheetDoneBtn');
+  if (doneBtn) doneBtn.textContent = `عرض النتائج (${totalCount})`;
+  const listBtn = document.getElementById('studySheetListViewBtn');
+  if (listBtn && (currentSection === 'sentences' || currentSection === 'words')) {
+    listBtn.textContent = `📋 عرض القائمة (${totalCount})`;
+  }
 }
 
 function updateStudySheetTriggerBadge() {
@@ -2531,6 +2578,7 @@ function setStudyOrderFromSheet(order) {
 
 function clearWordGroupSearch() {
   wordGroupSearch = '';
+  searchRenderLimit = 25;
   clearTimeout(searchDebounceTimer);
   const inp = document.getElementById('wordGroupSearchInput');
   if (inp) {
@@ -2547,6 +2595,7 @@ function clearWordGroupSearch() {
   if (slot) slot.innerHTML = '';
   if (body) body.classList.remove('hidden');
   updateStudySheetTriggerBadge();
+  updateStudySheetLiveCounts();
 }
 
 function clearSectionListSearch() {
@@ -2565,6 +2614,7 @@ function clearSectionListSearch() {
   studyRenderLimit = PAGE_SIZE;
   updateStudyCardsOnly();
   updateStudySheetTriggerBadge();
+  updateStudySheetLiveCounts();
 }
 
 function resetStudySheetFilters() {
@@ -2585,6 +2635,7 @@ function resetStudySheetFilters() {
   if (currentSection === 'sentences') {
     sentenceGroupSearch = '';
     sentenceLevelFilter = 'ALL';
+    searchRenderLimit = 25;
     cachedShuffleKey = '';
     render();
     refreshStudyFilterSheetIfOpen();
@@ -2594,7 +2645,16 @@ function resetStudySheetFilters() {
     wordGroupSearch = '';
     wordLevelFilter = 'ALL';
     wordPosFilter = 'ALL';
+    searchRenderLimit = 25;
     cachedShuffleKey = '';
+    render();
+    refreshStudyFilterSheetIfOpen();
+    return;
+  }
+  if (currentSection === 'dialogues') {
+    dialogueGroupSearch = '';
+    dialogueLevelFilter = 'ALL';
+    dialogueRenderLimit = 20;
     render();
     refreshStudyFilterSheetIfOpen();
     return;
@@ -2626,7 +2686,7 @@ function renderStudyFilterSheetBodyHtml() {
       <div>
         <div class="qabas-sheet-section-label">البحث</div>
         <div class="relative">
-          <input id="sectionSearchInput" type="text" value="${escapeAttr(searchQuery)}" oninput="onStudySearchInput(this.value)" placeholder="${escapeAttr(listPlaceholder)}" class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <input id="sectionSearchInput" type="text" aria-label="البحث في القائمة" value="${escapeAttr(searchQuery)}" oninput="onStudySearchInput(this.value)" placeholder="${escapeAttr(listPlaceholder)}" class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
           <button type="button" id="btnClearSectionListSearch" onclick="clearSectionListSearch()" aria-label="مسح البحث" class="${hasListSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-sm font-extrabold">✕</button>
         </div>
       </div>
@@ -2677,12 +2737,12 @@ function renderStudyFilterSheetBodyHtml() {
 
   if (sec === 'sentences') {
     const hasSearch = !!String(sentenceGroupSearch || '').trim();
-    const filteredSentenceList = (items.sentences || []).filter(matchesSentenceLevelFilter);
+    const sentenceCount = getStudySheetResultsCount('sentences');
     return `
       <div>
         <div class="qabas-sheet-section-label">البحث في الجمل</div>
         <div class="relative">
-          <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <input id="sentenceGroupSearchInput" type="text" aria-label="البحث في الجمل" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
           <button type="button" id="btnClearSentenceSearch" onclick="clearSentenceGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
         </div>
       </div>
@@ -2704,7 +2764,7 @@ function renderStudyFilterSheetBodyHtml() {
       </div>
 
       <div>
-        <button type="button" onclick="closeQabasSheet({ restoreFocus: false }); openStudyListView()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">📋 عرض القائمة (${filteredSentenceList.length})</button>
+        <button type="button" id="studySheetListViewBtn" onclick="closeQabasSheet({ restoreFocus: false }); openStudyListView()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">📋 عرض القائمة (${sentenceCount})</button>
       </div>
 
       ${resetRowHtml}
@@ -2713,12 +2773,12 @@ function renderStudyFilterSheetBodyHtml() {
 
   if (sec === 'words') {
     const hasSearch = !!String(wordGroupSearch || '').trim();
-    const allList = (items.words || []).filter(itemMatchesCefrFilter);
+    const wordCount = getStudySheetResultsCount('words');
     return `
       <div>
         <div class="qabas-sheet-section-label">البحث في الكلمات</div>
         <div class="relative">
-          <input id="wordGroupSearchInput" type="text" value="${escapeAttr(wordGroupSearch)}" oninput="onWordGroupSearchInput(this.value)" placeholder="ابحث في الكلمات..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <input id="wordGroupSearchInput" type="text" aria-label="البحث في الكلمات" value="${escapeAttr(wordGroupSearch)}" oninput="onWordGroupSearchInput(this.value)" placeholder="ابحث في الكلمات..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
           <button type="button" id="btnClearWordSearch" onclick="clearWordGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
         </div>
       </div>
@@ -2756,7 +2816,30 @@ function renderStudyFilterSheetBodyHtml() {
       </div>
 
       <div>
-        <button type="button" onclick="closeQabasSheet({ restoreFocus: false }); openStudyListView()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">📋 عرض القائمة (${allList.length})</button>
+        <button type="button" id="studySheetListViewBtn" onclick="closeQabasSheet({ restoreFocus: false }); openStudyListView()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">📋 عرض القائمة (${wordCount})</button>
+      </div>
+
+      ${resetRowHtml}
+    `;
+  }
+
+  if (sec === 'dialogues') {
+    const hasSearch = !!String(dialogueGroupSearch || '').trim();
+    return `
+      <div>
+        <div class="qabas-sheet-section-label">البحث في المحادثات</div>
+        <div class="relative">
+          <input id="dialogueSearchInput" type="text" name="dialogueSearch" aria-label="البحث في المحادثات" value="${escapeAttr(dialogueGroupSearch)}" oninput="updateDialoguesSearchResults(this.value)" placeholder="ابحث في المحادثات (عنوان / موضوع / نص)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <button type="button" id="btnClearDialogueSearch" onclick="clearDialogueGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">المستوى (A1–C1)</div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="setDialogueLevelFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 inline-flex items-center justify-center ${dialogueLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+          ${WORD_LEVELS.map(lv => `<button type="button" onclick="setDialogueLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 inline-flex items-center justify-center ${dialogueLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+        </div>
       </div>
 
       ${resetRowHtml}
@@ -2806,12 +2889,13 @@ function openStudyFilterSheet(triggerEl) {
   const titles = {
     sentences: 'تخصيص وبحث — الجمل',
     words: 'تخصيص وبحث — الكلمات',
+    dialogues: 'تخصيص وبحث — المحادثات',
     tenses: 'تخصيص وبحث — القواعد'
   };
   QabasSheet.open({
     id: `study-${currentSection}`,
     title: titles[currentSection] || 'تخصيص وبحث',
-    doneLabel: 'تم',
+    doneLabel: `عرض النتائج (${getStudySheetResultsCount()})`,
     triggerEl: triggerEl || document.getElementById('studySheetTriggerBtn'),
     triggerId: 'studySheetTriggerBtn',
     bodyHtml: renderStudyFilterSheetBodyHtml()
@@ -2821,15 +2905,18 @@ function openStudyFilterSheet(triggerEl) {
 function refreshStudyFilterSheetIfOpen() {
   if (typeof QabasSheet === 'undefined' || !QabasSheet || !QabasSheet.isOpen()) return;
   if (!String(QabasSheet.getActiveId() || '').startsWith('study-')) return;
-  QabasSheet.updateBody(renderStudyFilterSheetBodyHtml());
+  QabasSheet.updateBody(renderStudyFilterSheetBodyHtml(), {
+    doneLabel: `عرض النتائج (${getStudySheetResultsCount()})`
+  });
   updateStudySheetTriggerBadge();
 }
 
 function renderSectionSubTabs() {
   const favCount = (items[currentSection] || []).filter(x => x.favorite).length;
-  const isStudySheetSection = currentSection === 'sentences' || currentSection === 'words' || currentSection === 'tenses';
+  const isStudySheetSection = currentSection === 'sentences' || currentSection === 'words' || currentSection === 'tenses' || currentSection === 'dialogues';
   const inGrammarSubFlow = currentSection === 'tenses' && typeof grammarUiState !== 'undefined' && (grammarUiState.activeLessonId || grammarUiState.groupQuiz);
-  const showSheetTrigger = currentSectionTab === 'study' && isStudySheetSection && !(studySession.active && studySession.sec === currentSection) && !inGrammarSubFlow;
+  const inDialogueDetail = currentSection === 'dialogues' && !!activeDialogueId;
+  const showSheetTrigger = currentSectionTab === 'study' && isStudySheetSection && !(studySession.active && studySession.sec === currentSection) && !inGrammarSubFlow && !inDialogueDetail;
   if (!showSheetTrigger) {
     return `
       <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
@@ -2924,6 +3011,7 @@ function setSentenceLevelFilter(val) {
   sentenceLevelFilter = val || 'ALL';
   cachedShuffleKey = '';
   studyRenderLimit = PAGE_SIZE;
+  searchRenderLimit = 25;
   render();
   refreshStudyFilterSheetIfOpen();
 }
@@ -2996,10 +3084,10 @@ function openSentenceGroupFromBtn(el) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function renderSentenceSearchResultsHtml(qRaw) {
+function getFilteredSentenceSearchItems(qRaw) {
   const q = String(qRaw || '').trim().toLowerCase();
-  if (!q) return '';
-  const list = (items.sentences || []).filter(it => {
+  if (!q) return [];
+  return (items.sentences || []).filter(it => {
     if (!matchesSentenceLevelFilter(it)) return false;
     if (
       String(it.en || '').toLowerCase().includes(q) ||
@@ -3020,6 +3108,12 @@ function renderSentenceSearchResultsHtml(qRaw) {
     }
     return false;
   });
+}
+
+function renderSentenceSearchResultsHtml(qRaw) {
+  const q = String(qRaw || '').trim();
+  if (!q) return '';
+  const list = getFilteredSentenceSearchItems(q);
   if (!list.length) {
     return `
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2.5">
@@ -3028,20 +3122,30 @@ function renderSentenceSearchResultsHtml(qRaw) {
       </div>
     `;
   }
-  const visible = list.slice(0, 25);
+  const visible = list.slice(0, searchRenderLimit);
+  const remaining = Math.max(0, list.length - visible.length);
   return `
     <div class="space-y-2.5">
       <div class="flex items-center justify-between gap-2">
-        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${remaining > 0 ? ` — عرض ${visible.length}` : ''})</div>
         <button type="button" onclick="clearSentenceGroupSearch()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-slate-500 dark:text-slate-300">✕ مسح البحث</button>
       </div>
       ${visible.map(it => renderStudyCard('sentences', it)).join('')}
+      ${remaining > 0 ? `<button type="button" onclick="loadMoreSentenceSearch()" class="w-full py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
     </div>
   `;
 }
 
+function loadMoreSentenceSearch() {
+  searchRenderLimit += 25;
+  const slot = document.getElementById('sentenceGroupSearchResults');
+  if (slot) slot.innerHTML = renderSentenceSearchResultsHtml(sentenceGroupSearch);
+  updateCacheDotsOnly();
+}
+
 function clearSentenceGroupSearch() {
   sentenceGroupSearch = '';
+  searchRenderLimit = 25;
   clearTimeout(searchDebounceTimer);
   const inp = document.getElementById('sentenceGroupSearchInput');
   if (inp) {
@@ -3058,10 +3162,12 @@ function clearSentenceGroupSearch() {
   if (slot) slot.innerHTML = '';
   if (body) body.classList.remove('hidden');
   updateStudySheetTriggerBadge();
+  updateStudySheetLiveCounts();
 }
 
 function onSentenceGroupSearchInput(val) {
   sentenceGroupSearch = val;
+  searchRenderLimit = 25;
   const clearBtn = document.getElementById('btnClearSentenceSearch');
   const hasVal = !!String(val || '').trim();
   if (clearBtn) {
@@ -3069,6 +3175,7 @@ function onSentenceGroupSearchInput(val) {
     clearBtn.classList.toggle('flex', hasVal);
   }
   updateStudySheetTriggerBadge();
+  updateStudySheetLiveCounts();
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => {
     const slot = document.getElementById('sentenceGroupSearchResults');
@@ -3098,6 +3205,7 @@ function setWordLevelFilter(val) {
   wordLevelFilter = val || 'ALL';
   cachedShuffleKey = '';
   studyRenderLimit = PAGE_SIZE;
+  searchRenderLimit = 25;
   render();
   refreshStudyFilterSheetIfOpen();
 }
@@ -3106,6 +3214,7 @@ function setWordPosFilter(val) {
   wordPosFilter = val || 'ALL';
   cachedShuffleKey = '';
   studyRenderLimit = PAGE_SIZE;
+  searchRenderLimit = 25;
   render();
   refreshStudyFilterSheetIfOpen();
 }
@@ -3248,10 +3357,10 @@ function openWordGroupFromBtn(el) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function renderWordSearchResultsHtml(qRaw) {
+function getFilteredWordSearchItems(qRaw) {
   const q = String(qRaw || '').trim().toLowerCase();
-  if (!q) return '';
-  const list = (items.words || []).filter(it => {
+  if (!q) return [];
+  return (items.words || []).filter(it => {
     if (!matchesWordFilters(it)) return false;
     return (
       String(it.en || '').toLowerCase().includes(q) ||
@@ -3264,6 +3373,12 @@ function renderWordSearchResultsHtml(qRaw) {
       String(it.example || '').toLowerCase().includes(q)
     );
   });
+}
+
+function renderWordSearchResultsHtml(qRaw) {
+  const q = String(qRaw || '').trim();
+  if (!q) return '';
+  const list = getFilteredWordSearchItems(q);
   if (!list.length) {
     return `
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2.5">
@@ -3272,20 +3387,30 @@ function renderWordSearchResultsHtml(qRaw) {
       </div>
     `;
   }
-  const visible = list.slice(0, 25);
+  const visible = list.slice(0, searchRenderLimit);
+  const remaining = Math.max(0, list.length - visible.length);
   return `
     <div class="space-y-2.5">
       <div class="flex items-center justify-between gap-2">
-        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${remaining > 0 ? ` — عرض ${visible.length}` : ''})</div>
         <button type="button" onclick="clearWordGroupSearch()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-slate-500 dark:text-slate-300">✕ مسح البحث</button>
       </div>
       ${visible.map(it => renderStudyCard('words', it)).join('')}
+      ${remaining > 0 ? `<button type="button" onclick="loadMoreWordSearch()" class="w-full py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
     </div>
   `;
 }
 
+function loadMoreWordSearch() {
+  searchRenderLimit += 25;
+  const slot = document.getElementById('wordGroupSearchResults');
+  if (slot) slot.innerHTML = renderWordSearchResultsHtml(wordGroupSearch);
+  updateCacheDotsOnly();
+}
+
 function onWordGroupSearchInput(val) {
   wordGroupSearch = val;
+  searchRenderLimit = 25;
   const clearBtn = document.getElementById('btnClearWordSearch');
   const hasVal = !!String(val || '').trim();
   if (clearBtn) {
@@ -3293,6 +3418,7 @@ function onWordGroupSearchInput(val) {
     clearBtn.classList.toggle('flex', hasVal);
   }
   updateStudySheetTriggerBadge();
+  updateStudySheetLiveCounts();
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => {
     const slot = document.getElementById('wordGroupSearchResults');
@@ -3409,6 +3535,7 @@ function selectStudyTopicFilter(el) {
   });
   updateStudyCardsOnly();
   updateStudySheetTriggerBadge();
+  updateStudySheetLiveCounts();
 }
 
 function markCardStudied(sec, cardId) {
@@ -3893,6 +4020,7 @@ function onStudySearchInput(val) {
     clearBtn.classList.toggle('flex', hasVal);
   }
   updateStudySheetTriggerBadge();
+  updateStudySheetLiveCounts();
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => { updateStudyCardsOnly(); }, 150);
 }
@@ -4423,7 +4551,7 @@ function openResetConfirmModal(mode) {
           <span class="w-9 h-9 rounded-xl ${isAll ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'} flex items-center justify-center text-lg">⚠️</span>
           <h3 class="font-extrabold text-sm sm:text-base ${isAll ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-300'}">${isAll ? 'تأكيد تصفير التقدّم بالكامل' : 'تأكيد تصفير بطاقات الدراسة فقط'}</h3>
         </div>
-        <button type="button" id="btnCloseResetModal" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+        <button type="button" id="btnCloseResetModal" onclick="closeModal()" aria-label="إغلاق" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
       </div>
       <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs leading-relaxed space-y-1.5">
         ${isAll ? `
@@ -4663,7 +4791,7 @@ function renderStats() {
                   <span class="text-xs font-bold text-slate-500">تحديد بطاقات</span>
                   <button type="button" onclick="resetSelectedStatsCards()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">إرجاع (${statsSelectedCards.size})</button>
                 </div>
-                <input type="text" id="statsResetSearchInput" name="statsResetSearch" value="${escapeAttr(statsResetFilter)}" oninput="updateStatsResetSearchResults(this.value)" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
+                <input type="text" id="statsResetSearchInput" name="statsResetSearch" aria-label="البحث عن بطاقة مُراجَعة" value="${escapeAttr(statsResetFilter)}" oninput="updateStatsResetSearchResults(this.value)" placeholder="ابحث عن بطاقة مُراجَعة..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold" />
                 <div id="statsResetListSlot" class="max-h-52 overflow-y-auto space-y-1.5">
                   ${renderStatsResetListHtml()}
                 </div>
@@ -4778,7 +4906,7 @@ function openIosInstallHintModal() {
     <div id="iosInstallHintModal" class="space-y-4">
       <div class="flex items-center justify-between gap-2">
         <h3 class="font-extrabold text-sm sm:text-base">📲 تثبيت «قبس» على iPhone / iPad</h3>
-        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
+        <button type="button" onclick="closeModal()" aria-label="إغلاق" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold text-xs">✕</button>
       </div>
       <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-teal-500/35 text-xs font-bold leading-relaxed space-y-2">
         <div class="text-teal-600 dark:text-teal-400 text-sm font-extrabold">اضغط زر المشاركة (Share) ثم اختر إضافة إلى الشاشة الرئيسية</div>

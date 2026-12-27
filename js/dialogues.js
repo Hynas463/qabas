@@ -413,9 +413,37 @@ function openDialogueGroupFromBtn(el) {
   const grp = el.getAttribute('data-dlg-group') || '';
   if (!grp) return;
   activeDialogueGroup = grp;
+  dialogueRenderLimit = 20;
   pushNavState();
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function renderPaginatedDialogueListHtml(list) {
+  const visible = list.slice(0, dialogueRenderLimit);
+  const remaining = Math.max(0, list.length - visible.length);
+  return `
+    <div class="space-y-3">
+      ${visible.map(renderDialogueSummaryCard).join('')}
+      ${remaining > 0 ? `<button type="button" onclick="loadMoreDialogues()" class="w-full py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
+    </div>
+  `;
+}
+
+function loadMoreDialogues() {
+  dialogueRenderLimit += 20;
+  const slot = document.getElementById('dialoguesListSlot');
+  if (slot) slot.innerHTML = renderDialoguesBodyHtml();
+  else render();
+}
+
+function setDialogueLevelFilter(lv) {
+  dialogueLevelFilter = lv || 'ALL';
+  dialogueRenderLimit = 20;
+  const slot = document.getElementById('dialoguesListSlot');
+  if (slot) slot.innerHTML = renderDialoguesBodyHtml();
+  else render();
+  if (typeof refreshStudyFilterSheetIfOpen === 'function') refreshStudyFilterSheetIfOpen();
 }
 
 function renderDialoguesBodyHtml() {
@@ -437,7 +465,7 @@ function renderDialoguesBodyHtml() {
 
   if (hasFilter) {
     return filtered.length
-      ? `<div class="space-y-3">${filtered.map(renderDialogueSummaryCard).join('')}</div>`
+      ? renderPaginatedDialogueListHtml(filtered)
       : `
         <div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2.5">
           <div class="text-xs text-slate-500 font-bold">لا توجد محادثات مطابقة.</div>
@@ -452,7 +480,7 @@ function renderDialoguesBodyHtml() {
         <div class="font-extrabold text-sm truncate">${grpMeta.icon} ${escapeHtml(grpMeta.label)}</div>
         <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${grpMeta.total} محادثة</span>
       </div>
-      ${grpMeta.items.length ? `<div class="space-y-3">${grpMeta.items.map(renderDialogueSummaryCard).join('')}</div>` : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات في هذا التصنيف بعد.</div>`}
+      ${grpMeta.items.length ? renderPaginatedDialogueListHtml(grpMeta.items) : `<div class="p-6 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد محادثات في هذا التصنيف بعد.</div>`}
     `;
   }
   return renderGroupedCardsWithEmptyToggle(groupsSummary, renderGroupCard, {
@@ -463,6 +491,8 @@ function renderDialoguesBodyHtml() {
 
 function clearDialogueGroupSearch() {
   dialogueGroupSearch = '';
+  dialogueRenderLimit = 20;
+  clearTimeout(dialogueSearchDebounceTimer);
   const inp = document.getElementById('dialogueSearchInput');
   if (inp) {
     inp.value = '';
@@ -476,36 +506,33 @@ function clearDialogueGroupSearch() {
   const slot = document.getElementById('dialoguesListSlot');
   if (slot) slot.innerHTML = renderDialoguesBodyHtml();
   else render();
+  if (typeof updateStudySheetTriggerBadge === 'function') updateStudySheetTriggerBadge();
+  if (typeof updateStudySheetLiveCounts === 'function') updateStudySheetLiveCounts();
 }
 
 function updateDialoguesSearchResults(val) {
   dialogueGroupSearch = val;
+  dialogueRenderLimit = 20;
   const clearBtn = document.getElementById('btnClearDialogueSearch');
   const hasVal = !!String(val || '').trim();
   if (clearBtn) {
     clearBtn.classList.toggle('hidden', !hasVal);
     clearBtn.classList.toggle('flex', hasVal);
   }
-  const slot = document.getElementById('dialoguesListSlot');
-  if (slot) slot.innerHTML = renderDialoguesBodyHtml();
-  else render();
+  if (typeof updateStudySheetTriggerBadge === 'function') updateStudySheetTriggerBadge();
+  if (typeof updateStudySheetLiveCounts === 'function') updateStudySheetLiveCounts();
+  clearTimeout(dialogueSearchDebounceTimer);
+  dialogueSearchDebounceTimer = setTimeout(() => {
+    const slot = document.getElementById('dialoguesListSlot');
+    if (slot) slot.innerHTML = renderDialoguesBodyHtml();
+    else render();
+  }, 150);
 }
 
 function renderDialoguesSection() {
   const bodyHtml = renderDialoguesBodyHtml();
-  const hasDialogueSearch = !!dialogueGroupSearch.trim();
-
   return `
     <div class="space-y-3">
-      <div class="relative">
-        <input type="text" id="dialogueSearchInput" name="dialogueSearch" value="${escapeAttr(dialogueGroupSearch)}" oninput="updateDialoguesSearchResults(this.value)" placeholder="🔍 ابحث في المحادثات (عنوان / موضوع / نص)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
-        <button type="button" id="btnClearDialogueSearch" onclick="clearDialogueGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasDialogueSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
-      </div>
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
-        <button type="button" onclick="dialogueLevelFilter='ALL'; render()" class="qabas-filter-chip ${dialogueLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
-        ${WORD_LEVELS.map(lv => `<button type="button" onclick="dialogueLevelFilter='${lv}'; render()" class="qabas-filter-chip en-text ${dialogueLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
-      </div>
       <div id="dialoguesListSlot" class="space-y-3">${bodyHtml}</div>
     </div>
   `;
@@ -881,7 +908,7 @@ function renderRoleplaySummaryCard(d) {
           <span class="text-xs font-extrabold">📊 ملخص جلسة النطق</span>
           <span class="en-text px-2 py-0.5 rounded-full text-xs font-extrabold border ${badgeCls}">${avgScore}%</span>
         </div>
-        <button type="button" onclick="toggleRoleplaySummary(false)" class="text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5">✕</button>
+        <button type="button" onclick="toggleRoleplaySummary(false)" aria-label="إغلاق" class="text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5">✕</button>
       </div>
       ${topMissed.length ? `
         <div class="space-y-1">
@@ -904,9 +931,9 @@ function renderDialogueDetail(id) {
   const tabs = [
     ['scene', 'المشهد'],
     ['lines', 'الحوار'],
-    ['words', 'الكلمات الجديدة'],
-    ['phrases', 'العبارات المهمة'],
-    ['focus', 'التركيز اللغوي']
+    ['words', 'كلمات'],
+    ['phrases', 'عبارات'],
+    ['focus', 'التركيز']
   ];
 
   let body = '';
@@ -1178,7 +1205,7 @@ function renderDialogueDetail(id) {
         ${d.arabicTitle ? `<div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle)}</div>` : ''}
       </div>
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        ${tabs.map(([k, lbl]) => `<button type="button" onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold border whitespace-nowrap ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
+        ${tabs.map(([k, lbl]) => `<button type="button" onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold border whitespace-nowrap ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
       </div>
       ${body}
     </div>

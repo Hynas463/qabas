@@ -243,7 +243,7 @@ function loadGrammarPlacementResult() {
     const raw = localStorage.getItem(GRAMMAR_PLACEMENT_RESULT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || !GRAMMAR_PLACEMENT_LEVEL_META[parsed.level]) return null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.prototype.hasOwnProperty.call(GRAMMAR_PLACEMENT_LEVEL_META, parsed.level)) return null;
     return parsed;
   } catch (_) {
     return null;
@@ -252,7 +252,7 @@ function loadGrammarPlacementResult() {
 
 function saveGrammarPlacementResult(level, score, total) {
   const payload = {
-    level: GRAMMAR_PLACEMENT_LEVEL_META[level] ? level : 'A1-A2',
+    level: Object.prototype.hasOwnProperty.call(GRAMMAR_PLACEMENT_LEVEL_META, level) ? level : 'A1-A2',
     score: Number(score) || 0,
     total: Number(total) || GRAMMAR_PLACEMENT_QUESTIONS.length,
     updatedAt: Date.now()
@@ -301,7 +301,7 @@ function loadGrammarProgress() {
     const raw = localStorage.getItem(GRAMMAR_PROGRESS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch (_) {
     return {};
   }
@@ -421,6 +421,20 @@ function matchesGrammarSearch(lesson, query) {
   return en.includes(q) || ar.includes(q);
 }
 
+function getFilteredGrammarLessonsCount() {
+  const q = String(grammarUiState.search || '').trim();
+  const levelFilter = grammarUiState.levelFilter || 'ALL';
+  const cefrActive = typeof isCefrFilterActive === 'function' && isCefrFilterActive();
+  return GRAMMAR_LESSONS.filter(l => {
+    if (levelFilter !== 'ALL') {
+      if (!matchesGrammarLevelFilter(l.level, levelFilter)) return false;
+    } else if (cefrActive && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(l)) {
+      return false;
+    }
+    return matchesGrammarSearch(l, q);
+  }).length;
+}
+
 function setGrammarSearch(val) {
   grammarUiState.search = String(val || '');
   const clearBtn = document.getElementById('gQuickSearchClear');
@@ -431,6 +445,7 @@ function setGrammarSearch(val) {
   }
   updateGrammarIndexBody();
   if (typeof updateStudySheetTriggerBadge === 'function') updateStudySheetTriggerBadge();
+  if (typeof updateStudySheetLiveCounts === 'function') updateStudySheetLiveCounts();
 }
 
 function clearGrammarSearch() {
@@ -447,6 +462,7 @@ function clearGrammarSearch() {
   }
   updateGrammarIndexBody();
   if (typeof updateStudySheetTriggerBadge === 'function') updateStudySheetTriggerBadge();
+  if (typeof updateStudySheetLiveCounts === 'function') updateStudySheetLiveCounts();
 }
 
 function selectGrammarLevelFilter(levelId) {
