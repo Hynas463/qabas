@@ -1778,15 +1778,17 @@ function render() {
   if (currentView === 'globalReview' && reviewSessionActive) {
     if (tryUpdateReviewInPlace()) { updateCacheDotsOnly(); return; }
   }
-  const isMatchMode = (typeof getPracticeSubMode === 'function' && getPracticeSubMode() === 'match');
-  if (currentView === 'dictation' && !isMatchMode) {
+  const practiceSubMode = (typeof getPracticeSubMode === 'function') ? getPracticeSubMode() : 'dictation';
+  if (currentView === 'dictation' && practiceSubMode === 'dictation') {
     if (tryUpdateDictationInPlace()) { updateCacheDotsOnly(); return; }
   }
   if (currentView === 'home') main.innerHTML = renderHome();
   else if (currentView === 'section') main.innerHTML = activeDialogueId ? renderDialogueDetail(activeDialogueId) : renderSection();
   else if (currentView === 'dictation') {
-    if (isMatchMode && typeof renderMatchTab === 'function') {
+    if (practiceSubMode === 'match' && typeof renderMatchTab === 'function') {
       main.innerHTML = renderMatchTab();
+    } else if (practiceSubMode === 'cloze' && typeof renderClozeTab === 'function') {
+      main.innerHTML = renderClozeTab();
     } else {
       main.innerHTML = renderDictationTab();
       const dr = main.firstElementChild;

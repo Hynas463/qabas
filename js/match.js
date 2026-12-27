@@ -101,11 +101,13 @@
   }
 
   function getPracticeSubMode() {
-    return matchState.subMode === 'match' ? 'match' : 'dictation';
+    if (matchState.subMode === 'match') return 'match';
+    if (matchState.subMode === 'cloze') return 'cloze';
+    return 'dictation';
   }
 
   function setPracticeSubMode(mode, shouldRender = true) {
-    const next = mode === 'match' ? 'match' : 'dictation';
+    const next = mode === 'match' ? 'match' : (mode === 'cloze' ? 'cloze' : 'dictation');
     if (matchState.subMode === next && (next !== 'match' || matchState.initialized)) {
       return;
     }
@@ -114,6 +116,10 @@
     if (next === 'match') {
       if (!matchState.initialized || matchState.pairs.length === 0) {
         startMatchRound(false);
+      }
+    } else if (next === 'cloze') {
+      if (typeof ensureClozeRound === 'function') {
+        ensureClozeRound();
       }
     } else if (typeof dictState !== 'undefined' && !dictState.initialized && typeof startDictationSession === 'function') {
       startDictationSession(dictState.filter, dictState.level, false);
@@ -133,6 +139,7 @@
     const active = getPracticeSubMode();
     const isDict = active === 'dictation';
     const isMatch = active === 'match';
+    const isCloze = active === 'cloze';
     return `
       <div class="qabas-practice-switcher" role="group" aria-label="اختيار نشاط التدريب">
         <button type="button"
@@ -148,6 +155,13 @@
                 aria-pressed="${isMatch ? 'true' : 'false'}"
                 class="qabas-practice-tab rounded-xl${isMatch ? ' is-active' : ''}">
           🔗 مطابقة
+        </button>
+        <button type="button"
+                id="practiceModeBtnCloze"
+                onclick="setPracticeSubMode('cloze')"
+                aria-pressed="${isCloze ? 'true' : 'false'}"
+                class="qabas-practice-tab rounded-xl${isCloze ? ' is-active' : ''}">
+          🧩 فراغ
         </button>
       </div>
     `;
