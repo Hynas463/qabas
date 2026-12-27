@@ -2084,7 +2084,7 @@ function renderReviewTopBarHtml() {
   const goal = Math.max(1, Number(settings.dailyGoal) || 10);
   const doneToday = stats.lastStudyDate === todayIso() ? (Number(stats.reviewedToday) || 0) : 0;
   const pct = Math.min(100, Math.round((doneToday / goal) * 100));
-  const streak = Math.max(0, Number(stats.streak) || 0);
+  const streak = typeof getEffectiveStreak === 'function' ? getEffectiveStreak() : Math.max(0, Number(stats.streak) || 0);
   const goalDone = doneToday >= goal;
   return `
     <div id="reviewDailyTopBar" class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2">
@@ -2113,8 +2113,8 @@ function renderTrueRetentionBadgeHtml() {
           <span class="text-xs font-extrabold">🎯 الاحتفاظ الحقيقي <span class="text-[10px] font-bold text-slate-400">(آخر ${tr.days} يوماً)</span></span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <span id="trueRetentionRate" class="qabas-retention-pill en-text">${rateText}</span>
-          <span class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] en-text">الهدف: ${tr.target}%</span>
+          <span id="trueRetentionRate" dir="ltr" class="qabas-retention-pill en-text">${rateText}</span>
+          <span class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">الهدف: <span dir="ltr" class="en-text inline-block">${tr.target}%</span></span>
         </div>
       </div>
       ${tr.hint ? `<div class="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1">${escapeHtml(tr.hint)}</div>` : (tr.total > 0 ? `<div class="text-[10px] font-semibold text-slate-400 mt-1">بناءً على ${tr.total} مراجعة (${tr.pass} ناجحة / ${tr.fail} إعادة)</div>` : '')}
@@ -2200,6 +2200,15 @@ function renderReviewSessionPicker() {
         </div>
         <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0">${dueAll} ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
       </button>
+      ${(() => {
+        const newCardsAvailable = typeof countAvailableNewCards === 'function' ? countAvailableNewCards() : 0;
+        if (isLeechFilter || dueAll !== 0 || newCardsAvailable <= 0) return '';
+        return `
+          <button type="button" id="btnStartNewCardsFromReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="w-full p-3.5 rounded-2xl bg-indigo-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-between gap-3 active:scale-[0.99] transition">
+            <span>📖 ابدأ تعلّم بطاقات جديدة</span>
+            <span dir="ltr" class="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-extrabold shrink-0">${newCardsAvailable}</span>
+          </button>`;
+      })()}
 
       ${(() => {
         if (typeof getMasteredCardsForFluency !== 'function') return '';
@@ -2298,7 +2307,7 @@ function renderHome() {
       <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-3">
         <div class="space-y-1">
           <div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">مرحباً بك في قبس</div>
-          <div class="text-xl sm:text-2xl font-extrabold">السلسلة: <span class="text-teal-500">${stats.streak} يوم</span></div>
+          <div class="text-xl sm:text-2xl font-extrabold">السلسلة: <span class="text-teal-500">${typeof getEffectiveStreak === 'function' ? getEffectiveStreak() : stats.streak} يوم</span></div>
           <div class="text-xs text-slate-500 dark:text-[#94a3b8]">${stats.newToday || 0} دُرست اليوم • ${stats.reviewedToday || 0} مراجعة اليوم • ${totalItems} عنصر محفوظ</div>
         </div>
         <div class="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-500/30 text-2xl flex items-center justify-center shrink-0">🔥</div>
@@ -2879,8 +2888,9 @@ function markCardStudied(sec, cardId) {
     updatedAt: nowMs
   };
   const t = todayIso();
-  if (stats.lastStudyDate !== t) {
-    stats.streak = stats.lastStudyDate === yesterdayIso() ? (stats.streak + 1) : 1;
+  const prevHadActivity = typeof hasRecordedStudyActivity === 'function' ? hasRecordedStudyActivity() : true;
+  if (stats.lastStudyDate !== t || !(Number(stats.streak) > 0) || !prevHadActivity) {
+    stats.streak = (prevHadActivity && stats.lastStudyDate === yesterdayIso()) ? ((Number(stats.streak) || 0) + 1) : 1;
     stats.lastStudyDate = t;
     stats.reviewedToday = 0;
     stats.newToday = 0;
@@ -4065,7 +4075,7 @@ function renderStats() {
       <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
         <h2 class="font-extrabold text-sm">📊 الإحصاءات العامة</h2>
         <div class="grid grid-cols-2 gap-3">
-          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]"><div class="text-xs text-slate-400">السلسلة اليومية</div><div id="statsStreakVal" class="text-2xl font-extrabold text-teal-400 mt-1">${stats.streak} يوم</div></div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]"><div class="text-xs text-slate-400">السلسلة اليومية</div><div id="statsStreakVal" class="text-2xl font-extrabold text-teal-400 mt-1">${typeof getEffectiveStreak === 'function' ? getEffectiveStreak() : stats.streak} يوم</div></div>
           <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]"><div class="text-xs text-slate-400">مراجعات اليوم</div><div id="statsReviewedTodayVal" class="text-2xl font-extrabold text-indigo-400 mt-1">${stats.reviewedToday}</div></div>
           <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]"><div class="text-xs text-slate-400">إجمالي المراجعات</div><div id="statsTotalReviewsVal" class="text-2xl font-extrabold text-emerald-400 mt-1">${stats.totalReviews}</div></div>
           <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200/70 dark:border-[#24324a]"><div class="text-xs text-slate-400">إجمالي المحتوى</div><div id="statsTotalItemsVal" class="text-2xl font-extrabold text-amber-400 mt-1">${totalItems}</div></div>
@@ -4193,16 +4203,19 @@ function dismissPwaInstallBanner() {
 function renderPwaInstallBanner() {
   const slot = document.getElementById('pwaInstallBannerSlot');
   if (!slot) return;
+  const settingsInstallBox = document.getElementById('settingsInstallAppBox');
   const isAllowedBannerView = currentView === 'home' || (currentView === 'settings' && !settingsSubPage);
   const canPromptOrIos = !!deferredInstallPrompt || isIosDevice();
 
   if (isAppRunningStandalone() || isInstallBannerDismissed() || !canPromptOrIos || !isAllowedBannerView) {
     slot.classList.add('hidden');
     slot.innerHTML = '';
+    if (settingsInstallBox) settingsInstallBox.classList.remove('hidden');
     return;
   }
 
   slot.classList.remove('hidden');
+  if (settingsInstallBox) settingsInstallBox.classList.add('hidden');
   slot.innerHTML = `
     <div class="pwa-install-banner">
       <div class="flex items-center gap-2.5 min-w-0">

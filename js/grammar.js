@@ -457,13 +457,22 @@ function openGrammarLesson(lessonId) {
 }
 
 function closeGrammarLessonView() {
-  if (typeof navBack === 'function') {
-    navBack();
-    return;
-  }
   grammarUiState.activeLessonId = null;
   grammarUiState.groupQuiz = null;
   grammarUiState.drillRunner = null;
+  if (typeof currentView !== 'undefined' && currentView !== 'section') currentView = 'section';
+  if (typeof currentSection !== 'undefined') currentSection = 'tenses';
+  if (typeof navStack !== 'undefined' && Array.isArray(navStack)) {
+    while (navStack.length > 1) {
+      const top = navStack[navStack.length - 1];
+      if (top && top.view === 'section' && top.params && top.params.section === 'tenses' &&
+          (top.params.grammarLessonId || top.params.grammarGroupQuizCatId || top.params.grammarDrillMode)) {
+        navStack.pop();
+      } else {
+        break;
+      }
+    }
+  }
   if (typeof render === 'function') render();
 }
 
@@ -991,16 +1000,23 @@ function renderGrammarAccordionList() {
         ${isOpen ? `
           <div class="qabas-g-acc-body">
             ${visibleLessons.length ? visibleLessons.map(lesson => {
-              const mastered = isGrammarLessonMastered(lesson.id, progress);
+              const lessonProg = progress[lesson.id] || null;
+              const mastered = lessonProg?.status === 'mastered';
+              const tested = !!lessonProg;
+              const statusLabel = mastered ? 'متقَن' : (tested ? 'يحتاج تدريب' : 'جديد');
+              const dotClass = mastered ? 'is-mastered' : (tested ? 'is-practice' : 'is-new');
+              const labelCls = mastered
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : (tested ? 'text-amber-600 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400');
               return `
                 <button type="button" onclick="openGrammarLesson('${escapeAttr(lesson.id)}')" class="qabas-g-lesson-row">
                   <div class="min-w-0 flex-1 flex items-center gap-2">
-                    <span class="qabas-g-status-dot ${mastered ? 'is-mastered' : 'is-practice'}" title="${mastered ? 'متقَن' : 'يحتاج تدريب'}"></span>
+                    <span class="qabas-g-status-dot ${dotClass}" title="${statusLabel}"></span>
                     <span class="text-xs sm:text-[13px] font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(lesson.titleAr)}</span>
                     <span dir="ltr" class="en-text text-[11px] font-semibold text-slate-400 truncate hidden sm:inline">${escapeHtml(lesson.title)}</span>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="text-[10px] font-bold ${mastered ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${mastered ? 'متقَن' : 'يحتاج تدريب'}</span>
+                    <span class="text-[10px] font-bold ${labelCls}">${statusLabel}</span>
                     <span class="en-text px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">${escapeHtml(lesson.level)}</span>
                   </div>
                 </button>

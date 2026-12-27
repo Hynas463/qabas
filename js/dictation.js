@@ -82,10 +82,10 @@ function getDictationPool(filter = dictState.filter, scopeMode = getDictationSco
 function normalizeForDictation(str, ignorePunct = settings.dictationIgnorePunctuation) {
   let s = String(str ?? '')
     .replace(/[\u2018\u2019\u201B`]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .toLowerCase();
+    .replace(/[\u201C\u201D]/g, '"');
   if (ignorePunct) {
-    s = s.replace(/'/g, '')
+    s = s.toLowerCase()
+         .replace(/'/g, '')
          .replace(/[-—–\/\\]/g, ' ')
          .replace(/[.,!?;:"()\[\]{}…]/g, '');
   }
@@ -143,11 +143,29 @@ function evaluateDictationStrings(userRaw, targetRaw, ignorePunct = settings.dic
   const normTarget = normalizeForDictation(targetRaw, ignorePunct);
   const { distance, ops } = damerauLevenshteinAlign(normUser, normTarget);
   const maxLen = Math.max(normUser.length, normTarget.length);
-  const similarity = normUser.length === 0
+  let similarity = normUser.length === 0
     ? 0
     : (maxLen === 0 ? 100 : Math.max(0, Math.round(((maxLen - distance) / maxLen) * 100)));
   const exact = normUser.length > 0 && distance === 0;
-  const passed = normUser.length > 0 && similarity >= 85;
+  let passed = normUser.length > 0 && similarity >= 85;
+  if (!ignorePunct && normUser.length > 0 && !exact) {
+    let punctErrs = 0;
+    let caseErrs = 0;
+    const punctRe = /[.,!?;:'"()\[\]{}…\-—–]/;
+    for (const op of ops) {
+      if (op.type === 'match') continue;
+      if (op.type === 'sub' && op.user.toLowerCase() === op.target.toLowerCase()) {
+        caseErrs += 1;
+      } else if (punctRe.test(op.user + op.target)) {
+        punctErrs += 1;
+      }
+    }
+    if (punctErrs > 0 || caseErrs > 0) {
+      const strictPenalty = punctErrs * 12 + caseErrs * 8;
+      similarity = Math.max(0, Math.min(80, similarity - strictPenalty));
+      passed = false;
+    }
+  }
 
   const userSpans = ops.map(op => {
     if (op.type === 'match') return `<span class="text-emerald-600 dark:text-emerald-400">${escapeHtml(op.user)}</span>`;
@@ -209,21 +227,70 @@ function buildEasyPuzzle(sec, item) {
   const before = tokens.slice(0, chosen.i).join(' ');
   const after = tokens.slice(chosen.i + 1).join(' ');
 
-  const distractorSet = new Set();
+  const targetCore = chosen.core;
+  const targetLower = targetCore.toLowerCase();
+  const targetLen = targetCore.length;
+  const targetIsStop = DICT_STOPWORDS.has(targetLower);
+  const targetStartsUpper = /^[A-Z]/.test(targetCore);
+  const targetIsAllUpper = targetCore.length > 1 && targetCore === targetCore.toUpperCase();
+  const targetSuffix = targetLen >= 5 ? targetLower.slice(-3) : (targetLen >= 4 ? targetLower.slice(-2) : '');
+  const sentenceWordsLower = new Set(parsed.map(p => p.core.toLowerCase()));
+  const cleanWordRe = /^[A-Za-z]+(?:'[A-Za-z]+)?$/;
+  const scoredMap = new Map();
+
+  const scoreCandidate = (rawWord, sameSec, sameContext) => {
+    const c = stripOuterPunct(rawWord).core;
+    if (!c || c.length < 3 || !cleanWordRe.test(c)) return;
+    const low = c.toLowerCase();
+    if (low === targetLower || sentenceWordsLower.has(low)) return;
+    if (!targetIsStop && DICT_STOPWORDS.has(low)) return;
+    const isAllUpper = c.length > 1 && c === c.toUpperCase();
+    if (isAllUpper !== targetIsAllUpper) return;
+    const lenDiff = Math.abs(c.length - targetLen);
+    if (lenDiff > Math.max(4, Math.ceil(targetLen * 0.6))) return;
+
+    let displayWord = c;
+    if (chosen.i === 0 && targetStartsUpper && !targetIsAllUpper) {
+      displayWord = c.charAt(0).toUpperCase() + c.slice(1);
+    } else if (!targetStartsUpper && /^[A-Z]/.test(c)) {
+      return; // Avoid mid-sentence proper nouns when target is lowercase
+    }
+
+    let score = 0;
+    if (sameContext) score += 4;
+    if (sameSec) score += 2;
+    if (lenDiff <= 1) score += 4;
+    else if (lenDiff <= 2) score += 2;
+    else if (lenDiff <= 3) score += 1;
+    if (targetSuffix && low.endsWith(targetSuffix)) score += 3;
+    if (low[0] === targetLower[0]) score += 1;
+
+    const prev = scoredMap.get(low);
+    if (!prev || score > prev.score) {
+      scoredMap.set(low, { word: displayWord, score });
+    }
+  };
+
   REVIEW_SECS.forEach(s => {
+    const sameSec = s === sec;
     (items[s] || []).forEach(it => {
-      String(it.en || '').split(/\s+/).forEach(w => {
-        const c = stripOuterPunct(w).core;
-        if (c.length >= 3 && c.toLowerCase() !== chosen.core.toLowerCase()) distractorSet.add(c);
-      });
+      if (!it || it.id === item.id) return;
+      const sameContext = !!(
+        (item.topic && it.topic && it.topic === item.topic) ||
+        (item.group && it.group && it.group === item.group)
+      );
+      String(it.en || '').split(/\s+/).forEach(w => scoreCandidate(w, sameSec, sameContext));
     });
   });
-  const distractors = Array.from(distractorSet);
-  for (let i = distractors.length - 1; i > 0; i--) {
+
+  const ranked = Array.from(scoredMap.values())
+    .sort((a, b) => (b.score - a.score) || (Math.random() - 0.5));
+  const topPool = ranked.slice(0, Math.min(18, ranked.length)).map(x => x.word);
+  for (let i = topPool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [distractors[i], distractors[j]] = [distractors[j], distractors[i]];
+    [topPool[i], topPool[j]] = [topPool[j], topPool[i]];
   }
-  const choices = [chosen.core, ...distractors.slice(0, 3)];
+  const choices = [targetCore, ...topPool.slice(0, 3)];
   for (let i = choices.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [choices[i], choices[j]] = [choices[j], choices[i]];
@@ -431,7 +498,7 @@ function renderDictationTab() {
       <select id="dictFilterSelect" aria-label="فلتر القسم" onchange="startDictationSession(this.value, dictState.level, false)" class="dict-filter-select min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 focus:outline-none focus:border-teal-400">
         ${filters.map(([k, lbl]) => `<option value="${escapeAttr(k)}" ${dictState.filter === k ? 'selected' : ''}>${escapeHtml(lbl)}</option>`).join('')}
       </select>
-      <button type="button" onclick="openCustomSessionModal()" title="جلسة مخصصة" aria-label="جلسة مخصصة" class="shrink-0 min-w-[38px] min-h-[38px] w-[38px] h-[38px] rounded-xl text-sm font-extrabold border border-dashed border-teal-500/45 text-teal-600 dark:text-teal-400 bg-teal-500/10 inline-flex items-center justify-center">+</button>
+      <button type="button" onclick="openCustomSessionModal()" title="جلسة مخصصة" aria-label="جلسة مخصصة" class="dict-custom-btn shrink-0 min-w-[38px] min-h-[38px] w-[38px] h-[38px] rounded-xl text-sm font-extrabold border border-dashed border-teal-500/45 text-teal-600 dark:text-teal-400 bg-teal-500/10 inline-flex items-center justify-center">+</button>
       <div class="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0">
         ${levels.map(([k, lbl]) => `
           <button type="button" data-dict-level="${escapeAttr(k)}" onclick="selectDictLevelFromBtn(this)" class="min-h-[38px] px-2.5 py-1.5 rounded-lg transition whitespace-nowrap inline-flex items-center justify-center ${dictState.level === k ? 'bg-indigo-500 text-white' : 'text-slate-600 dark:text-[#94a3b8]'}">${escapeHtml(lbl)}</button>

@@ -300,11 +300,13 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
   if (isRecording) {
     return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-500"><span>● جارٍ تسجيل صوتك للمقارنة...</span><button type="button" onclick="event.stopPropagation(); stopShadowSpeechAttempt(true)" class="px-2.5 py-0.5 rounded-lg bg-rose-500 text-white text-[10px]">⏹ حفظ التسجيل</button></div>`;
   }
+  const micDenied = (typeof isMicPermissionDenied === 'function' && isMicPermissionDenied())
+    || !!(res && (res.errorCode === 'not-allowed' || res.errorCode === 'service-not-allowed'));
   const abBtn = (!hideInlineReplay && hasAudio && abMeta && abMeta.dlgId)
     ? `<button type="button" data-dlg-id="${escapeAttr(abMeta.dlgId)}" data-line-idx="${abMeta.lineIdx}" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); playDialogueABFromBtn(this)" class="qabas-ab-btn en-text px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold shrink-0" title="مقارنة الصوت الأصلي مع صوتك">A/B</button>`
     : '';
-  const recTriggerBtn = (!hideInlineReplay && typeof isRecorderSupported === 'function' && isRecorderSupported())
-    ? `<button type="button" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); toggleDialogueABRecordFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300 text-[10px] font-extrabold shrink-0" title="تسجيل صوتك منفصلاً للمقارنة">● تسجيل A/B</button>`
+  const recTriggerBtn = (!hideInlineReplay && !micDenied && typeof isRecorderSupported === 'function' && isRecorderSupported())
+    ? `<button type="button" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); toggleDialogueABRecordFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300 text-[10px] font-extrabold shrink-0" title="تسجيل صوتك منفصلاً للمقارنة">تسجيل ومقارنة</button>`
     : '';
   const replayBtn = (!hideInlineReplay && hasAudio)
     ? `<div class="inline-flex items-center gap-1 shrink-0"><button type="button" data-rec-key="${escapeAttr(evalKey)}" onclick="event.stopPropagation(); playShadowRecordingFromBtn(this)" class="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">● سماع صوتي</button>${abBtn}</div>`
@@ -329,8 +331,7 @@ function renderShadowFeedbackStripHtml(evalKey, hideInlineReplay = false, abMeta
     `;
   }
   if (res && res.error) {
-    const codeHtml = res.errorCode ? ` <span class="en-text qabas-err-code">(${escapeHtml(res.errorCode)})</span>` : '';
-    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-bold text-amber-600 dark:text-amber-300"><span>${escapeHtml(res.error)}${codeHtml}</span>${replayBtn}</div>`;
+    return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-bold text-amber-600 dark:text-amber-300"><span>${escapeHtml(res.error)}</span>${replayBtn}</div>`;
   }
   if (hasAudio && !hideInlineReplay) {
     return `<div class="qabas-shadow-strip flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400"><span>تم حفظ تسجيلك محلياً</span>${replayBtn}</div>`;
@@ -655,6 +656,37 @@ async function playDialogueSingleLine(dlgId, lineIdx, opts = {}) {
   }
 }
 
+const SHADOW_PAUSE_LS_KEY = 'qabas_shadow_pause_ms';
+const SHADOW_PAUSE_OPTIONS = [
+  { ms: 300, label: '0.3 ث' },
+  { ms: 1000, label: '1 ث' },
+  { ms: 2000, label: '2 ث' },
+  { ms: 3000, label: '3 ث' },
+  { ms: 5000, label: '5 ث' }
+];
+let shadowingPauseMs = (() => {
+  try {
+    const v = Number(localStorage.getItem(SHADOW_PAUSE_LS_KEY));
+    if (SHADOW_PAUSE_OPTIONS.some(o => o.ms === v)) return v;
+  } catch {}
+  return 1000;
+})();
+
+function getShadowingPauseMs() {
+  return shadowingPauseMs;
+}
+
+function setShadowingPauseMs(ms) {
+  const num = Number(ms);
+  const found = SHADOW_PAUSE_OPTIONS.find(o => o.ms === num);
+  shadowingPauseMs = found ? found.ms : 1000;
+  try { localStorage.setItem(SHADOW_PAUSE_LS_KEY, String(shadowingPauseMs)); } catch {}
+  if (typeof showToast === 'function') {
+    const lbl = (SHADOW_PAUSE_OPTIONS.find(o => o.ms === shadowingPauseMs) || {}).label || `${shadowingPauseMs}ms`;
+    showToast(`توقّف الترديد: ${lbl}`);
+  }
+}
+
 async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
   const d = (items.dialogues || []).find(x => x.id === dlgId);
   const lines = d?.lines || [];
@@ -697,7 +729,13 @@ async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
     });
     if (dialogueSeqState.runId !== myRunId || !dialogueSeqState.playing) break;
     if (!ok) break;
-    await new Promise(r => setTimeout(r, 260));
+    const pauseMs = getShadowingPauseMs();
+    let waited = 0;
+    while (waited < pauseMs && dialogueSeqState.runId === myRunId && dialogueSeqState.playing) {
+      const chunk = Math.min(100, pauseMs - waited);
+      await new Promise(r => setTimeout(r, chunk));
+      waited += chunk;
+    }
   }
 
   if (dialogueSeqState.runId === myRunId) {
@@ -841,13 +879,19 @@ function renderDialogueDetail(id) {
 
   let body = '';
   if (activeDialogueTab === 'scene') {
+    const hasLineAudio = Array.isArray(d.lines) && d.lines.some((l, idx) => {
+      if (!l) return false;
+      if (String(l.audioUrl || '').trim()) return true;
+      if (typeof isCardCached === 'function' && isCardCached(`${d.id}_L${idx}`, l.en, settings.dialect)) return true;
+      return false;
+    });
     body = `
       <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
         ${d.setting ? `<div class="text-sm font-bold leading-relaxed">${escapeHtml(d.setting)}</div>` : ''}
         ${d.note ? `<div class="text-xs text-slate-500 dark:text-[#94a3b8] leading-relaxed">💡 ${escapeHtml(d.note)}</div>` : ''}
         ${d.audioId
           ? `<button type="button" data-audio-id="${escapeAttr(d.audioId)}" data-audio-title="${escapeAttr(d.title)}" onclick="playAudioFromBtn(this)" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-sm">▶ تشغيل الصوت المرتبط (MP3)</button>`
-          : `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الاستيراد».</div>`
+          : (!hasLineAudio ? `<div class="p-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs text-slate-500 dark:text-[#94a3b8]">لا يوجد ملف MP3 مرتبط بهذه المحادثة بعد. يمكنك تشغيلها بتعدّد الأصوات التلقائي أدناه أو ربط MP3 من «الأرشيف ← الاستيراد».</div>` : '')
         }
         ${(d.lines && d.lines.length) ? `<button type="button" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" title="الترديد الفوري خلف المتحدث (Shadowing)" class="w-full py-3 rounded-xl bg-indigo-500 text-white font-extrabold text-xs">🗣️ ترديد بتعدّد الأصوات</button>` : ''}
       </div>
@@ -882,6 +926,10 @@ function renderDialogueDetail(id) {
         const activeFlagsBadge = (autoAdvOn || handsFreeOn)
           ? `<span id="roleplaySettingsBadge" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[10px] font-bold text-slate-500 dark:text-slate-300 shrink-0" title="${escapeAttr([autoAdvOn ? 'انتقال تلقائي مفعّل' : '', handsFreeOn ? 'بدون لمس مفعّل' : ''].filter(Boolean).join(' • '))}">${autoAdvOn ? '<span aria-label="انتقال تلقائي مفعّل">⚡</span>' : ''}${handsFreeOn ? '<span aria-label="بدون لمس مفعّل">🎙️</span>' : ''}</span>`
           : '';
+        const curPauseMs = getShadowingPauseMs();
+        const pauseSelect = lines.length
+          ? `<select id="shadowPauseSelect" aria-label="مدة التوقف للترديد" title="مدة التوقف بين الجمل للترديد" onchange="setShadowingPauseMs(this.value)" class="min-h-[40px] px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 focus:outline-none focus:border-teal-400">${SHADOW_PAUSE_OPTIONS.map(o => `<option value="${o.ms}" ${curPauseMs === o.ms ? 'selected' : ''}>⏱ ${o.label}</option>`).join('')}</select>`
+          : '';
         const speedBtn = `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>`;
         return `
           <div id="roleplayControlsBar" class="p-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2">
@@ -891,15 +939,18 @@ function renderDialogueDetail(id) {
                   <button type="button" id="btnToggleDialogueSeq" data-dlg-id="${escapeAttr(d.id)}" onclick="toggleDialogueSeqFromBtn(this)" title="الترديد الفوري خلف المتحدث (Shadowing)" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isSeqPlaying ? 'bg-amber-500 text-slate-950' : 'bg-teal-500 text-slate-950'}">
                     ${isSeqPlaying ? `⏸ إيقاف مؤقت (${Math.max(1, dialogueSeqState.lineIdx + 1)}/${lines.length})` : (isSeqPaused ? `▶ متابعة (${Math.min(lines.length, dialogueSeqState.lineIdx + 1)}/${lines.length})` : '▶ ترديد')}
                   </button>
-                  ${(isSeqPlaying || isSeqPaused) ? `<button type="button" onclick="stopDialogueSequence(true)" class="min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500 text-white">⏹ إيقاف</button>` : ''}
+                  ${(isSeqPlaying || isSeqPaused) ? `<button type="button" onclick="stopDialogueSequence(true)" class="min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500 text-white">⏹ إيقاف الترديد</button>` : ''}
                 ` : ''}
                 ${activeFlagsBadge}
               </div>
-              ${speedBtn}
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${pauseSelect}
+                ${speedBtn}
+              </div>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-[11px] font-bold text-slate-400 shrink-0">🎭 الدور:</span>
-              <button type="button" onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-slate-50 dark:bg-[#0f172a] border-slate-200 dark:border-[#24324a]'}">إيقاف</button>
+              <button type="button" onclick="shadowingTarget='none'; revealedShadowLines.clear(); render()" class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border ${shadowingTarget==='none'?'bg-teal-500 text-slate-950 border-teal-500':'bg-slate-50 dark:bg-[#0f172a] border-slate-200 dark:border-[#24324a]'}">إلغاء الدور</button>
               ${speakers.map(sp => {
                 const p = SPEAKER_PALETTES[speakerMap[sp.code] % SPEAKER_PALETTES.length];
                 const isActive = shadowingTarget === sp.code;

@@ -280,10 +280,10 @@ function renderArchiveContentListHtml() {
               <div class="text-xs text-slate-500 truncate">${escapeHtml(it.msa || it.arabicTitle || '')}</div>
             </div>
           </div>
-          <div class="flex gap-1 shrink-0">
-            ${archiveSection !== 'dialogues' ? `<button type="button" data-regen-id="${escapeAttr(it.id)}" data-tts-text="${escapeAttr(enTxt)}" onclick="regenerateFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold text-teal-400" title="تحديث الصوت عبر الخادم المحلي">↻</button>` : ''}
-            ${archiveSection !== 'dialogues' ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="openItemModalFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">تعديل</button>` : ''}
-            <button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="deleteItemFromBtn(this)" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">حذف</button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${archiveSection !== 'dialogues' ? `<button type="button" data-regen-id="${escapeAttr(it.id)}" data-tts-text="${escapeAttr(enTxt)}" onclick="regenerateFromBtn(this)" class="archive-action-btn px-2.5 py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold text-teal-400" title="تحديث الصوت عبر الخادم المحلي">↻</button>` : ''}
+            ${archiveSection !== 'dialogues' ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="openItemModalFromBtn(this)" class="archive-action-btn px-3 py-2 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">تعديل</button>` : ''}
+            <button type="button" data-sec="${escapeAttr(archiveSection)}" data-id="${escapeAttr(it.id)}" onclick="deleteItemFromBtn(this)" class="archive-action-btn px-3 py-2 rounded-lg bg-rose-500/10 text-rose-500 text-xs font-bold">حذف</button>
           </div>
         </div>
       `;
@@ -295,6 +295,21 @@ function renderArchiveContentListHtml() {
 function onArchiveSearchInput(val) {
   archiveSearchQuery = String(val ?? '');
   archiveRenderLimit = PAGE_SIZE;
+  const clearBtn = document.getElementById('btnClearArchiveSearch');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !archiveSearchQuery.length);
+  updateArchiveListOnly();
+}
+
+function clearArchiveSearch() {
+  archiveSearchQuery = '';
+  archiveRenderLimit = PAGE_SIZE;
+  const input = document.getElementById('archiveSearchInput');
+  if (input) {
+    input.value = '';
+    try { input.focus(); } catch {}
+  }
+  const clearBtn = document.getElementById('btnClearArchiveSearch');
+  if (clearBtn) clearBtn.classList.add('hidden');
   updateArchiveListOnly();
 }
 
@@ -330,9 +345,9 @@ function renderArchiveTopicsManagerHtml() {
                   <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8] shrink-0">${cnt}</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="shareOrExportSectionJsonFromBtn(this)" class="px-2 py-1 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-[11px] font-bold" title="مشاركة / تصدير القسم">📤</button>
-                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="openRenameTopicModalFromBtn(this)" class="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-[#1c2840] text-[11px] font-bold">تعديل</button>
-                  ${!isDefault ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="deleteTopicFromBtn(this)" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-500 text-[11px] font-bold">حذف</button>` : ''}
+                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="shareOrExportSectionJsonFromBtn(this)" class="archive-action-btn px-2.5 py-1.5 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 text-[11px] font-bold" title="مشاركة / تصدير القسم">📤</button>
+                  <button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="openRenameTopicModalFromBtn(this)" class="archive-action-btn px-2.5 py-1.5 rounded-lg bg-slate-200/70 dark:bg-[#1c2840] text-[11px] font-bold">تعديل</button>
+                  ${!isDefault ? `<button type="button" data-sec="${escapeAttr(archiveSection)}" data-topic="${escapeAttr(t)}" onclick="deleteTopicFromBtn(this)" class="archive-action-btn px-2.5 py-1.5 rounded-lg bg-rose-500/10 text-rose-500 text-[11px] font-bold">حذف</button>` : ''}
                 </div>
               </div>
             `;
@@ -357,8 +372,11 @@ function renderArchive() {
           `).join('')}
         </div>
 
-        <div id="archiveSearchBar" class="flex gap-2">
-          <input id="archiveSearchInput" type="text" value="${escapeAttr(archiveSearchQuery)}" oninput="onArchiveSearchInput(this.value)" placeholder="ابحث داخل القسم..." class="flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
+        <div id="archiveSearchBar" class="flex items-center gap-2">
+          <div class="relative flex-1 min-w-0">
+            <input id="archiveSearchInput" type="text" value="${escapeAttr(archiveSearchQuery)}" oninput="onArchiveSearchInput(this.value)" placeholder="ابحث داخل القسم..." class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400" />
+            <button type="button" id="btnClearArchiveSearch" onclick="clearArchiveSearch()" aria-label="مسح البحث" title="مسح البحث" class="${archiveSearchQuery ? '' : 'hidden'} absolute left-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-slate-300 text-xs font-extrabold inline-flex items-center justify-center">✕</button>
+          </div>
           <button type="button" data-sec="${escapeAttr(archiveSection)}" onclick="openItemModalFromBtn(this)" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold shrink-0">+ إضافة عنصر</button>
         </div>
 
@@ -798,7 +816,7 @@ function openItemModal(sec, id = null) {
       <input id="mPronAr" type="text" value="${escapeAttr(existing?.pronAr || '')}" placeholder="النطق المعرّب التقريبي (اختياري — مثال: آك-يُ-رَت)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a]" />
       ${targetSec === 'sentences' || targetSec === 'words' ? `
       <div class="space-y-1.5">
-        <label for="mGroupSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">الفئة الكبرى (group)</label>
+        <label for="mGroupSelect" class="block text-[11px] text-slate-500 dark:text-[#94a3b8]">الفئة الكبرى</label>
         <select id="mGroupSelect" data-sec="${escapeAttr(targetSec)}" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-xs font-bold focus:outline-none focus:border-teal-400">
           ${(targetSec === 'words' ? WORD_GROUPS : SENTENCE_GROUPS).map(g => `<option value="${escapeAttr(g.id)}" ${g.id === selectedGroup ? 'selected' : ''}>${g.icon} ${escapeHtml(g.label)}</option>`).join('')}
         </select>

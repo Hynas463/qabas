@@ -518,8 +518,9 @@ function applySm2(cardId, quality) {
   persistProgress();
   scheduleNextDueRefresh();
 
-  if (stats.lastStudyDate !== t) {
-    stats.streak = stats.lastStudyDate === yesterdayIso() ? (stats.streak + 1) : 1;
+  if (stats.lastStudyDate !== t || !(Number(stats.streak) > 0) || !hasRecordedStudyActivity()) {
+    const prevHadActivity = hasRecordedStudyActivity();
+    stats.streak = (prevHadActivity && stats.lastStudyDate === yesterdayIso()) ? ((Number(stats.streak) || 0) + 1) : 1;
     stats.lastStudyDate = t;
     stats.reviewedToday = 0;
     stats.newToday = 0;
@@ -863,17 +864,38 @@ function stopAutoListen() {
 }
 
 
+function hasRecordedStudyActivity() {
+  if ((Number(stats?.totalReviews) || 0) > 0) return true;
+  if ((Number(stats?.reviewedToday) || 0) > 0) return true;
+  if ((Number(stats?.newToday) || 0) > 0) return true;
+  if (stats?.history && Object.values(stats.history).some(v => Number(v) > 0)) return true;
+  if (typeof progressMap === 'object' && progressMap && Object.keys(progressMap).length > 0) return true;
+  return false;
+}
+
+function getEffectiveStreak() {
+  if (!hasRecordedStudyActivity()) return 0;
+  return Math.max(0, Number(stats?.streak) || 0);
+}
+
+function countAvailableNewCards() {
+  const secs = Array.isArray(REVIEW_SECS) ? REVIEW_SECS : ['sentences', 'words', 'tenses'];
+  return secs.reduce((acc, s) => acc + (items[s] || []).filter(it => it && !progressMap[it.id]).length, 0);
+}
+
 /*************************************************************************
  * 12. REVIEW UI (SM-2 + AUTO-LISTEN)
  *************************************************************************/
 function renderReviewUI(scope) {
   if (!reviewQueue.length) {
+    const newCardsCount = countAvailableNewCards();
     return `
       <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
         <div class="text-3xl">🎉</div>
         <div class="font-extrabold text-base">لا توجد بطاقات مستحقة حالياً!</div>
         <div class="text-xs text-slate-500">أحسنت — عد لاحقاً لمواصلة المراجعة المتباعدة.</div>
         <div class="flex flex-wrap items-center justify-center gap-2">
+          ${newCardsCount > 0 ? `<button type="button" id="btnReviewEmptyStartNew" onclick="exitReviewSession(); returnToSettings=false; settingsSubPage=null; navigate('home')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">📖 ابدأ تعلّم بطاقات جديدة</button>` : ''}
           <button type="button" onclick="navigate('settings', { subPage: 'learning' })" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-[#24324a] text-xs font-extrabold">⚙️ نظام التعلّم</button>
           <button type="button" onclick="exitReviewSession()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار جلسة أخرى</button>
         </div>

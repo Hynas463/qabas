@@ -1183,7 +1183,7 @@ function renderNewCardsView() {
         <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           ${filterChips.map(c => {
             const active = newCardsSectionFilter === c.key;
-            return `<button type="button" onclick="setNewCardsSectionFilter('${c.key}')" ${isBulkActive ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition ${isBulkActive ? 'opacity-60' : ''} ${active ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}">${c.label}</button>`;
+            return `<button type="button" onclick="setNewCardsSectionFilter('${c.key}')" ${isBulkActive ? 'disabled' : ''} class="new-cards-cat-chip px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${isBulkActive ? 'opacity-60' : ''} ${active ? 'bg-teal-500 text-slate-950' : 'bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-slate-600 dark:text-slate-300'}">${c.label}</button>`;
           }).join('')}
         </div>
       ` : ''}

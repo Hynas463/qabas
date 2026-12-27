@@ -450,6 +450,13 @@ function handleBrowserPopState() {
     pendingSilentHistoryBacks -= 1;
     return;
   }
+  if (isDrawerOpen()) {
+    navHistoryDepth = Math.max(0, navHistoryDepth - 1);
+    closeDrawer({ fromPopState: true });
+    lastBackExitToastAt = 0;
+    ensureBackGuardArmed();
+    return;
+  }
   if (isPoppingState) {
     isPoppingState = false;
     return;

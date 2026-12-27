@@ -21,6 +21,7 @@
   let lastRecordedKey = '';
   let replayAudio = null;
   let abRunId = 0;
+  let micPermissionDenied = false;
   const recordingUrls = new Map(); // key -> blobUrl
 
   const CONTRACTIONS = {
@@ -608,9 +609,12 @@
         // If user stopped or browser aborted after capturing speech, let onend evaluate lastTranscript
         if (code === 'aborted' && lastTranscript) return;
         hadError = true;
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          micPermissionDenied = true;
+        }
         const msgMap = {
-          'not-allowed': 'يرجى السماح بالوصول إلى الميكروفون.',
-          'service-not-allowed': 'خدمة التعرّف الصوتي غير مسموحة.',
+          'not-allowed': 'تم رفض إذن الميكروفون — افتح أيقونة القفل أو إعدادات الموقع بجانب شريط العنوان في المتصفح واسمح بالميكروفون ثم أعد المحاولة.',
+          'service-not-allowed': 'خدمة التعرّف الصوتي غير مسموحة في هذا المتصفح — فعّل إذن الميكروفون من إعدادات الموقع ثم أعد المحاولة.',
           'audio-capture': 'تعذّر التقاط الصوت من الميكروفون.',
           'no-speech': EMPTY_SPEECH_MSG,
           'network': 'التعرّف الصوتي يحتاج اتصالاً بالإنترنت في هذا المتصفح.',
@@ -673,6 +677,7 @@
     stopRecording();
     try {
       const stream = await global.navigator.mediaDevices.getUserMedia({ audio: true });
+      micPermissionDenied = false;
       mediaStream = stream;
       mediaChunks = [];
       activeRecKey = key || '__default__';
@@ -698,7 +703,11 @@
       mediaRecorder = rec;
       rec.start();
       return true;
-    } catch {
+    } catch (err) {
+      const errName = String(err?.name || '');
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'SecurityError') {
+        micPermissionDenied = true;
+      }
       releaseStream();
       mediaRecorder = null;
       return false;
@@ -760,10 +769,15 @@
     return playLastRecording(targetKey, safeRate);
   }
 
+  function isMicPermissionDenied() {
+    return micPermissionDenied;
+  }
+
   const api = {
     isAndroidOrMobile,
     isSpeechSupported,
     isRecorderSupported,
+    isMicPermissionDenied,
     startListening,
     stopListening,
     scorePronunciation,
@@ -781,6 +795,7 @@
   global.isAndroidOrMobile = isAndroidOrMobile;
   global.isSpeechSupported = isSpeechSupported;
   global.isRecorderSupported = isRecorderSupported;
+  global.isMicPermissionDenied = isMicPermissionDenied;
   global.startListening = startListening;
   global.stopListening = stopListening;
   global.scorePronunciation = scorePronunciation;
