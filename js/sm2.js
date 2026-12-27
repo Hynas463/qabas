@@ -1060,20 +1060,13 @@ function renderReviewUI(scope) {
       <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-col items-center justify-center text-center gap-2.5">
         <div class="w-full flex flex-col items-center justify-center gap-2 min-h-[96px]">
           <div class="flex items-center justify-center gap-1.5 flex-wrap">
-            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500">${SECTION_META[sec]?.label || sec}</span>
+            ${scope !== sec ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500">${SECTION_META[sec]?.label || sec}</span>` : ''}
             ${item.pos ? `<span class="en-text text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">${escapeHtml(item.pos)}</span>` : ''}
             ${item.level ? `<span class="en-text text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${escapeHtml(item.level)}</span>` : ''}
             ${isArEn && topicHint ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(topicHint)}</span>` : ''}
             ${kindLabel ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span>` : ''}
-            ${isLeech ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">صعبة</span>` : ''}
+            ${isLeech ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">صعبة • إخفاق (${p.lapses || LEECH_THRESHOLD})</span>` : ''}
           </div>
-          ${isLeech ? `
-            <div class="flex items-center justify-center gap-1.5 flex-wrap text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300">
-              <span>إخفاق متكرر (${p.lapses || LEECH_THRESHOLD})</span>
-              <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="slowReplayLeechBtn(this)" class="en-text px-2.5 min-h-[36px] rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold">🐢 0.75x</button>
-              <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="toggleSuspendFromBtn(this)" class="px-2.5 min-h-[36px] rounded-lg bg-slate-200/80 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 font-extrabold">⊘ تعليق</button>
-            </div>
-          ` : ''}
           ${isGrammarCard ? (() => {
             const dr = item.grammarDrill;
             const drillPromptText = dr
@@ -1184,7 +1177,7 @@ function renderReviewUI(scope) {
       </div>
 
       ${reviewFlipped ? `
-        <div id="reviewRatingGrid" class="grid grid-cols-4 gap-2 text-xs font-extrabold">
+        <div id="reviewRatingGrid" class="qabas-fsrs-sticky-bar grid grid-cols-4 gap-2 text-xs font-extrabold">
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,1)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">أعد (1)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,1)}</div></button>
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,2)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">صعب (2)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,2)}</div></button>
           <button type="button" data-card-id="${escapeAttr(item.id)}" onclick="applySm2FromBtn(this,3)" class="min-h-[48px] py-2.5 px-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30">جيد (3)<div class="text-[10px] font-semibold mt-0.5">${previewNextInterval(p,3)}</div></button>

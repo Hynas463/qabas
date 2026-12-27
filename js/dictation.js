@@ -23,11 +23,20 @@ const DICT_STOPWORDS = new Set([
 ]);
 
 function getDictationScopeMode() {
+  if (typeof getPracticeFilters === 'function') {
+    const s = getPracticeFilters().scope;
+    if (s === 'review' || s === 'fav' || s === 'all') return s;
+  }
   return settings.dictationScopeMode === 'review' ? 'review' : 'all';
 }
 
 function setDictationScopeMode(mode) {
-  settings.dictationScopeMode = mode === 'review' ? 'review' : 'all';
+  const next = (mode === 'review' || mode === 'fav') ? mode : 'all';
+  if (typeof setPracticeFilterField === 'function') {
+    setPracticeFilterField('scope', next);
+    return;
+  }
+  settings.dictationScopeMode = next === 'review' ? 'review' : 'all';
   persistSettings();
   startDictationSession(dictState.filter, dictState.level, false);
 }
@@ -70,9 +79,14 @@ function getDictationPool(filter = dictState.filter, scopeMode = getDictationSco
       } else if (!itemMatchesScope(scope, sec, it)) {
         return;
       }
-      if (!isCustom && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(it)) return;
       if (progressMap[it.id]?.suspended) return;
-      if (scopeMode === 'review' && isCardNew(it)) return;
+      if (typeof itemMatchesPracticeFilters === 'function') {
+        if (!itemMatchesPracticeFilters(it, { scopeOverride: scopeMode, skipGlobalCefr: isCustom })) return;
+      } else {
+        if (!isCustom && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(it)) return;
+        if (scopeMode === 'review' && isCardNew(it)) return;
+        if (scopeMode === 'fav' && !it.favorite) return;
+      }
       pool.push({ sec, item: it });
     });
   });
@@ -339,7 +353,8 @@ function startDictationSession(filter = dictState.filter, level = dictState.leve
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  dictState.queue = pool.map(e => ({ sec: e.sec, cardId: e.item.id, isRetry: false, puzzle: null }));
+  const roundLimit = typeof getPracticeRoundSize === 'function' ? getPracticeRoundSize() : pool.length;
+  dictState.queue = pool.slice(0, roundLimit).map(e => ({ sec: e.sec, cardId: e.item.id, isRetry: false, puzzle: null }));
   dictState.idx = 0;
   dictState.correctCount = 0;
   dictState.answeredCount = 0;
@@ -488,7 +503,9 @@ function renderDictationTab() {
 
   const reviewPoolCount = getDictationPool(dictState.filter, 'review').length;
   const allPoolCount = getDictationPool(dictState.filter, 'all').length;
-  const poolCount = scopeMode === 'review' ? reviewPoolCount : allPoolCount;
+  const poolCount = scopeMode === 'review'
+    ? reviewPoolCount
+    : (scopeMode === 'fav' ? getDictationPool(dictState.filter, 'fav').length : allPoolCount);
 
   if (poolCount > 0 && (!dictState.queue.length || !findDictCard(dictState.queue[0]?.sec, dictState.queue[0]?.cardId))) {
     startDictationSession(dictState.filter, dictState.level, false);

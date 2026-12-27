@@ -82,7 +82,7 @@
     return candidate.toLowerCase();
   }
 
-  function collectLocalSentences() {
+  function collectLocalSentences(applyPracticeFilters = true) {
     if (typeof items === 'undefined' || !items) return [];
     const sources = ['sentences', 'tenses'];
     const seenEn = new Set();
@@ -94,6 +94,7 @@
         const it = arr[i];
         if (!it || !it.id) continue;
         if (typeof progressMap !== 'undefined' && progressMap[it.id]?.suspended) continue;
+        if (applyPracticeFilters && typeof itemMatchesPracticeFilters === 'function' && !itemMatchesPracticeFilters(it)) continue;
         const en = String(it.en || '').replace(/\s+/g, ' ').trim();
         const ar = extractArabicClue(it);
         if (!en || !ar) continue;
@@ -164,12 +165,14 @@
   }
 
   function startClozeRound(shouldRender = true) {
-    const sentences = collectLocalSentences();
-    const wordBank = buildWordBank(sentences);
+    const sentences = collectLocalSentences(true);
+    const allSentences = sentences.length >= 10 ? sentences : collectLocalSentences(false);
+    const wordBank = buildWordBank(allSentences);
+    const roundSize = typeof getPracticeRoundSize === 'function' ? getPracticeRoundSize() : CLOZE_ROUND_SIZE;
     const shuffled = shuffleArray(sentences);
     const questions = [];
 
-    for (let i = 0; i < shuffled.length && questions.length < CLOZE_ROUND_SIZE; i++) {
+    for (let i = 0; i < shuffled.length && questions.length < roundSize; i++) {
       const entry = shuffled[i];
       const target = pickTargetToken(entry.tokens);
       if (!target) continue;

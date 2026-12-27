@@ -3,10 +3,205 @@
  *         Does not touch SM-2 (ts-fsrs), progressMap, or Supabase sync.
  *************************************************************************/
 (function () {
-  const MATCH_PAIR_COUNT = 5;
+  const PRACTICE_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+  const PRACTICE_ROUND_SIZES = [10, 20];
+
+  const practiceFilterState = {
+    scope: 'all',     // 'review' | 'fav' | 'all'
+    level: 'ALL',     // 'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1'
+    topic: 'ALL',     // 'ALL' | topic string
+    roundSize: 10     // 10 | 20
+  };
+
+  function getPracticeFilters() {
+    if (practiceFilterState.scope !== 'fav' && typeof settings !== 'undefined' && settings) {
+      if (settings.dictationScopeMode === 'review' && practiceFilterState.scope === 'all') {
+        practiceFilterState.scope = 'review';
+      }
+    }
+    return practiceFilterState;
+  }
+
+  function getPracticeRoundSize() {
+    return practiceFilterState.roundSize === 20 ? 20 : 10;
+  }
+
+  function getPracticeActiveFilterCount() {
+    const f = getPracticeFilters();
+    let cnt = 0;
+    if (f.scope !== 'all') cnt += 1;
+    if (f.level !== 'ALL') cnt += 1;
+    if (f.topic !== 'ALL') cnt += 1;
+    if (f.roundSize !== 10) cnt += 1;
+    return cnt;
+  }
+
+  function itemMatchesPracticeFilters(item, opts = {}) {
+    if (!item) return false;
+    const f = getPracticeFilters();
+    const scope = opts.scopeOverride || f.scope;
+    if (scope === 'fav') {
+      if (!item.favorite) return false;
+    } else if (scope === 'review') {
+      const isNew = typeof isCardNew === 'function'
+        ? isCardNew(item)
+        : !(typeof progressMap !== 'undefined' && progressMap[item.id]);
+      if (isNew) return false;
+    }
+    if (f.level !== 'ALL') {
+      const lv = String(item.level || '').trim().toUpperCase();
+      if (lv !== f.level) return false;
+    } else if (!opts.skipGlobalCefr && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(item)) {
+      return false;
+    }
+    if (f.topic !== 'ALL') {
+      const itemTopic = String(item.topic || item.category || '').trim();
+      if (itemTopic !== f.topic) return false;
+    }
+    return true;
+  }
+
+  function getPracticeAvailableTopics() {
+    const set = new Set();
+    if (typeof items !== 'undefined' && items) {
+      ['words', 'sentences', 'tenses'].forEach(sec => {
+        const arr = Array.isArray(items[sec]) ? items[sec] : [];
+        arr.forEach(it => {
+          const t = String(it?.topic || it?.category || '').trim();
+          if (t) set.add(t);
+        });
+      });
+    }
+    return Array.from(set);
+  }
+
+  function applyPracticeFiltersToActiveMode() {
+    const mode = getPracticeSubMode();
+    matchState.initialized = false;
+    if (typeof dictState !== 'undefined') dictState.initialized = false;
+    if (mode === 'dictation' && typeof startDictationSession === 'function' && typeof dictState !== 'undefined') {
+      startDictationSession(dictState.filter, dictState.level, false);
+    } else if (mode === 'match') {
+      startMatchRound(false);
+    }
+    if (typeof startClozeRound === 'function') startClozeRound(false);
+    if (typeof render === 'function') render();
+    refreshPracticeFilterSheetIfOpen();
+  }
+
+  function setPracticeFilterField(key, val) {
+    if (key === 'scope') {
+      const next = (val === 'review' || val === 'fav') ? val : 'all';
+      practiceFilterState.scope = next;
+      if (typeof settings !== 'undefined' && settings && (next === 'review' || next === 'all')) {
+        settings.dictationScopeMode = next;
+        if (typeof persistSettings === 'function') persistSettings();
+      }
+    } else if (key === 'level') {
+      practiceFilterState.level = PRACTICE_LEVELS.includes(val) ? val : 'ALL';
+    } else if (key === 'topic') {
+      practiceFilterState.topic = val && val !== 'ALL' ? String(val) : 'ALL';
+    } else if (key === 'roundSize') {
+      practiceFilterState.roundSize = Number(val) === 20 ? 20 : 10;
+    }
+    applyPracticeFiltersToActiveMode();
+  }
+
+  function selectPracticeTopicFromBtn(el) {
+    if (!el) return;
+    setPracticeFilterField('topic', el.getAttribute('data-practice-topic') || 'ALL');
+  }
+
+  function resetPracticeFilters() {
+    practiceFilterState.scope = 'all';
+    practiceFilterState.level = 'ALL';
+    practiceFilterState.topic = 'ALL';
+    practiceFilterState.roundSize = 10;
+    if (typeof settings !== 'undefined' && settings) {
+      settings.dictationScopeMode = 'all';
+      if (typeof persistSettings === 'function') persistSettings();
+    }
+    applyPracticeFiltersToActiveMode();
+  }
+
+  function renderPracticeFilterSheetBodyHtml() {
+    const f = getPracticeFilters();
+    const topics = getPracticeAvailableTopics();
+    const activeCount = getPracticeActiveFilterCount();
+    const scopes = [
+      ['review', 'المُراجَعة'],
+      ['fav', '⭐ المفضّلة'],
+      ['all', 'الكل']
+    ];
+    return `
+      <div>
+        <div class="qabas-sheet-section-label">النطاق</div>
+        <div class="grid grid-cols-3 gap-1.5 text-xs font-extrabold">
+          ${scopes.map(([id, lbl]) => `
+            <button type="button" onclick="setPracticeFilterField('scope','${id}')" class="min-h-[42px] px-2.5 py-2 rounded-xl border ${f.scope === id ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">المستوى (A1–C1)</div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="setPracticeFilterField('level','ALL')" class="qabas-filter-chip min-h-[38px] px-3 ${f.level === 'ALL' ? 'is-active' : ''}">الكل</button>
+          ${PRACTICE_LEVELS.map(lv => `
+            <button type="button" onclick="setPracticeFilterField('level','${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 ${f.level === lv ? 'is-active' : ''}">${lv}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">طول الجولة</div>
+        <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+          ${PRACTICE_ROUND_SIZES.map(sz => `
+            <button type="button" onclick="setPracticeFilterField('roundSize',${sz})" class="min-h-[42px] px-3 py-2 rounded-xl border ${f.roundSize === sz ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">${sz === 10 ? '10 أسئلة' : '20 سؤالاً'}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      ${topics.length ? `
+        <div>
+          <div class="qabas-sheet-section-label">التصنيف / الموضوع</div>
+          <div class="flex items-center gap-1.5 flex-wrap max-h-40 overflow-y-auto">
+            <button type="button" data-practice-topic="ALL" onclick="selectPracticeTopicFromBtn(this)" class="min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold border ${f.topic === 'ALL' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل</button>
+            ${topics.map(t => `
+              <button type="button" data-practice-topic="${escapeAttr(t)}" onclick="selectPracticeTopicFromBtn(this)" class="min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold border ${f.topic === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${activeCount > 0 ? `
+        <div class="flex justify-end">
+          <button type="button" onclick="resetPracticeFilters()" class="min-h-[36px] px-3 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-extrabold">✕ إعادة تعيين الفلاتر (${activeCount})</button>
+        </div>
+      ` : ''}
+    `;
+  }
+
+  function openPracticeFilterSheet(triggerEl) {
+    if (typeof QabasSheet === 'undefined' || !QabasSheet) return;
+    QabasSheet.open({
+      id: 'practice-filters',
+      title: 'تخصيص التدريب',
+      doneLabel: 'تم',
+      triggerEl: triggerEl || document.getElementById('practiceSheetTriggerBtn'),
+      triggerId: 'practiceSheetTriggerBtn',
+      bodyHtml: renderPracticeFilterSheetBodyHtml()
+    });
+  }
+
+  function refreshPracticeFilterSheetIfOpen() {
+    if (typeof QabasSheet === 'undefined' || !QabasSheet || !QabasSheet.isOpen()) return;
+    if (QabasSheet.getActiveId() !== 'practice-filters') return;
+    QabasSheet.updateBody(renderPracticeFilterSheetBodyHtml(), { doneLabel: 'تم' });
+  }
 
   const matchState = {
-    subMode: 'dictation', // 'dictation' | 'match'
+    subMode: 'dictation', // 'dictation' | 'match' | 'cloze'
     initialized: false,
     pairs: [],            // [{ id, en, ar }]
     enOrder: [],          // [{ id, text }]
@@ -58,6 +253,7 @@
       const it = rawWords[i];
       if (!it || !it.id) continue;
       if (typeof progressMap !== 'undefined' && progressMap[it.id]?.suspended) continue;
+      if (!itemMatchesPracticeFilters(it)) continue;
       const en = String(it.en || '').trim();
       const ar = extractArabicMeaning(it);
       if (!en || !ar) continue;
@@ -83,7 +279,8 @@
   function startMatchRound(shouldRender = true) {
     clearErrorFlash();
     const pool = getMatchWordPool();
-    const chosen = shuffleArray(pool).slice(0, MATCH_PAIR_COUNT);
+    const pairCount = getPracticeRoundSize() === 20 ? 10 : 5;
+    const chosen = shuffleArray(pool).slice(0, pairCount);
 
     matchState.initialized = true;
     matchState.pairs = chosen;
@@ -140,28 +337,39 @@
     const isDict = active === 'dictation';
     const isMatch = active === 'match';
     const isCloze = active === 'cloze';
+    const activeCount = getPracticeActiveFilterCount();
     return `
-      <div class="qabas-practice-switcher" role="group" aria-label="اختيار نشاط التدريب">
-        <button type="button"
-                id="practiceModeBtnDictation"
-                onclick="setPracticeSubMode('dictation')"
-                aria-pressed="${isDict ? 'true' : 'false'}"
-                class="qabas-practice-tab rounded-xl${isDict ? ' is-active' : ''}">
-          ✍️ إملاء
-        </button>
-        <button type="button"
-                id="practiceModeBtnMatch"
-                onclick="setPracticeSubMode('match')"
-                aria-pressed="${isMatch ? 'true' : 'false'}"
-                class="qabas-practice-tab rounded-xl${isMatch ? ' is-active' : ''}">
-          🔗 مطابقة
-        </button>
-        <button type="button"
-                id="practiceModeBtnCloze"
-                onclick="setPracticeSubMode('cloze')"
-                aria-pressed="${isCloze ? 'true' : 'false'}"
-                class="qabas-practice-tab rounded-xl${isCloze ? ' is-active' : ''}">
-          🧩 فراغ
+      <div class="flex items-center gap-1.5 w-full min-w-0">
+        <div class="qabas-practice-switcher flex-1 min-w-0" role="group" aria-label="اختيار نشاط التدريب">
+          <button type="button"
+                  id="practiceModeBtnDictation"
+                  onclick="setPracticeSubMode('dictation')"
+                  aria-pressed="${isDict ? 'true' : 'false'}"
+                  class="qabas-practice-tab rounded-xl${isDict ? ' is-active' : ''}">
+            ✍️ إملاء
+          </button>
+          <button type="button"
+                  id="practiceModeBtnMatch"
+                  onclick="setPracticeSubMode('match')"
+                  aria-pressed="${isMatch ? 'true' : 'false'}"
+                  class="qabas-practice-tab rounded-xl${isMatch ? ' is-active' : ''}">
+            🔗 مطابقة
+          </button>
+          <button type="button"
+                  id="practiceModeBtnCloze"
+                  onclick="setPracticeSubMode('cloze')"
+                  aria-pressed="${isCloze ? 'true' : 'false'}"
+                  class="qabas-practice-tab rounded-xl${isCloze ? ' is-active' : ''}">
+            🧩 فراغ
+          </button>
+        </div>
+        <button id="practiceSheetTriggerBtn"
+                type="button"
+                onclick="openPracticeFilterSheet(this)"
+                aria-haspopup="dialog"
+                class="qabas-sheet-trigger ${activeCount > 0 ? 'has-active' : ''} px-2.5 py-1.5 text-xs font-extrabold inline-flex items-center justify-center gap-1 shrink-0 whitespace-nowrap active:scale-95 transition">
+          <span>⚙️ تخصيص</span>
+          <span id="practiceSheetTriggerBadge" class="${activeCount > 0 ? 'inline-flex' : 'hidden'} en-text items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-teal-500 text-slate-950 text-[10px] font-black">${activeCount}</span>
         </button>
       </div>
     `;
@@ -356,6 +564,13 @@
   window.setPracticeSubMode = setPracticeSubMode;
   window.resetPracticeSubModeToDefault = resetPracticeSubModeToDefault;
   window.renderPracticeModeSwitcher = renderPracticeModeSwitcher;
+  window.getPracticeFilters = getPracticeFilters;
+  window.getPracticeRoundSize = getPracticeRoundSize;
+  window.itemMatchesPracticeFilters = itemMatchesPracticeFilters;
+  window.openPracticeFilterSheet = openPracticeFilterSheet;
+  window.setPracticeFilterField = setPracticeFilterField;
+  window.selectPracticeTopicFromBtn = selectPracticeTopicFromBtn;
+  window.resetPracticeFilters = resetPracticeFilters;
   window.startMatchRound = startMatchRound;
   window.handleMatchPick = handleMatchPick;
   window.handleMatchPickFromBtn = handleMatchPickFromBtn;

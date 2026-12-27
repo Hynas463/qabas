@@ -2620,8 +2620,8 @@ body.qabas-sheet-open {
 }
 
 .qabas-sheet-trigger {
-  min-height: 40px;
-  border-radius: 1rem;
+  min-height: 44px;
+  border-radius: 0.875rem;
   border: 1px solid var(--border);
   background-color: var(--surface);
   color: var(--text);
@@ -2648,6 +2648,69 @@ html.dark .dark\:hover\:bg-\[\#1c2840\]:hover { background-color: #1c2840; }
 .pr-3\.5 { padding-right: 0.875rem; }
 .pl-10 { padding-left: 2.5rem; }
 
+/* v80: Inline study search top bar & compact favorites toggle */
+.qabas-study-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-width: 0;
+}
 
+.qabas-study-search-wrap {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+}
 
+.qabas-study-search-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-right: 0.875rem;
+  padding-left: 2.35rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
 
+.qabas-study-search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.qabas-fav-toggle {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.qabas-fav-toggle.is-active {
+  border-color: rgba(245, 158, 11, 0.55);
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+html.dark .qabas-fav-toggle.is-active {
+  color: #fbbf24;
+}
+
+/* v80: Sticky FSRS rating bar above bottom navigation */
+.qabas-fsrs-sticky-bar {
+  position: sticky;
+  bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 -6px 20px rgba(2, 6, 23, 0.14);
+}

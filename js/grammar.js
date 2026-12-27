@@ -307,21 +307,120 @@ function loadGrammarProgress() {
   }
 }
 
+function normalizeGrammarCategoryId(rawCat) {
+  const val = String(rawCat || '').trim();
+  if (!val) return 'tenses';
+  if (GRAMMAR_CATEGORIES.some(c => c.id === val)) return val;
+  const low = val.toLowerCase();
+  if (low.includes('ناقص') || low.includes('modal')) return 'modals';
+  if (low.includes('شرط') || low.includes('مقارن') || low.includes('conditional')) return 'conditionals_clauses';
+  if (low.includes('جر') || low.includes('ربط') || low.includes('preposition')) return 'prepositions';
+  if (low.includes('أدوات') || low.includes('أسماء') || low.includes('article')) return 'articles_nouns';
+  if (low.includes('جملة') || low.includes('سؤال') || low.includes('structure')) return 'sentence_structure';
+  return 'tenses';
+}
+
+function normalizeGrammarTitleKey(str) {
+  return String(str || '').trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+}
+
+function getAllGrammarLessons() {
+  const merged = GRAMMAR_LESSONS.map(l => ({ ...l }));
+  const byId = new Map();
+  const byEnKey = new Map();
+  const byArKey = new Map();
+  merged.forEach(l => {
+    byId.set(l.id, l);
+    const ek = normalizeGrammarTitleKey(l.title);
+    const ak = normalizeGrammarTitleKey(l.titleAr);
+    if (ek) byEnKey.set(ek, l);
+    if (ak) byArKey.set(ak, l);
+  });
+
+  const extra = (typeof items !== 'undefined' && items && Array.isArray(items.tenses)) ? items.tenses : [];
+  extra.forEach((raw, idx) => {
+    if (!raw || typeof raw !== 'object') return;
+    const rawId = String(raw.id || `t_extra_${idx}`).trim();
+    const rawTitle = String(raw.title || raw.en || rawId).trim();
+    const rawTitleAr = String(raw.titleAr || raw.ar || rawTitle).trim();
+    const ek = normalizeGrammarTitleKey(rawTitle);
+    const ak = normalizeGrammarTitleKey(rawTitleAr);
+    const existing = byId.get(rawId) || (ek && byEnKey.get(ek)) || (ak && byArKey.get(ak));
+    if (existing) {
+      if (rawId && rawId !== existing.id && !existing.linkedTenseId) {
+        existing.linkedTenseId = rawId;
+      }
+      return;
+    }
+    const normalized = {
+      id: rawId,
+      category: normalizeGrammarCategoryId(raw.category),
+      level: String(raw.level || 'A1').toUpperCase(),
+      title: rawTitle,
+      titleAr: rawTitleAr,
+      formula: Array.isArray(raw.formula) ? raw.formula : [],
+      summaryAr: String(raw.summaryAr || raw.note || raw.ar || '').trim(),
+      examples: raw.examples && typeof raw.examples === 'object'
+        ? raw.examples
+        : (raw.en ? { positive: { en: raw.en, ar: raw.ar || '' } } : {}),
+      noteAr: String(raw.noteAr || '').trim(),
+      linkedIds: Array.isArray(raw.linkedIds) ? raw.linkedIds : [],
+      drills: Array.isArray(raw.drills) ? raw.drills : []
+    };
+    merged.push(normalized);
+    byId.set(normalized.id, normalized);
+    if (ek) byEnKey.set(ek, normalized);
+    if (ak) byArKey.set(ak, normalized);
+  });
+  return merged;
+}
+
+function getGrammarProgressMapEntry(lessonOrId) {
+  if (typeof progressMap === 'undefined' || !progressMap) return null;
+  const id = typeof lessonOrId === 'string' ? lessonOrId : lessonOrId?.id;
+  if (!id) return null;
+  if (progressMap[id]) return progressMap[id];
+  const linkedId = typeof lessonOrId === 'object' && lessonOrId ? lessonOrId.linkedTenseId : getGrammarLessonById(id)?.linkedTenseId;
+  return linkedId && progressMap[linkedId] ? progressMap[linkedId] : null;
+}
+
 function saveGrammarLessonProgress(lessonId, score, total) {
   const prog = loadGrammarProgress();
+  const isMastered = score >= 2;
   prog[lessonId] = {
-    status: score >= 2 ? 'mastered' : 'needs_practice',
+    status: isMastered ? 'mastered' : 'needs_practice',
     score,
     total,
     updatedAt: Date.now()
   };
   safeJsonSet(GRAMMAR_PROGRESS_KEY, prog);
+  if (typeof progressMap !== 'undefined' && progressMap && lessonId) {
+    const prev = progressMap[lessonId] || {
+      status: 'new',
+      reps: 0,
+      interval: 0,
+      ease: 2.5,
+      due: typeof todayIso === 'function' ? todayIso() : ''
+    };
+    progressMap[lessonId] = {
+      ...prev,
+      status: isMastered ? 'mastered' : (prev.status === 'mastered' ? 'mastered' : 'learning'),
+      reps: Math.max(Number(prev.reps) || 0, isMastered ? 2 : 1),
+      lastReviewed: Date.now(),
+      updatedAt: Date.now()
+    };
+    if (typeof persistProgress === 'function') persistProgress();
+  }
   return prog;
 }
 
-function isGrammarLessonMastered(lessonId, progressMap) {
-  const map = progressMap || loadGrammarProgress();
-  return map[lessonId]?.status === 'mastered';
+function isGrammarLessonMastered(lessonOrId, grammarProg) {
+  const id = typeof lessonOrId === 'string' ? lessonOrId : lessonOrId?.id;
+  if (!id) return false;
+  const map = grammarProg || loadGrammarProgress();
+  if (map[id]?.status === 'mastered') return true;
+  const p = getGrammarProgressMapEntry(lessonOrId);
+  return !!p && (p.status === 'mastered' || (Number(p.interval) || 0) >= 6 || (Number(p.reps) || 0) >= 2);
 }
 
 function isPlacementBannerDismissed() {
@@ -388,16 +487,31 @@ function applyPlacementFilterAndClose(levelId) {
 function ensureGrammarOpenGroups() {
   if (grammarUiState.openGroups) return grammarUiState.openGroups;
   const open = {};
-  const hasLessons = new Set(GRAMMAR_LESSONS.map(l => l.category));
-  GRAMMAR_CATEGORIES.forEach((c, idx) => {
-    open[c.id] = hasLessons.has(c.id) || idx === 0;
+  const allLessons = getAllGrammarLessons();
+  const grammarProg = loadGrammarProgress();
+  let firstUnmasteredCatId = null;
+  let firstWithLessonsCatId = null;
+
+  GRAMMAR_CATEGORIES.forEach((c) => {
+    const inCat = allLessons.filter(l => l.category === c.id);
+    if (inCat.length > 0) {
+      if (!firstWithLessonsCatId) firstWithLessonsCatId = c.id;
+      if (!firstUnmasteredCatId && inCat.some(l => !isGrammarLessonMastered(l, grammarProg))) {
+        firstUnmasteredCatId = c.id;
+      }
+    }
+  });
+
+  const targetCatId = firstUnmasteredCatId || firstWithLessonsCatId || (GRAMMAR_CATEGORIES[0] && GRAMMAR_CATEGORIES[0].id);
+  GRAMMAR_CATEGORIES.forEach((c) => {
+    open[c.id] = c.id === targetCatId;
   });
   grammarUiState.openGroups = open;
   return open;
 }
 
 function getGrammarLessonById(lessonId) {
-  return GRAMMAR_LESSONS.find(l => l.id === lessonId) || null;
+  return getAllGrammarLessons().find(l => l.id === lessonId) || null;
 }
 
 function getGrammarCategoryMeta(catId) {
@@ -425,7 +539,7 @@ function getFilteredGrammarLessonsCount() {
   const q = String(grammarUiState.search || '').trim();
   const levelFilter = grammarUiState.levelFilter || 'ALL';
   const cefrActive = typeof isCefrFilterActive === 'function' && isCefrFilterActive();
-  return GRAMMAR_LESSONS.filter(l => {
+  return getAllGrammarLessons().filter(l => {
     if (levelFilter !== 'ALL') {
       if (!matchesGrammarLevelFilter(l.level, levelFilter)) return false;
     } else if (cefrActive && typeof itemMatchesCefrFilter === 'function' && !itemMatchesCefrFilter(l)) {
@@ -523,7 +637,7 @@ function buildLessonRunnerSteps(lesson) {
 }
 
 function buildGroupQuizSteps(catId) {
-  const groupLessons = GRAMMAR_LESSONS.filter(l => l.category === catId);
+  const groupLessons = getAllGrammarLessons().filter(l => l.category === catId && Array.isArray(l.drills) && l.drills.length > 0);
   if (!groupLessons.length) return [];
   const preferredTypes = ['cloze', 'order', 'spot_error'];
   const steps = [];
@@ -950,9 +1064,11 @@ function renderGrammarLessonCardInner(lesson) {
 
       ${renderGrammarLinkedArchiveHtml(lesson, 5)}
 
-      <button type="button" onclick="startGrammarLessonDrills('${escapeAttr(lesson.id)}')" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-sm font-extrabold shadow-sm active:scale-[0.99] transition">
-        ابدأ تمرين سريع (3 أسئلة)
-      </button>
+      ${Array.isArray(lesson.drills) && lesson.drills.length ? `
+        <button type="button" onclick="startGrammarLessonDrills('${escapeAttr(lesson.id)}')" class="w-full py-3 rounded-xl bg-teal-500 text-slate-950 text-sm font-extrabold shadow-sm active:scale-[0.99] transition">
+          ابدأ تمرين سريع (${lesson.drills.length} أسئلة)
+        </button>
+      ` : ''}
     </div>
   `;
 }
@@ -989,6 +1105,7 @@ function renderGrammarSingleFlowView() {
 function renderGrammarAccordionList() {
   const progress = loadGrammarProgress();
   const openGroups = ensureGrammarOpenGroups();
+  const allLessons = getAllGrammarLessons();
   const q = grammarUiState.search.trim();
   const levelFilter = grammarUiState.levelFilter || 'ALL';
   const cefrActive = typeof isCefrFilterActive === 'function' && isCefrFilterActive();
@@ -996,7 +1113,7 @@ function renderGrammarAccordionList() {
 
   let visibleIdx = 0;
   return GRAMMAR_CATEGORIES.map((cat) => {
-    const allInCat = GRAMMAR_LESSONS.filter(l => l.category === cat.id);
+    const allInCat = allLessons.filter(l => l.category === cat.id);
     const totalCount = allInCat.length;
     if (totalCount === 0) return '';
     visibleIdx += 1;
@@ -1008,9 +1125,10 @@ function renderGrammarAccordionList() {
       }
       return matchesGrammarSearch(l, q);
     });
-    const masteredCount = allInCat.filter(l => isGrammarLessonMastered(l.id, progress)).length;
+    const masteredCount = allInCat.filter(l => isGrammarLessonMastered(l, progress)).length;
     const pct = totalCount > 0 ? Math.round((masteredCount / totalCount) * 100) : 0;
     const isOpen = hasFilter ? visibleLessons.length > 0 : !!openGroups[cat.id];
+    const hasGroupDrills = allInCat.some(l => Array.isArray(l.drills) && l.drills.length > 0);
 
     return `
       <section class="qabas-g-acc ${isOpen ? 'is-open' : ''}">
@@ -1018,7 +1136,8 @@ function renderGrammarAccordionList() {
           <div class="flex items-center justify-between gap-2 w-full">
             <div class="flex items-center gap-2 min-w-0">
               <span class="qabas-g-acc-num en-text">${visibleIdx}</span>
-              <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">${cat.icon} ${escapeHtml(cat.label)}</span>
+              <span class="shrink-0 text-sm leading-none" aria-hidden="true">${cat.icon}</span>
+              <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(cat.label)}</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span class="text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">${masteredCount}/${totalCount} متقَنة</span>
@@ -1034,8 +1153,9 @@ function renderGrammarAccordionList() {
           <div class="qabas-g-acc-body">
             ${visibleLessons.length ? visibleLessons.map(lesson => {
               const lessonProg = progress[lesson.id] || null;
-              const mastered = lessonProg?.status === 'mastered';
-              const tested = !!lessonProg;
+              const fsrsProg = getGrammarProgressMapEntry(lesson);
+              const mastered = isGrammarLessonMastered(lesson, progress);
+              const tested = !!(lessonProg || fsrsProg);
               const statusLabel = mastered ? 'متقَن' : (tested ? 'يحتاج تدريب' : 'جديد');
               const dotClass = mastered ? 'is-mastered' : (tested ? 'is-practice' : 'is-new');
               const labelCls = mastered
@@ -1060,10 +1180,12 @@ function renderGrammarAccordionList() {
               </div>
             `}
 
-            <button type="button" onclick="startGrammarGroupQuiz('${escapeAttr(cat.id)}')" class="qabas-g-quiz-row">
-              <span class="font-extrabold text-teal-700 dark:text-teal-300">اختبار نهاية المجموعة ★</span>
-              <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">3 أسئلة سريعة</span>
-            </button>
+            ${hasGroupDrills ? `
+              <button type="button" onclick="startGrammarGroupQuiz('${escapeAttr(cat.id)}')" class="qabas-g-quiz-row">
+                <span class="font-extrabold text-teal-700 dark:text-teal-300">اختبار نهاية المجموعة ★</span>
+                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">3 أسئلة سريعة</span>
+              </button>
+            ` : ''}
           </div>
         ` : ''}
       </section>

@@ -62,7 +62,7 @@
       state.triggerId = String(opts.triggerId || (state.triggerEl && state.triggerEl.id) || '');
     }
 
-    if (els.title) els.title.textContent = String(opts.title || 'تخصيص وبحث');
+    if (els.title) els.title.textContent = String(opts.title || 'تخصيص');
     if (els.body && typeof opts.bodyHtml === 'string') {
       els.body.innerHTML = opts.bodyHtml;
       if (!wasOpen) els.body.scrollTop = 0;
