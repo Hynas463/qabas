@@ -3459,36 +3459,30 @@ function renderStudyCard(sec, item, inSession = false) {
     <article class="cv-card ${inSession ? 'qabas-no-cv qabas-card-stable' : ''} p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
       ${kindLabel ? `<div><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(kindLabel)}</span></div>` : ''}
       <div class="flex items-start justify-between gap-2">
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <span class="qabas-offline-pill inline-flex items-center gap-1" title="${cached?'محفوظ محلياً':'غير محفوظ محلياً'}"><span data-cache-dot-id="${escapeAttr(item.id)}" data-cache-dot-text="${escapeAttr(item.en)}" class="qabas-cache-dot inline-block w-2 h-2 rounded-full ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span><span class="qabas-offline-label text-[10px] font-extrabold text-teal-600 dark:text-teal-400">✓ أوفلاين</span></span>
-          ${item.topic ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${escapeHtml(item.topic)}</span>` : ''}
-          ${item.pos ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-500">${escapeHtml(item.pos)}</span>` : ''}
-          ${item.level ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25">${escapeHtml(item.level)}</span>` : ''}
-          ${isNew ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">جديدة</span>` : (inSession ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500">في المراجعة</span>` : '')}
+        <div class="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
+          <span class="qabas-offline-pill inline-flex items-center gap-1 whitespace-nowrap shrink-0" title="${cached?'محفوظ محلياً':'غير محفوظ محلياً'}"><span data-cache-dot-id="${escapeAttr(item.id)}" data-cache-dot-text="${escapeAttr(item.en)}" class="qabas-cache-dot inline-block w-2 h-2 rounded-full ${cached?'bg-teal-400':'bg-slate-400/40 dark:bg-slate-600'}"></span><span class="qabas-offline-label text-[10px] font-extrabold text-teal-600 dark:text-teal-400">✓ أوفلاين</span></span>
+          ${item.topic ? `<span class="qabas-topic-badge px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300" title="${escapeAttr(item.topic)}">${escapeHtml(item.topic)}</span>` : ''}
+          ${item.pos ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-500 whitespace-nowrap shrink-0">${escapeHtml(item.pos)}</span>` : ''}
+          ${item.level ? `<span class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25 whitespace-nowrap shrink-0">${escapeHtml(item.level)}</span>` : ''}
+          ${isNew ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400 whitespace-nowrap shrink-0">جديدة</span>` : (inSession ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500 whitespace-nowrap shrink-0">في المراجعة</span>` : '')}
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          ${sec !== 'sentences' ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center" title="استماع" aria-label="استماع">🔊</button>` : ''}
-          ${sec !== 'sentences' ? `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>` : ''}
+          ${sec !== 'sentences' && sec !== 'words' ? `<button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center" title="استماع" aria-label="استماع">🔊</button>` : ''}
+          ${sec !== 'sentences' && sec !== 'words' ? `<button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>` : ''}
           <button type="button" data-copy-text="${escapeAttr(item.en)}" onclick="copyEnFromBtn(this)" class="btn-copy-en w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 hover:text-teal-500 dark:hover:text-teal-400 active:scale-95 transition flex items-center justify-center" title="نسخ النص الإنجليزي" aria-label="نسخ النص الإنجليزي"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
           <button type="button" data-sec="${escapeAttr(sec)}" data-id="${escapeAttr(item.id)}" onclick="toggleFavFromBtn(this)" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-sm inline-flex items-center justify-center" title="مفضّلة" aria-label="مفضّلة">${item.favorite ? '⭐' : '☆'}</button>
         </div>
       </div>
 
       <div class="en-text ${fontCls} font-bold leading-snug text-slate-900 dark:text-white">${sec === 'sentences' && typeof renderInteractiveEnglishText === 'function' ? renderInteractiveEnglishText(item.en) : escapeHtml(item.en)}</div>
-      ${sec === 'sentences' ? `
-        <div class="flex items-center gap-2 flex-wrap">
-          <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[42px] px-4 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold inline-flex items-center gap-1.5 active:scale-[0.98] transition" title="استماع للجملة">🔊 استمع</button>
-          ${canUseShadowMic() ? `<button type="button" data-mic-key="card_${escapeAttr(item.id)}" data-mic-text="${escapeAttr(item.en)}" onclick="toggleCardShadowMicFromBtn(this)" class="qabas-mic-btn min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-sm font-bold inline-flex items-center justify-center ${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? 'is-listening' : ''}" title="تظليل ونطق بالميكروفون" aria-label="تظليل ونطق بالميكروفون">${speechEvalState.activeKey === `card_${item.id}` && (speechEvalState.listening || speechEvalState.recording) ? '⏹' : '🎤'}</button>` : ''}
-          <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[42px] min-w-[44px] px-3 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
-        </div>
-        ${renderShadowFeedbackStripHtml(`card_${item.id}`)}
-      ` : ''}
-      ${sec === 'words' && canUseShadowMic() ? `
+      ${(sec === 'sentences' || sec === 'words') ? `
         <div class="space-y-2">
           <div class="flex items-center gap-2 flex-wrap">
-            ${renderWordMicButtonHtml(`word_${item.id}`, item.en)}
+            <button type="button" data-tts-id="${escapeAttr(item.id)}" data-tts-text="${escapeAttr(item.en)}" onclick="speakFromBtn(this)" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.98] transition" title="${sec === 'words' ? 'استماع للكلمة' : 'استماع للجملة'}">🔊 استمع</button>
+            <button type="button" onclick="toggleShadowSpeed()" class="qabas-speed-toggle en-text min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.75x / 1x / 1.25x)">${speechRate}x</button>
+            ${renderWordMicButtonHtml(sec === 'words' ? `word_${item.id}` : `card_${item.id}`, item.en)}
           </div>
-          ${renderWordMicFeedbackHtml(`word_${item.id}`)}
+          ${sec === 'words' ? renderWordMicFeedbackHtml(`word_${item.id}`) : renderShadowFeedbackStripHtml(`card_${item.id}`)}
         </div>
       ` : ''}
       ${item.formula ? `<div class="en-text text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300">${escapeHtml(item.formula)}</div>` : ''}
