@@ -676,7 +676,12 @@ function getLeechItems(scope = 'all') {
 
 function toggleReviewLeechFilter(forceVal) {
   reviewLeechOnly = typeof forceVal === 'boolean' ? forceVal : !reviewLeechOnly;
+  if (typeof saveLastReviewMode === 'function') saveLastReviewMode(activeReviewScope, reviewLeechOnly);
+  if (typeof reviewSessionActive !== 'undefined' && reviewSessionActive) {
+    startReview(activeReviewScope);
+  }
   render();
+  if (typeof refreshReviewSetupSheetIfOpen === 'function') refreshReviewSetupSheetIfOpen();
 }
 
 function slowReplayLeechBtn(el) {
@@ -801,11 +806,69 @@ function getReviewScopeTitle(scope = activeReviewScope) {
   return 'مراجعة';
 }
 
+function getReviewModeShortLabel(scope = activeReviewScope, leechOnly = reviewLeechOnly) {
+  let base = 'الكل';
+  if (typeof scope === 'string' && scope && scope !== 'all') {
+    base = scope === 'tenses' ? 'القواعد' : (SECTION_META[scope]?.label || scope);
+  } else if (scope && typeof scope === 'object' && scope.type === 'custom') {
+    base = scope.name || 'مخصّصة';
+  }
+  if (leechOnly) {
+    return (!scope || scope === 'all') ? 'صعبة' : `${base} • صعبة`;
+  }
+  return base;
+}
+
+function getReviewModeStorageKey() {
+  return (typeof LS_KEYS !== 'undefined' && LS_KEYS.reviewMode) || 'qabas_review_mode_v1';
+}
+
+function saveLastReviewMode(scope = activeReviewScope, leechOnly = reviewLeechOnly) {
+  const key = getReviewModeStorageKey();
+  let payload = { type: 'all', leechOnly: !!leechOnly };
+  if (typeof scope === 'string' && Array.isArray(REVIEW_SECS) && REVIEW_SECS.includes(scope)) {
+    payload = { type: 'section', sec: scope, leechOnly: !!leechOnly };
+  } else if (scope && typeof scope === 'object' && scope.type === 'custom' && scope.id) {
+    payload = { type: 'custom', id: String(scope.id), leechOnly: !!leechOnly };
+  }
+  try { localStorage.setItem(key, JSON.stringify(payload)); } catch {}
+}
+
+function loadLastReviewMode() {
+  const key = getReviewModeStorageKey();
+  let raw = null;
+  try {
+    const txt = localStorage.getItem(key);
+    if (txt) raw = JSON.parse(txt);
+  } catch {}
+  const leechOnly = !!(raw && raw.leechOnly);
+  if (raw && raw.type === 'section' && typeof raw.sec === 'string' && Array.isArray(REVIEW_SECS) && REVIEW_SECS.includes(raw.sec)) {
+    return { scope: raw.sec, leechOnly };
+  }
+  if (raw && raw.type === 'custom' && raw.id && Array.isArray(customSessions)) {
+    const found = customSessions.find(x => x && x.id === raw.id);
+    if (found) {
+      const scope = (typeof customSessionScope === 'function')
+        ? customSessionScope(found)
+        : { type: 'custom', id: found.id, name: found.name, sections: found.sections || [], topics: found.topics || [] };
+      return { scope, leechOnly };
+    }
+  }
+  return { scope: 'all', leechOnly };
+}
+
+function restoreLastReviewSession() {
+  const saved = loadLastReviewMode();
+  reviewLeechOnly = !!saved.leechOnly;
+  startReview(saved.scope);
+}
+
 function startReview(scope) {
   stopAutoListen();
   if (typeof exitFluencySprint === 'function' && isFluencySprintActive()) exitFluencySprint(false);
   const sc = (scope === undefined || scope === null) ? activeReviewScope : scope;
   activeReviewScope = sc;
+  saveLastReviewMode(sc, !!reviewLeechOnly);
   let list = getDueItems(sc);
   if (isSmartInterleavingEnabled()) {
     list = list.slice().sort((a, b) => {
@@ -921,15 +984,15 @@ function countAvailableNewCards() {
 function renderReviewUI(scope) {
   if (!reviewQueue.length) {
     const newCardsCount = countAvailableNewCards();
+    const modeShort = getReviewModeShortLabel(scope, reviewLeechOnly);
     return `
-      <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
+      <div id="reviewCalmEmptyState" class="p-7 sm:p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
         <div class="text-3xl">🎉</div>
-        <div class="font-extrabold text-base">لا توجد بطاقات مستحقة حالياً!</div>
-        <div class="text-xs text-slate-500">أحسنت — عد لاحقاً لمواصلة المراجعة المتباعدة.</div>
-        <div class="flex flex-wrap items-center justify-center gap-2">
-          ${newCardsCount > 0 ? `<button type="button" id="btnReviewEmptyStartNew" onclick="exitReviewSession(); returnToSettings=false; settingsSubPage=null; navigate('home')" class="px-4 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">📖 ابدأ تعلّم بطاقات جديدة</button>` : ''}
-          <button type="button" onclick="navigate('settings', { subPage: 'learning' })" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-[#24324a] text-xs font-extrabold">⚙️ نظام التعلّم</button>
-          <button type="button" onclick="exitReviewSession()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار جلسة أخرى</button>
+        <div class="font-extrabold text-base">لا توجد بطاقات مستحقة حالياً</div>
+        <div class="text-xs text-slate-500 dark:text-[#94a3b8]">الوضع الحالي: <span class="font-extrabold text-slate-700 dark:text-slate-200">${escapeHtml(modeShort)}</span> — يمكنك التبديل إلى قسم أو جلسة أخرى من التجهيز.</div>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button type="button" id="btnReviewEmptyOpenSheet" onclick="openReviewSetupSheet(this)" aria-haspopup="dialog" class="min-h-[40px] px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">⚙️ تبديل / تجهيز</button>
+          ${newCardsCount > 0 ? `<button type="button" id="btnReviewEmptyStartNew" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#24324a] text-xs font-extrabold active:scale-95 transition">📖 ابدأ تعلّم بطاقات جديدة</button>` : ''}
         </div>
       </div>
     `;
@@ -937,14 +1000,14 @@ function renderReviewUI(scope) {
   if (reviewIdx >= reviewQueue.length) {
     const dueAgainCount = getDueItems(scope).length;
     return `
-      <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
+      <div id="reviewCompletedState" class="p-7 sm:p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
         <div class="text-3xl">🏆</div>
         <div class="font-extrabold text-base">اكتملت جلسة المراجعة!</div>
-        <div class="flex flex-wrap items-center justify-center gap-2">
-          ${dueAgainCount > 0 ? `<button onclick="startReview(activeReviewScope); render()" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">🔄 مراجعة المستحقة الآن (${dueAgainCount})</button>` : ''}
-          ${reviewUndoStack.length > 0 ? `<button onclick="undoLastReview()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">↩️ تراجع عن آخر تقييم</button>` : ''}
-          <button type="button" onclick="exitReviewSession()" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">→ اختيار جلسة أخرى</button>
-          <button onclick="navigate('home')" class="px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">العودة للدراسة</button>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          ${dueAgainCount > 0 ? `<button type="button" onclick="startReview(activeReviewScope); render()" class="min-h-[40px] px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">🔄 مراجعة المستحقة الآن (${dueAgainCount})</button>` : ''}
+          ${reviewUndoStack.length > 0 ? `<button type="button" onclick="undoLastReview()" class="min-h-[40px] px-4 py-2 rounded-xl bg-slate-200 dark:bg-[#1c2840] text-xs font-extrabold">↩️ تراجع عن آخر تقييم</button>` : ''}
+          <button type="button" onclick="openReviewSetupSheet(this)" aria-haspopup="dialog" class="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">⚙️ تبديل / تجهيز</button>
+          <button type="button" onclick="navigate('home')" class="min-h-[40px] px-5 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">العودة للدراسة</button>
         </div>
       </div>
     `;
@@ -1451,6 +1514,7 @@ function exitFluencySprint(shouldRender = true) {
   fluencySprintState = null;
   reviewSessionActive = false;
   if (shouldRender) {
+    if (typeof restoreLastReviewSession === 'function') restoreLastReviewSession();
     render();
     window.scrollTo({ top: 0, behavior: 'auto' });
   }

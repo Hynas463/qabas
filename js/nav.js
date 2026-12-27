@@ -356,11 +356,8 @@ function applyNavEntry(entry) {
   } else if (view === 'globalReview') {
     settingsSubPage = null;
     returnToSettings = false;
-    if (!p.reviewSessionActive) {
-      reviewSessionActive = false;
-      reviewQueue = [];
-      reviewIdx = 0;
-      reviewFlipped = false;
+    if (!reviewSessionActive && typeof restoreLastReviewSession === 'function') {
+      restoreLastReviewSession();
     }
   } else if (view === 'settings') {
     settingsSubPage = p.subPage || null;
@@ -560,10 +557,14 @@ function navigate(view, param = null, fromHistory = false) {
     checkStorageStatus(false);
   } else if (view === 'globalReview') {
     stopAutoListen();
-    reviewSessionActive = false;
-    reviewQueue = [];
-    reviewIdx = 0;
-    reviewFlipped = false;
+    if (typeof restoreLastReviewSession === 'function') {
+      restoreLastReviewSession();
+    } else {
+      reviewSessionActive = false;
+      reviewQueue = [];
+      reviewIdx = 0;
+      reviewFlipped = false;
+    }
   } else if (view === 'dictation') {
     if (typeof resetPracticeSubModeToDefault === 'function') resetPracticeSubModeToDefault();
     if (!dictState.initialized) startDictationSession(dictState.filter, dictState.level, false);

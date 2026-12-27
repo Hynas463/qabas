@@ -3,7 +3,7 @@
  *************************************************************************/
 const APP_NAME = 'قبس';
 const APP_VERSION = 'v1.9.1';
-const APP_BUILD = 'v76';
+const APP_BUILD = 'v77';
 const APP_DISPLAY_VERSION = `${APP_VERSION} (${APP_BUILD})`;
 const PAGE_SIZE = 25;
 
@@ -29,6 +29,7 @@ const LS_KEYS = {
   supabaseSync: 'qabas_supabase_sync_v1',
   migration122: 'qabas_migration_v122_done',
   reviewDirection: 'qabas_review_direction_v1',
+  reviewMode: 'qabas_review_mode_v1',
   speechRate: 'qabas_speech_rate_v1',
   roleplayAutoAdvance: 'qabas_roleplay_auto_advance_v1',
   roleplayHandsFree: 'qabas_roleplay_hands_free_v1',

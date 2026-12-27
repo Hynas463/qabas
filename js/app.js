@@ -1713,6 +1713,16 @@ function tryUpdateReviewInPlace() {
   const titleEl = document.getElementById('reviewScopeTitle');
   const titleStr = `🧠 ${getReviewScopeTitle()}`;
   if (titleEl && titleEl.textContent !== titleStr) titleEl.textContent = titleStr;
+  const modeShortEl = document.getElementById('reviewModeShortLabel');
+  if (modeShortEl && typeof getReviewModeShortLabel === 'function') {
+    const modeStr = getReviewModeShortLabel(activeReviewScope, reviewLeechOnly);
+    if (modeShortEl.textContent !== modeStr) modeShortEl.textContent = modeStr;
+  }
+  const sheetBtn = document.getElementById('reviewSheetTriggerBtn');
+  if (sheetBtn) {
+    const isCustomOrFiltered = (activeReviewScope && activeReviewScope !== 'all') || !!(typeof reviewLeechOnly !== 'undefined' && reviewLeechOnly);
+    sheetBtn.classList.toggle('has-active', isCustomOrFiltered);
+  }
 
   const curEntry = (reviewQueue.length && reviewIdx < reviewQueue.length) ? reviewQueue[reviewIdx] : null;
   const nextCardKey = curEntry ? `${curEntry.item.id}|${reviewIdx}` : '__DONE__';
@@ -1876,20 +1886,32 @@ function exitReviewSession() {
 }
 
 function startAllReview() {
+  if (typeof closeQabasSheet === 'function' && typeof isQabasSheetOpen === 'function' && isQabasSheetOpen()) {
+    closeQabasSheet({ restoreFocus: false });
+  }
   startReview('all');
-  pushNavState();
+  if (currentView !== 'globalReview') {
+    currentView = 'globalReview';
+    pushNavState();
+  }
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function startSectionReview(sec) {
+  if (typeof closeQabasSheet === 'function' && typeof isQabasSheetOpen === 'function' && isQabasSheetOpen()) {
+    closeQabasSheet({ restoreFocus: false });
+  }
   if (sec === 'dialogues') {
     navigate('section', 'dialogues');
     return;
   }
   if (!REVIEW_SECS.includes(sec)) return;
   startReview(sec);
-  pushNavState();
+  if (currentView !== 'globalReview') {
+    currentView = 'globalReview';
+    pushNavState();
+  }
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -1905,8 +1927,14 @@ function customSessionScope(s) {
 function startCustomSession(id) {
   const s = customSessions.find(x => x.id === id);
   if (!s) { showToast('الجلسة غير موجودة.'); return; }
+  if (typeof closeQabasSheet === 'function' && typeof isQabasSheetOpen === 'function' && isQabasSheetOpen()) {
+    closeQabasSheet({ restoreFocus: false });
+  }
   startReview(customSessionScope(s));
-  pushNavState();
+  if (currentView !== 'globalReview') {
+    currentView = 'globalReview';
+    pushNavState();
+  }
   render();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -1917,11 +1945,15 @@ function togglePinCustomSession(id) {
   s.pinned = !s.pinned;
   persistCustomSessions();
   render();
+  if (typeof refreshReviewSetupSheetIfOpen === 'function') refreshReviewSetupSheetIfOpen();
   showToast(s.pinned ? 'تم تثبيت الجلسة وحمايتها من الحذف 📌' : 'تم فك تثبيت الجلسة');
 }
 
 let activeRenameSessionId = '';
 function openRenameCustomSessionModal(id) {
+  if (typeof closeQabasSheet === 'function' && typeof isQabasSheetOpen === 'function' && isQabasSheetOpen()) {
+    closeQabasSheet({ restoreFocus: false });
+  }
   const idx = customSessions.findIndex(x => x.id === id);
   if (idx < 0) return;
   const s = customSessions[idx];
@@ -1977,7 +2009,11 @@ function deleteCustomSession(id) {
   customSessions = customSessions.filter(x => x.id !== id);
   if (customSessions.length === before) return;
   persistCustomSessions();
+  if (activeReviewScope && typeof activeReviewScope === 'object' && activeReviewScope.type === 'custom' && activeReviewScope.id === id) {
+    startReview('all');
+  }
   render();
+  if (typeof refreshReviewSetupSheetIfOpen === 'function') refreshReviewSetupSheetIfOpen();
   showToast('تم حذف الجلسة المخصصة ✓');
 }
 
@@ -2018,6 +2054,9 @@ function syncCustomSessionGroupCheckbox(el) {
 }
 
 function openCustomSessionModal() {
+  if (typeof closeQabasSheet === 'function' && typeof isQabasSheetOpen === 'function' && isQabasSheetOpen()) {
+    closeQabasSheet({ restoreFocus: false });
+  }
   const box = document.getElementById('modalBox');
   if (!box) return;
   const groups = REVIEW_SECS.map(sec => {
@@ -2186,33 +2225,41 @@ function renderWeeklyForecastHtml() {
     </details>`;
 }
 
-function renderReviewSessionPicker() {
+function renderReviewSetupSheetBodyHtml() {
   const dueAll = getDueItems('all').length;
   const leechCount = typeof getLeechItems === 'function' ? getLeechItems('all').length : 0;
   const isLeechFilter = !!(typeof reviewLeechOnly !== 'undefined' && reviewLeechOnly);
+  const isAllScope = !activeReviewScope || activeReviewScope === 'all';
+  const activeSec = (typeof activeReviewScope === 'string' && activeReviewScope !== 'all') ? activeReviewScope : '';
+  const activeCustomId = (activeReviewScope && typeof activeReviewScope === 'object' && activeReviewScope.type === 'custom') ? activeReviewScope.id : '';
+  const newCardsAvailable = typeof countAvailableNewCards === 'function' ? countAvailableNewCards() : 0;
+
   const quick = ['sentences', 'words', 'dialogues', 'tenses'].map(sec => {
     const m = SECTION_META[sec];
     const isDlg = sec === 'dialogues';
+    const isSelected = !isDlg && activeSec === sec;
     const cnt = isDlg ? (items.dialogues || []).length : getDueItems(sec).length;
     const badgeCls = isDlg
       ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400'
       : (cnt > 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-400');
     const badgeLabel = isDlg ? 'تدرّب' : String(cnt);
     return `
-      <button type="button" id="quickReview_${sec}" data-sec="${escapeAttr(sec)}" onclick="startSectionReviewFromBtn(this)" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] hover:border-teal-500/50 text-right flex items-center justify-between gap-2 active:scale-[0.99] transition">
+      <button type="button" id="quickReview_${sec}" data-sec="${escapeAttr(sec)}" onclick="startSectionReviewFromBtn(this)" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[44px] p-3 rounded-2xl border text-right flex items-center justify-between gap-2 active:scale-[0.99] transition ${isSelected ? 'bg-teal-500/10 border-teal-500 text-teal-700 dark:text-teal-300' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] hover:border-teal-500/50'}">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-lg flex items-center justify-center shrink-0">${m.icon}</span>
+          <span class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-base flex items-center justify-center shrink-0">${m.icon}</span>
           <span class="font-extrabold text-xs sm:text-sm truncate">${escapeHtml(sec === 'tenses' ? 'القواعد' : m.label)}</span>
         </div>
         <span class="quick-due px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${badgeCls}">${badgeLabel}</span>
       </button>`;
   }).join('');
+
   const custom = getSortedCustomSessions().map(s => {
     const cnt = getDueItems(customSessionScope(s)).length;
     const isPinned = !!s.pinned;
+    const isSelected = activeCustomId === s.id;
     return `
       <div class="custom-session-row flex items-center gap-1.5">
-        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="startCustomSessionFromBtn(this)" class="flex-1 min-w-0 p-3 rounded-xl bg-slate-50 dark:bg-[#0b1220] border ${isPinned ? 'border-amber-500/35' : 'border-slate-200 dark:border-[#24324a]'} hover:border-teal-500/50 text-right flex items-center justify-between gap-2">
+        <button type="button" data-session-id="${escapeAttr(s.id)}" onclick="startCustomSessionFromBtn(this)" aria-pressed="${isSelected ? 'true' : 'false'}" class="flex-1 min-w-0 min-h-[44px] p-3 rounded-xl border text-right flex items-center justify-between gap-2 ${isSelected ? 'bg-teal-500/10 border-teal-500' : `bg-slate-50 dark:bg-[#0b1220] ${isPinned ? 'border-amber-500/35' : 'border-slate-200 dark:border-[#24324a]'} hover:border-teal-500/50`}">
           <div class="min-w-0">
             <div class="font-extrabold text-xs truncate flex items-center gap-1">${isPinned ? '<span class="text-amber-500 text-[11px]" title="مثبّتة">📌</span>' : ''}<span>${escapeHtml(s.name)}</span></div>
             <div class="text-[10px] text-slate-500 dark:text-[#94a3b8] font-semibold truncate">${escapeHtml(describeCustomSession(s))}</div>
@@ -2224,82 +2271,127 @@ function renderReviewSessionPicker() {
         ${!isPinned ? `<button type="button" data-session-id="${escapeAttr(s.id)}" onclick="deleteCustomSessionFromBtn(this)" title="حذف الجلسة" aria-label="حذف الجلسة" class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-500 font-extrabold shrink-0">×</button>` : ''}
       </div>`;
   }).join('');
-  return `
-    <div id="reviewSessionPicker" class="space-y-4 animate-fade">
-      ${renderReviewTopBarHtml()}
 
-      <div class="flex items-center gap-2 flex-wrap">
-        <button type="button" onclick="toggleReviewLeechFilter(false)" aria-pressed="${!isLeechFilter ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
-        <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" aria-pressed="${isLeechFilter ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (<span dir="ltr" class="en-text">${leechCount}</span>)</button>
-        <button type="button" id="btnPickerLearningSettings" onclick="navigate('settings', { subPage: 'learning' })" class="mr-auto min-h-[36px] px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] hover:text-teal-600 dark:hover:text-teal-400 border border-slate-200/80 dark:border-[#24324a] bg-white/70 dark:bg-[#131c2e]/70 active:scale-95 transition" title="ضبط الجرعة اليومية وأسلوب المراجعة والقواعد والمزج الذكي">⚙️ نظام التعلّم</button>
+  const fluencyHtml = (() => {
+    if (typeof getMasteredCardsForFluency !== 'function') return '';
+    const masteredCount = getMasteredCardsForFluency(7).length;
+    const minReq = typeof FLUENCY_MIN_MASTERED !== 'undefined' ? FLUENCY_MIN_MASTERED : 20;
+    const unlocked = masteredCount >= minReq;
+    return `
+      <button type="button" id="btnFluencySprint" ${unlocked ? 'onclick="closeQabasSheet({ restoreFocus: false }); startFluencySprint()"' : 'disabled'} class="qabas-fluency-btn w-full min-h-[44px] p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-right transition ${unlocked ? 'is-ready active:scale-[0.99]' : 'is-locked'}">
+        <div class="space-y-0.5 min-w-0">
+          <div class="font-extrabold text-xs sm:text-sm">⚡ تحدّي الطلاقة <span class="text-[10px] font-bold opacity-75">(للبطاقات المتقَنة)</span></div>
+          <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">${unlocked ? 'جلسة سريعة من 12 بطاقة مستقرة بمهلة 8 ثوانٍ هادئة (تدريبي)' : `يتفعّل عند إتقان ${minReq} بطاقة — الحالي: <span dir="ltr" class="en-text">${masteredCount}/${minReq}</span>`}</div>
+        </div>
+        <span dir="ltr" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 en-text ${unlocked ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-slate-200/70 dark:bg-[#1c2840] text-slate-500'}">${unlocked ? `${masteredCount} ✓` : `${masteredCount}/${minReq}`}</span>
+      </button>`;
+  })();
+
+  const heatmapHtml = typeof renderActivityHeatmapCardHtml === 'function' ? renderActivityHeatmapCardHtml() : '';
+
+  return `
+    <div id="reviewSessionPicker" class="space-y-4">
+      <div class="space-y-2">
+        <div class="qabas-sheet-section-label">تصفية البطاقات</div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" onclick="toggleReviewLeechFilter(false)" aria-pressed="${!isLeechFilter ? 'true' : 'false'}" class="min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
+          <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" aria-pressed="${isLeechFilter ? 'true' : 'false'}" class="min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (<span dir="ltr" class="en-text">${leechCount}</span>)</button>
+          <button type="button" id="btnPickerLearningSettings" onclick="closeQabasSheet({ restoreFocus: false }); navigate('settings', { subPage: 'learning' })" class="mr-auto min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 border border-slate-200/80 dark:border-[#24324a] bg-white/80 dark:bg-[#131c2e]/80 active:scale-95 transition" title="ضبط الجرعة اليومية وأسلوب المراجعة والقواعد والمزج الذكي">⚙️ نظام التعلّم</button>
+        </div>
       </div>
 
-      <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl ${isLeechFilter ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'} flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
-        <div class="space-y-0.5">
-          <div class="font-extrabold text-sm sm:text-base">${isLeechFilter ? '🔴 مراجعة البطاقات الصعبة فقط' : '🧠 مراجعة شاملة (عشوائي من الكل)'}</div>
-          <div class="text-[11px] font-bold opacity-80">راجعت اليوم: <span dir="ltr" class="en-text">${stats.reviewedToday || 0}</span></div>
-        </div>
-        <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0"><span dir="ltr" class="en-text">${dueAll}</span> ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
-      </button>
-      ${(() => {
-        const newCardsAvailable = typeof countAvailableNewCards === 'function' ? countAvailableNewCards() : 0;
-        if (isLeechFilter || dueAll !== 0 || newCardsAvailable <= 0) return '';
-        return `
-          <button type="button" id="btnStartNewCardsFromReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="w-full p-3.5 rounded-2xl bg-indigo-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-between gap-3 active:scale-[0.99] transition">
-            <span>📖 ابدأ تعلّم بطاقات جديدة</span>
-            <span dir="ltr" class="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-extrabold shrink-0">${newCardsAvailable}</span>
-          </button>`;
-      })()}
+      <div class="space-y-2">
+        <div class="qabas-sheet-section-label">اختيار القسم</div>
+        <button type="button" id="btnReviewAll" onclick="startAllReview()" aria-pressed="${isAllScope ? 'true' : 'false'}" class="w-full min-h-[48px] p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-right active:scale-[0.99] transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : (isAllScope ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a] hover:border-teal-500/50')}">
+          <div class="space-y-0.5 min-w-0">
+            <div class="font-extrabold text-xs sm:text-sm">${isLeechFilter ? '🔴 الكل — البطاقات الصعبة فقط' : '🧠 الكل — مراجعة شاملة'}</div>
+            <div class="text-[11px] font-bold opacity-80">راجعت اليوم: <span dir="ltr" class="en-text">${stats.reviewedToday || 0}</span></div>
+          </div>
+          <span id="reviewAllDueCount" class="px-2.5 py-1 rounded-full ${isAllScope || isLeechFilter ? 'bg-slate-950/15' : 'bg-rose-500/15 text-rose-500'} text-xs font-extrabold shrink-0"><span dir="ltr" class="en-text">${dueAll}</span> ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
+        </button>
+        <div class="grid grid-cols-2 gap-2">${quick}</div>
+      </div>
 
-      ${(() => {
-        if (typeof getMasteredCardsForFluency !== 'function') return '';
-        const masteredCount = getMasteredCardsForFluency(7).length;
-        const minReq = typeof FLUENCY_MIN_MASTERED !== 'undefined' ? FLUENCY_MIN_MASTERED : 20;
-        const unlocked = masteredCount >= minReq;
-        return `
-          <button type="button" id="btnFluencySprint" ${unlocked ? 'onclick="startFluencySprint()"' : 'disabled'} class="qabas-fluency-btn w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-right transition ${unlocked ? 'is-ready active:scale-[0.99]' : 'is-locked'}">
-            <div class="space-y-0.5 min-w-0">
-              <div class="font-extrabold text-xs sm:text-sm">⚡ تحدّي الطلاقة <span class="text-[10px] font-bold opacity-75">(للبطاقات المتقَنة)</span></div>
-              <div class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">${unlocked ? 'جلسة سريعة من 12 بطاقة مستقرة بمهلة 8 ثوانٍ هادئة (تدريبي)' : `يتفعّل عند إتقان ${minReq} بطاقة — الحالي: <span dir="ltr" class="en-text">${masteredCount}/${minReq}</span>`}</div>
-            </div>
-            <span dir="ltr" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 en-text ${unlocked ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-slate-200/70 dark:bg-[#1c2840] text-slate-500'}">${unlocked ? `${masteredCount} ✓` : `${masteredCount}/${minReq}`}</span>
-          </button>`;
-      })()}
-
-      ${renderWeeklyForecastHtml()}
-
-      <section class="space-y-2">
-        <h2 class="font-extrabold text-xs text-slate-500 dark:text-[#94a3b8]">حسب القسم</h2>
-        <div class="grid grid-cols-2 gap-2.5">${quick}</div>
-      </section>
-
-      <section id="customSessionsBox" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
+      <section id="customSessionsBox" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="font-extrabold text-sm">⭐ جلساتي المخصصة</h2>
-          <button type="button" id="btnNewCustomSession" onclick="openCustomSessionModal()" class="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">+ تخصيص جلسة</button>
+          <h3 class="font-extrabold text-xs sm:text-sm">⭐ جلساتي المخصصة</h3>
+          <button type="button" id="btnNewCustomSession" onclick="openCustomSessionModal()" class="min-h-[36px] px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">+ تخصيص جلسة</button>
         </div>
-        ${custom || '<div class="text-[11px] text-slate-400 font-bold text-center py-2">لا توجد جلسات محفوظة بعد — أنشئ جلسة بالأقسام أو المواضيع التي تفضّلها.</div>'}
+        ${custom || '<div class="text-[11px] text-slate-400 font-bold text-center py-1.5">لا توجد جلسات محفوظة بعد — أنشئ جلسة بالأقسام أو المواضيع التي تفضّلها.</div>'}
       </section>
+
+      <div class="space-y-2">
+        <button type="button" id="btnStartNewCardsFromReview" onclick="closeQabasSheet({ restoreFocus: false }); returnToSettings=false; settingsSubPage=null; navigate('home')" class="w-full min-h-[44px] p-3.5 rounded-2xl bg-indigo-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-between gap-3 active:scale-[0.99] transition">
+          <span>📖 ابدأ تعلّم بطاقات جديدة</span>
+          <span dir="ltr" class="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-extrabold shrink-0 en-text">${newCardsAvailable}</span>
+        </button>
+        ${fluencyHtml}
+      </div>
+
+      <div class="space-y-2.5 pt-1 border-t border-slate-200/80 dark:border-[#24324a]">
+        <div class="qabas-sheet-section-label">ملخص التقدّم والإحصاءات</div>
+        ${renderReviewTopBarHtml()}
+        ${renderWeeklyForecastHtml()}
+        ${heatmapHtml}
+      </div>
     </div>`;
+}
+
+function renderReviewSessionPicker() {
+  return renderReviewSetupSheetBodyHtml();
+}
+
+function openReviewSetupSheet(triggerEl) {
+  if (typeof QabasSheet === 'undefined' || !QabasSheet) return;
+  QabasSheet.open({
+    id: 'review-setup',
+    title: 'تبديل / تجهيز المراجعة',
+    doneLabel: 'تم',
+    triggerEl: triggerEl || document.getElementById('reviewSheetTriggerBtn'),
+    triggerId: 'reviewSheetTriggerBtn',
+    bodyHtml: renderReviewSetupSheetBodyHtml()
+  });
+}
+
+function refreshReviewSetupSheetIfOpen() {
+  if (typeof QabasSheet === 'undefined' || !QabasSheet || !QabasSheet.isOpen()) return;
+  if (QabasSheet.getActiveId() !== 'review-setup') return;
+  QabasSheet.updateBody(renderReviewSetupSheetBodyHtml());
 }
 
 function renderGlobalReviewTab() {
   if (typeof isFluencySprintActive === 'function' && isFluencySprintActive()) {
     return renderFluencySprintUI();
   }
-  if (!reviewSessionActive) return renderReviewSessionPicker();
+  if (!reviewSessionActive) {
+    if (typeof restoreLastReviewSession === 'function') {
+      restoreLastReviewSession();
+    } else {
+      startReview('all');
+    }
+  }
   const dueScope = getDueItems(activeReviewScope).length;
   const curEntry = (reviewQueue.length && reviewIdx < reviewQueue.length) ? reviewQueue[reviewIdx] : null;
   const activeKey = curEntry ? `${curEntry.item.id}|${reviewIdx}` : '__DONE__';
+  const modeShort = typeof getReviewModeShortLabel === 'function'
+    ? getReviewModeShortLabel(activeReviewScope, reviewLeechOnly)
+    : 'الكل';
+  const isFiltered = (activeReviewScope && activeReviewScope !== 'all') || !!(typeof reviewLeechOnly !== 'undefined' && reviewLeechOnly);
   return `
     <div id="globalReviewRoot" data-active-review-key="${escapeAttr(activeKey)}" class="space-y-2.5">
       <div id="inlineAudioNoticeSlot"></div>
-      <div id="reviewSessionHeader" class="px-3 py-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2">
+      <div id="reviewSessionHeader" class="px-3 py-2 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 min-w-0 text-xs">
           <span id="reviewScopeTitle" class="font-extrabold truncate">🧠 ${escapeHtml(getReviewScopeTitle())}</span>
           <span class="shrink-0 text-[11px] font-bold text-slate-500 dark:text-[#94a3b8]">مستحقة: <span id="reviewDueScopeCount" class="font-extrabold text-rose-500 en-text">${dueScope}</span> • اليوم: <span id="reviewTodayCount" class="font-extrabold text-teal-500 en-text">${stats.reviewedToday || 0}</span></span>
         </div>
-        <button type="button" onclick="startReview(activeReviewScope); render()" class="qabas-icon-btn px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold shrink-0 active:scale-95 transition" title="تحديث الجلسة" aria-label="تحديث الجلسة">🔄</button>
+        <div class="flex items-center gap-1.5 shrink-0 mr-auto">
+          <button id="reviewSheetTriggerBtn" type="button" onclick="openReviewSetupSheet(this)" aria-haspopup="dialog" class="qabas-sheet-trigger ${isFiltered ? 'has-active' : ''} min-h-[40px] px-3 py-1.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 transition">
+            <span>⚙️ تبديل / تجهيز</span>
+            <span id="reviewModeShortLabel" class="px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 text-[10px] font-extrabold max-w-[110px] truncate">${escapeHtml(modeShort)}</span>
+          </button>
+          <button type="button" onclick="startReview(activeReviewScope); render()" class="qabas-icon-btn min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold shrink-0 active:scale-95 transition" title="تحديث الجلسة" aria-label="تحديث الجلسة">🔄</button>
+        </div>
       </div>
       <div id="reviewUiSlot">${renderReviewUI(activeReviewScope)}</div>
     </div>
