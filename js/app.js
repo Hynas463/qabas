@@ -2170,7 +2170,7 @@ function renderWeeklyForecastHtml() {
     <details id="reviewWeeklyForecast" class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs">
       <summary class="font-extrabold cursor-pointer flex items-center justify-between gap-2">
         <span>📅 توقّع المراجعات (7 أيام)</span>
-        <span class="text-[11px] font-bold text-teal-600 dark:text-teal-400">${fc.total} بطاقة</span>
+        <span class="text-[11px] font-bold text-teal-600 dark:text-teal-400">${formatCardCountAr(fc.total)}</span>
       </summary>
       <div class="grid grid-cols-7 gap-1.5 pt-3 text-center">
         ${fc.days.map(d => {
@@ -2382,12 +2382,381 @@ function renderHome() {
   `;
 }
 
+function formatArabicCount(n, singular, dual, plural) {
+  const num = Math.max(0, Math.floor(Number(n) || 0));
+  if (num === 2) return dual;
+  if (num >= 3 && num <= 10) return `${num} ${plural}`;
+  return `${num} ${singular}`;
+}
+
+function formatWordCountAr(n) {
+  return formatArabicCount(n, 'كلمة', 'كلمتان', 'كلمات');
+}
+
+function formatCardCountAr(n) {
+  return formatArabicCount(n, 'بطاقة', 'بطاقتان', 'بطاقات');
+}
+
+function getStudySheetActiveCount(sec = currentSection) {
+  if (studyModeView === 'list') {
+    let cnt = 0;
+    if (String(searchQuery || '').trim()) cnt += 1;
+    if (topicFilter && topicFilter !== 'ALL_RANDOM') cnt += 1;
+    if (sec === 'sentences' && sentenceLevelFilter && sentenceLevelFilter !== 'ALL') cnt += 1;
+    if (sec === 'words') cnt += getWordActiveFilterCount();
+    return cnt;
+  }
+  if (sec === 'sentences') {
+    return (String(sentenceGroupSearch || '').trim() ? 1 : 0) +
+      (sentenceLevelFilter && sentenceLevelFilter !== 'ALL' ? 1 : 0);
+  }
+  if (sec === 'words') {
+    return (String(wordGroupSearch || '').trim() ? 1 : 0) + getWordActiveFilterCount();
+  }
+  if (sec === 'tenses' && typeof grammarUiState !== 'undefined') {
+    return (String(grammarUiState.search || '').trim() ? 1 : 0) +
+      (grammarUiState.levelFilter && grammarUiState.levelFilter !== 'ALL' ? 1 : 0);
+  }
+  return 0;
+}
+
+function updateStudySheetTriggerBadge() {
+  const btn = document.getElementById('studySheetTriggerBtn');
+  const badge = document.getElementById('studySheetTriggerBadge');
+  if (!btn || !badge) return;
+  const cnt = getStudySheetActiveCount();
+  btn.classList.toggle('has-active', cnt > 0);
+  badge.textContent = String(cnt);
+  badge.classList.toggle('hidden', cnt === 0);
+  badge.classList.toggle('inline-flex', cnt > 0);
+}
+
+function setStudyOrderFromSheet(order) {
+  studyOrder = order === 'random' ? 'random' : 'sequential';
+  render();
+  refreshStudyFilterSheetIfOpen();
+}
+
+function clearWordGroupSearch() {
+  wordGroupSearch = '';
+  clearTimeout(searchDebounceTimer);
+  const inp = document.getElementById('wordGroupSearchInput');
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+  const clearBtn = document.getElementById('btnClearWordSearch');
+  if (clearBtn) {
+    clearBtn.classList.add('hidden');
+    clearBtn.classList.remove('flex');
+  }
+  const slot = document.getElementById('wordGroupSearchResults');
+  const body = document.getElementById('wordGroupsMainBody');
+  if (slot) slot.innerHTML = '';
+  if (body) body.classList.remove('hidden');
+  updateStudySheetTriggerBadge();
+}
+
+function clearSectionListSearch() {
+  searchQuery = '';
+  clearTimeout(searchDebounceTimer);
+  const inp = document.getElementById('sectionSearchInput');
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+  const clearBtn = document.getElementById('btnClearSectionListSearch');
+  if (clearBtn) {
+    clearBtn.classList.add('hidden');
+    clearBtn.classList.remove('flex');
+  }
+  studyRenderLimit = PAGE_SIZE;
+  updateStudyCardsOnly();
+  updateStudySheetTriggerBadge();
+}
+
+function resetStudySheetFilters() {
+  if (studyModeView === 'list') {
+    searchQuery = '';
+    topicFilter = 'ALL_RANDOM';
+    if (currentSection === 'sentences') sentenceLevelFilter = 'ALL';
+    if (currentSection === 'words') {
+      wordLevelFilter = 'ALL';
+      wordPosFilter = 'ALL';
+    }
+    cachedShuffleKey = '';
+    studyRenderLimit = PAGE_SIZE;
+    render();
+    refreshStudyFilterSheetIfOpen();
+    return;
+  }
+  if (currentSection === 'sentences') {
+    sentenceGroupSearch = '';
+    sentenceLevelFilter = 'ALL';
+    cachedShuffleKey = '';
+    render();
+    refreshStudyFilterSheetIfOpen();
+    return;
+  }
+  if (currentSection === 'words') {
+    wordGroupSearch = '';
+    wordLevelFilter = 'ALL';
+    wordPosFilter = 'ALL';
+    cachedShuffleKey = '';
+    render();
+    refreshStudyFilterSheetIfOpen();
+    return;
+  }
+  if (currentSection === 'tenses' && typeof grammarUiState !== 'undefined') {
+    grammarUiState.search = '';
+    grammarUiState.levelFilter = 'ALL';
+    render();
+    refreshStudyFilterSheetIfOpen();
+  }
+}
+
+function renderStudyFilterSheetBodyHtml() {
+  const sec = currentSection;
+  const activeCount = getStudySheetActiveCount(sec);
+  const resetRowHtml = activeCount > 0
+    ? `<div class="flex justify-end"><button type="button" onclick="resetStudySheetFilters()" class="min-h-[36px] px-3 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-extrabold">✕ إعادة تعيين الفلاتر (${activeCount})</button></div>`
+    : '';
+
+  if (studyModeView === 'list') {
+    const hasListSearch = !!String(searchQuery || '').trim();
+    const listPlaceholder = sec === 'words'
+      ? 'ابحث في الكلمات...'
+      : 'ابحث بالإنجليزية أو العربية أو الموضوع...';
+    const topics = sec === 'tenses'
+      ? (items.tenses || []).map(x => x.en).filter(Boolean)
+      : [...new Set((items[sec] || []).map(x => x.topic).filter(Boolean))];
+    return `
+      <div>
+        <div class="qabas-sheet-section-label">البحث</div>
+        <div class="relative">
+          <input id="sectionSearchInput" type="text" value="${escapeAttr(searchQuery)}" oninput="onStudySearchInput(this.value)" placeholder="${escapeAttr(listPlaceholder)}" class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <button type="button" id="btnClearSectionListSearch" onclick="clearSectionListSearch()" aria-label="مسح البحث" class="${hasListSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-sm font-extrabold">✕</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">الترتيب</div>
+        <button type="button" onclick="toggleStudyShuffle(); refreshStudyFilterSheetIfOpen()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-extrabold border ${isShuffled ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/35' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 خلط عشوائي ${isShuffled ? '(مفعّل)' : '(متوقف)'}</button>
+      </div>
+
+      ${sec === 'sentences' ? `
+        <div>
+          <div class="qabas-sheet-section-label">المستوى</div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+            ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${sec === 'words' ? `
+        <div>
+          <div class="qabas-sheet-section-label">المستوى</div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="setWordLevelFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 ${wordLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+            ${WORD_LEVELS.map(lv => `<button type="button" onclick="setWordLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 ${wordLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+          </div>
+        </div>
+        <div>
+          <div class="qabas-sheet-section-label">نوع الكلمة</div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="setWordPosFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 ${wordPosFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+            ${WORD_POS_OPTIONS.map(opt => `<button type="button" onclick="setWordPosFilter('${opt.id}')" class="qabas-filter-chip min-h-[38px] px-3 ${wordPosFilter === opt.id ? 'is-active' : ''}">${escapeHtml(opt.label)}</button>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div>
+        <div class="qabas-sheet-section-label">الموضوع</div>
+        <div id="studyTopicPills" class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-topic-pill="ALL_RANDOM" onclick="selectStudyTopicFilter(this)" class="min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold border ${topicFilter === 'ALL_RANDOM' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (عشوائي)</button>
+          ${topics.map(t => `<button type="button" data-topic-pill="${escapeAttr(t)}" onclick="selectStudyTopicFilter(this)" class="min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold border ${topicFilter === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>`).join('')}
+        </div>
+      </div>
+
+      ${resetRowHtml}
+    `;
+  }
+
+  if (sec === 'sentences') {
+    const hasSearch = !!String(sentenceGroupSearch || '').trim();
+    const filteredSentenceList = (items.sentences || []).filter(matchesSentenceLevelFilter);
+    return `
+      <div>
+        <div class="qabas-sheet-section-label">البحث في الجمل</div>
+        <div class="relative">
+          <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <button type="button" id="btnClearSentenceSearch" onclick="clearSentenceGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">ترتيب البطاقات</div>
+        <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+          <button type="button" onclick="setStudyOrderFromSheet('sequential')" class="min-h-[42px] px-3 py-2 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
+          <button type="button" onclick="setStudyOrderFromSheet('random')" class="min-h-[42px] px-3 py-2 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">المستوى (A1–C1)</div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+          ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+        </div>
+      </div>
+
+      <div>
+        <button type="button" onclick="closeQabasSheet({ restoreFocus: false }); openStudyListView()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">📋 عرض القائمة (${filteredSentenceList.length})</button>
+      </div>
+
+      ${resetRowHtml}
+    `;
+  }
+
+  if (sec === 'words') {
+    const hasSearch = !!String(wordGroupSearch || '').trim();
+    const allList = (items.words || []).filter(itemMatchesCefrFilter);
+    return `
+      <div>
+        <div class="qabas-sheet-section-label">البحث في الكلمات</div>
+        <div class="relative">
+          <input id="wordGroupSearchInput" type="text" value="${escapeAttr(wordGroupSearch)}" oninput="onWordGroupSearchInput(this.value)" placeholder="ابحث في الكلمات..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
+          <button type="button" id="btnClearWordSearch" onclick="clearWordGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">طريقة العرض</div>
+        <div class="qabas-seg-toggle">
+          <button type="button" onclick="setWordViewMode('group')" class="qabas-seg-btn min-h-[40px] ${wordViewMode === 'group' ? 'is-active' : ''}">حسب الموضوع</button>
+          <button type="button" onclick="setWordViewMode('level')" class="qabas-seg-btn min-h-[40px] ${wordViewMode === 'level' ? 'is-active' : ''}">حسب المستوى (A1–C1)</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">ترتيب البطاقات</div>
+        <div class="grid grid-cols-2 gap-2 text-xs font-extrabold">
+          <button type="button" onclick="setStudyOrderFromSheet('sequential')" class="min-h-[42px] px-3 py-2 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
+          <button type="button" onclick="setStudyOrderFromSheet('random')" class="min-h-[42px] px-3 py-2 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">المستوى (A1–C1)</div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="setWordLevelFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 ${wordLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+          ${WORD_LEVELS.map(lv => `<button type="button" onclick="setWordLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 ${wordLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">نوع الكلمة</div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="setWordPosFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 ${wordPosFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+          ${WORD_POS_OPTIONS.map(opt => `<button type="button" onclick="setWordPosFilter('${opt.id}')" class="qabas-filter-chip min-h-[38px] px-3 ${wordPosFilter === opt.id ? 'is-active' : ''}">${escapeHtml(opt.label)}</button>`).join('')}
+        </div>
+      </div>
+
+      <div>
+        <button type="button" onclick="closeQabasSheet({ restoreFocus: false }); openStudyListView()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">📋 عرض القائمة (${allList.length})</button>
+      </div>
+
+      ${resetRowHtml}
+    `;
+  }
+
+  if (sec === 'tenses' && typeof grammarUiState !== 'undefined') {
+    const levelFilter = grammarUiState.levelFilter || 'ALL';
+    const hasSearch = !!String(grammarUiState.search || '').trim();
+    const legacyCount = Number(grammarUiState.lastLegacyCount) || 0;
+    const savedPlacement = typeof loadGrammarPlacementResult === 'function' ? loadGrammarPlacementResult() : null;
+    const showPlacementBanner = !savedPlacement && (typeof isPlacementBannerDismissed === 'function' ? !isPlacementBannerDismissed() : false);
+    const levelFilters = typeof GRAMMAR_LEVEL_FILTERS !== 'undefined' ? GRAMMAR_LEVEL_FILTERS : [];
+    return `
+      <div>
+        <div class="qabas-sheet-section-label">البحث في القواعد</div>
+        <div class="relative">
+          <input id="gQuickSearchInput" type="search" value="${escapeAttr(grammarUiState.search)}" oninput="setGrammarSearch(this.value)" placeholder="ابحث في القواعد..." aria-label="بحث سريع في دروس القواعد" class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-teal-500">
+          <button id="gQuickSearchClear" type="button" onclick="clearGrammarSearch()" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-slate-500 text-xs font-extrabold" aria-label="مسح البحث">×</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="qabas-sheet-section-label">المستوى</div>
+        <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="تصفية حسب المستوى">
+          ${levelFilters.map(f => {
+            const active = levelFilter === f.id;
+            return `<button type="button" onclick="selectGrammarLevelFilter('${escapeAttr(f.id)}')" class="qabas-g-level-pill min-h-[38px] ${active ? 'is-active' : ''}">${escapeHtml(f.label)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        ${legacyCount > 0 ? `<button type="button" onclick="closeQabasSheet({ restoreFocus: false }); pushNavHistoryStep(); studyModeView='list'; render()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">📋 عرض القائمة (${legacyCount})</button>` : ''}
+        ${!savedPlacement && !showPlacementBanner ? `<button type="button" onclick="closeQabasSheet({ restoreFocus: false }); openPlacementModal()" class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-xs font-extrabold">🎯 اختبر مستواك</button>` : ''}
+      </div>
+
+      ${resetRowHtml}
+    `;
+  }
+
+  return '';
+}
+
+function openStudyFilterSheet(triggerEl) {
+  if (typeof QabasSheet === 'undefined' || !QabasSheet) return;
+  const titles = {
+    sentences: 'تخصيص وبحث — الجمل',
+    words: 'تخصيص وبحث — الكلمات',
+    tenses: 'تخصيص وبحث — القواعد'
+  };
+  QabasSheet.open({
+    id: `study-${currentSection}`,
+    title: titles[currentSection] || 'تخصيص وبحث',
+    doneLabel: 'تم',
+    triggerEl: triggerEl || document.getElementById('studySheetTriggerBtn'),
+    triggerId: 'studySheetTriggerBtn',
+    bodyHtml: renderStudyFilterSheetBodyHtml()
+  });
+}
+
+function refreshStudyFilterSheetIfOpen() {
+  if (typeof QabasSheet === 'undefined' || !QabasSheet || !QabasSheet.isOpen()) return;
+  if (!String(QabasSheet.getActiveId() || '').startsWith('study-')) return;
+  QabasSheet.updateBody(renderStudyFilterSheetBodyHtml());
+  updateStudySheetTriggerBadge();
+}
+
 function renderSectionSubTabs() {
   const favCount = (items[currentSection] || []).filter(x => x.favorite).length;
+  const isStudySheetSection = currentSection === 'sentences' || currentSection === 'words' || currentSection === 'tenses';
+  const inGrammarSubFlow = currentSection === 'tenses' && typeof grammarUiState !== 'undefined' && (grammarUiState.activeLessonId || grammarUiState.groupQuiz);
+  const showSheetTrigger = currentSectionTab === 'study' && isStudySheetSection && !(studySession.active && studySession.sec === currentSection) && !inGrammarSubFlow;
+  if (!showSheetTrigger) {
+    return `
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
+        <button type="button" onclick="setSectionSubTab('study')" class="min-h-[40px] py-2 rounded-xl transition ${currentSectionTab==='study'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📖 بطاقات الدراسة</button>
+        <button type="button" onclick="setSectionSubTab('fav')" class="min-h-[40px] py-2 rounded-xl transition ${currentSectionTab==='fav'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">⭐ المفضّلة (${favCount})</button>
+      </div>
+    `;
+  }
+  const activeCount = getStudySheetActiveCount();
   return `
-    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold">
-      <button type="button" onclick="setSectionSubTab('study')" class="py-2 rounded-xl transition ${currentSectionTab==='study'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">📖 بطاقات الدراسة</button>
-      <button type="button" onclick="setSectionSubTab('fav')" class="py-2 rounded-xl transition ${currentSectionTab==='fav'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">⭐ المفضّلة (${favCount})</button>
+    <div class="flex items-center gap-2">
+      <div class="flex-1 min-w-0 grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-[11px] sm:text-xs font-extrabold">
+        <button type="button" onclick="setSectionSubTab('study')" class="min-h-[40px] px-1.5 py-1.5 rounded-xl truncate transition ${currentSectionTab==='study'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">بطاقات الدراسة</button>
+        <button type="button" onclick="setSectionSubTab('fav')" class="min-h-[40px] px-1.5 py-1.5 rounded-xl truncate transition ${currentSectionTab==='fav'?'bg-white dark:bg-[#1c2840] text-teal-600 dark:text-teal-400 shadow-sm':'text-slate-500 dark:text-[#94a3b8]'}">المفضّلة (${favCount})</button>
+      </div>
+      <button id="studySheetTriggerBtn" type="button" onclick="openStudyFilterSheet(this)" aria-haspopup="dialog" class="qabas-sheet-trigger ${activeCount > 0 ? 'has-active' : ''} px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap active:scale-95 transition">
+        <span>تخصيص وبحث</span>
+        <span id="studySheetTriggerBadge" class="${activeCount > 0 ? 'inline-flex' : 'hidden'} en-text items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-teal-500 text-slate-950 text-[10px] font-black">${activeCount}</span>
+      </button>
     </div>
   `;
 }
@@ -2410,10 +2779,7 @@ function renderSection() {
     return `<div class="space-y-3.5 animate-fade">${renderSectionSubTabs()}${renderStudyTopicsView()}</div>`;
   }
 
-  // Study view with cached shuffle, debounced search, and pagination
-  const topics = currentSection === 'tenses'
-    ? (items.tenses || []).map(x => x.en).filter(Boolean)
-    : [...new Set((items[currentSection] || []).map(x => x.topic).filter(Boolean))];
+  // Study list view with cached shuffle, debounced search, and pagination
   const filtered = getFilteredStudyItems();
   const visible = filtered.slice(0, studyRenderLimit);
   const remaining = Math.max(0, filtered.length - visible.length);
@@ -2422,23 +2788,9 @@ function renderSection() {
     <div class="space-y-3.5 animate-fade">
       ${renderSectionSubTabs()}
       <div id="inlineAudioNoticeSlot"></div>
-      <div class="flex items-center gap-2 flex-wrap">
-        <button onclick="navBack()" class="px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">📂 المواضيع</button>
-        <button onclick="toggleSectionSearch()" class="px-3 py-2 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold">🔍 بحث</button>
-        <button onclick="toggleStudyShuffle()" class="px-3 py-2 rounded-xl text-xs font-bold border ${isShuffled ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">🔀 خلط عشوائي</button>
-        ${currentSection === 'words' ? renderWordFilterToggleBtnHtml() : ''}
-        <span id="studyCountBadge" class="mr-auto text-[11px] text-slate-400 font-bold">${filtered.length} عنصر</span>
-      </div>
-      ${searchOpen ? `<input id="sectionSearchInput" type="text" value="${escapeAttr(searchQuery)}" oninput="onStudySearchInput(this.value)" placeholder="ابحث بالإنجليزية أو العربية أو الموضوع..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />` : ''}
-      ${currentSection === 'words' && wordFiltersOpen ? renderWordFilterChipsHtml() : ''}
-      ${currentSection === 'sentences' ? renderSentenceLevelFilterBarHtml() : ''}
-      <div data-hscroll-wrap="1" class="qabas-hscroll-wrap">
-        <button type="button" data-hscroll-dir="prev" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليمين">›</button>
-        <div id="studyTopicPills" class="qabas-hscroll-track flex items-center gap-2 no-scrollbar pb-1">
-          <button data-topic-pill="ALL_RANDOM" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === 'ALL_RANDOM' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">الكل (عشوائي)</button>
-          ${topics.map(t => `<button data-topic-pill="${escapeAttr(t)}" onclick="selectStudyTopicFilter(this)" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${topicFilter === t ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${escapeHtml(t)}</button>`).join('')}
-        </div>
-        <button type="button" data-hscroll-dir="next" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليسار">‹</button>
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" onclick="navBack()" class="min-h-[40px] px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">📂 المواضيع</button>
+        <span id="studyCountBadge" class="text-[11px] text-slate-400 font-bold">${filtered.length} عنصر</span>
       </div>
       <div id="studyCardsContainer" class="space-y-3">
         ${visible.length
@@ -2481,6 +2833,7 @@ function setSentenceLevelFilter(val) {
   cachedShuffleKey = '';
   studyRenderLimit = PAGE_SIZE;
   render();
+  refreshStudyFilterSheetIfOpen();
 }
 
 function renderSentenceLevelFilterBarHtml() {
@@ -2586,7 +2939,10 @@ function renderSentenceSearchResultsHtml(qRaw) {
   const visible = list.slice(0, 25);
   return `
     <div class="space-y-2.5">
-      <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+        <button type="button" onclick="clearSentenceGroupSearch()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-slate-500 dark:text-slate-300">✕ مسح البحث</button>
+      </div>
       ${visible.map(it => renderStudyCard('sentences', it)).join('')}
     </div>
   `;
@@ -2609,6 +2965,7 @@ function clearSentenceGroupSearch() {
   const body = document.getElementById('sentenceGroupsMainBody');
   if (slot) slot.innerHTML = '';
   if (body) body.classList.remove('hidden');
+  updateStudySheetTriggerBadge();
 }
 
 function onSentenceGroupSearchInput(val) {
@@ -2619,6 +2976,7 @@ function onSentenceGroupSearchInput(val) {
     clearBtn.classList.toggle('hidden', !hasVal);
     clearBtn.classList.toggle('flex', hasVal);
   }
+  updateStudySheetTriggerBadge();
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => {
     const slot = document.getElementById('sentenceGroupSearchResults');
@@ -2649,6 +3007,7 @@ function setWordLevelFilter(val) {
   cachedShuffleKey = '';
   studyRenderLimit = PAGE_SIZE;
   render();
+  refreshStudyFilterSheetIfOpen();
 }
 
 function setWordPosFilter(val) {
@@ -2656,6 +3015,7 @@ function setWordPosFilter(val) {
   cachedShuffleKey = '';
   studyRenderLimit = PAGE_SIZE;
   render();
+  refreshStudyFilterSheetIfOpen();
 }
 
 function getWordActiveFilterCount() {
@@ -2673,6 +3033,7 @@ function setWordViewMode(mode) {
   activeWordGroup = null;
   activeWordLevel = null;
   render();
+  refreshStudyFilterSheetIfOpen();
 }
 
 function renderWordFilterChipsHtml() {
@@ -2812,12 +3173,20 @@ function renderWordSearchResultsHtml(qRaw) {
     );
   });
   if (!list.length) {
-    return `<div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center text-xs text-slate-500 font-bold">لا توجد نتائج مطابقة لـ «${escapeHtml(qRaw)}».</div>`;
+    return `
+      <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-2.5">
+        <div class="text-xs text-slate-500 font-bold">لا توجد نتائج مطابقة لـ «${escapeHtml(qRaw)}».</div>
+        <button type="button" onclick="clearWordGroupSearch()" class="inline-flex items-center justify-center min-h-[36px] px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">✕ مسح البحث</button>
+      </div>
+    `;
   }
   const visible = list.slice(0, 25);
   return `
     <div class="space-y-2.5">
-      <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">نتائج البحث (${list.length}${list.length > 25 ? ' — أول 25' : ''})</div>
+        <button type="button" onclick="clearWordGroupSearch()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-[11px] font-extrabold text-slate-500 dark:text-slate-300">✕ مسح البحث</button>
+      </div>
       ${visible.map(it => renderStudyCard('words', it)).join('')}
     </div>
   `;
@@ -2825,6 +3194,13 @@ function renderWordSearchResultsHtml(qRaw) {
 
 function onWordGroupSearchInput(val) {
   wordGroupSearch = val;
+  const clearBtn = document.getElementById('btnClearWordSearch');
+  const hasVal = !!String(val || '').trim();
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !hasVal);
+    clearBtn.classList.toggle('flex', hasVal);
+  }
+  updateStudySheetTriggerBadge();
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => {
     const slot = document.getElementById('wordGroupSearchResults');
@@ -2937,9 +3313,10 @@ function selectStudyTopicFilter(el) {
   const pills = document.querySelectorAll('#studyTopicPills [data-topic-pill]');
   pills.forEach(btn => {
     const isActive = btn.getAttribute('data-topic-pill') === val;
-    btn.className = `shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${isActive ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}`;
+    btn.className = `min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold border ${isActive ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}`;
   });
   updateStudyCardsOnly();
+  updateStudySheetTriggerBadge();
 }
 
 function markCardStudied(sec, cardId) {
@@ -3034,7 +3411,7 @@ function renderStudyTopicsView() {
               <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
               <div class="min-w-0">
                 <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
-                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} بطاقة</div>
+                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${formatCardCountAr(g.total)}</div>
               </div>
             </div>
             <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
@@ -3094,22 +3471,6 @@ function renderStudyTopicsView() {
 
     return `
       <div class="space-y-3.5 animate-fade">
-        <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5 text-xs font-extrabold">
-            <span class="text-slate-400">الترتيب:</span>
-            <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
-            <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
-          </div>
-          <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${filteredSentenceList.length})</button>
-        </div>
-
-        <div class="relative">
-          <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="🔍 ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
-          <button type="button" id="btnClearSentenceSearch" onclick="clearSentenceGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
-        </div>
-
-        ${renderSentenceLevelFilterBarHtml()}
-
         <div id="sentenceGroupSearchResults">${hasSearch ? renderSentenceSearchResultsHtml(sentenceGroupSearch) : ''}</div>
         <div id="sentenceGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
       </div>
@@ -3127,7 +3488,7 @@ function renderStudyTopicsView() {
               <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${g.icon}</span>
               <div class="min-w-0">
                 <div class="font-extrabold text-sm truncate">${escapeHtml(g.label)}</div>
-                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${g.total} كلمة</div>
+                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${formatWordCountAr(g.total)}</div>
               </div>
             </div>
             <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${g.studiedCount} / ${g.total}</span>
@@ -3145,7 +3506,7 @@ function renderStudyTopicsView() {
               <span class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xl flex items-center justify-center shrink-0">${lv.icon}</span>
               <div class="min-w-0">
                 <div class="font-extrabold text-sm truncate">${escapeHtml(lv.label)}</div>
-                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${lv.total} كلمة</div>
+                <div class="text-[11px] text-slate-500 dark:text-[#94a3b8] font-bold">${formatWordCountAr(lv.total)}</div>
               </div>
             </div>
             <span class="en-text text-xs font-extrabold text-teal-600 dark:text-teal-400 shrink-0">${lv.studiedCount} / ${lv.total}</span>
@@ -3258,27 +3619,6 @@ function renderStudyTopicsView() {
 
     return `
       <div class="space-y-3 animate-fade">
-        <div class="qabas-seg-toggle">
-          <button type="button" onclick="setWordViewMode('group')" class="qabas-seg-btn ${wordViewMode === 'group' ? 'is-active' : ''}">حسب الموضوع</button>
-          <button type="button" onclick="setWordViewMode('level')" class="qabas-seg-btn ${wordViewMode === 'level' ? 'is-active' : ''}">حسب المستوى (A1–C1)</button>
-        </div>
-
-        <div class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5 text-xs font-extrabold">
-            <span class="text-slate-400">الترتيب:</span>
-            <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
-            <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
-          </div>
-          <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <input id="wordGroupSearchInput" type="text" value="${escapeAttr(wordGroupSearch)}" oninput="onWordGroupSearchInput(this.value)" placeholder="🔍 ابحث في الكلمات (عربي / إنجليزي / موضوع / مثال)..." class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
-          ${renderWordFilterToggleBtnHtml()}
-        </div>
-
-        ${wordFiltersOpen ? renderWordFilterChipsHtml() : ''}
-
         <div id="wordGroupSearchResults">${hasSearch ? renderWordSearchResultsHtml(wordGroupSearch) : ''}</div>
         <div id="wordGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
       </div>
@@ -3313,7 +3653,7 @@ function renderStudyTopicsView() {
             <div class="space-y-1 min-w-0">
               <div class="font-extrabold text-sm sm:text-base truncate">📚 كل المواضيع</div>
               <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
-                <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${allList.length} بطاقة</span>
+                <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${formatCardCountAr(allList.length)}</span>
                 ${totalNew > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${totalNew} جديدة</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">✓ الكل في المراجعة</span>`}
               </div>
             </div>
@@ -3327,7 +3667,7 @@ function renderStudyTopicsView() {
               <div class="space-y-1 min-w-0">
                 <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(t.topic)}</div>
                 <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
-                  <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${t.total} بطاقة</span>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300">${formatCardCountAr(t.total)}</span>
                   ${t.newCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">${t.newCount} جديدة</span>` : ''}
                   ${t.reviewCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">${t.reviewCount} للمراجعة</span>` : ''}
                 </div>
@@ -3454,6 +3794,13 @@ function toggleStudyShuffle() {
 function onStudySearchInput(val) {
   searchQuery = val;
   studyRenderLimit = PAGE_SIZE;
+  const clearBtn = document.getElementById('btnClearSectionListSearch');
+  const hasVal = !!String(val || '').trim();
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !hasVal);
+    clearBtn.classList.toggle('flex', hasVal);
+  }
+  updateStudySheetTriggerBadge();
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => { updateStudyCardsOnly(); }, 150);
 }

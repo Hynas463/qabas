@@ -10,7 +10,8 @@
 const BACKGROUND_INERT_IDS = ['topHeader', 'swUpdateBannerSlot', 'pwaInstallBannerSlot', 'mainContent', 'miniAudioPlayer', 'bottomNav'];
 function syncOverlayInert() {
   const drawerOpen = isDrawerOpen();
-  const active = isModalOpen() || drawerOpen;
+  const sheetOpen = typeof isQabasSheetOpen === 'function' && isQabasSheetOpen();
+  const active = isModalOpen() || drawerOpen || sheetOpen;
   BACKGROUND_INERT_IDS.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.inert = active;
@@ -220,6 +221,10 @@ function silentHistoryBack() {
 }
 
 function closeTopOverlay(opts = {}) {
+  if (typeof isQabasSheetOpen === 'function' && isQabasSheetOpen()) {
+    closeQabasSheet({ fromPopState: !!opts.fromPopState });
+    return true;
+  }
   if (typeof isWordPopoverOpen === 'function' && isWordPopoverOpen()) {
     closeWordPopover();
     return true;
@@ -263,6 +268,9 @@ function applyNavEntry(entry) {
   const view = safeEntry.view;
   const p = safeEntry.params || {};
 
+  if (typeof isQabasSheetOpen === 'function' && isQabasSheetOpen()) {
+    closeQabasSheet({ fromPopState: true, restoreFocus: false });
+  }
   stopAutoListen();
   stopDialogueSequence(false);
   if (typeof cleanupSpeechOnCardChange === 'function') cleanupSpeechOnCardChange();

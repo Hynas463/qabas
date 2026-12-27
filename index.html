@@ -157,6 +157,19 @@
     <div id="modalBox" class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] p-4 sm:p-5 space-y-4"></div>
   </div>
 
+  <!-- REUSABLE ACCESSIBLE BOTTOM SHEET -->
+  <div id="qabasSheetScrim" class="qabas-sheet-scrim" aria-hidden="true" onclick="closeQabasSheet()"></div>
+  <section id="qabasBottomSheet" class="qabas-sheet" role="dialog" aria-modal="true" aria-labelledby="qabasSheetTitle" aria-hidden="true" inert>
+    <header class="qabas-sheet-header">
+      <h2 id="qabasSheetTitle" class="qabas-sheet-title">تخصيص وبحث</h2>
+      <button id="qabasSheetCloseBtn" type="button" onclick="closeQabasSheet()" aria-label="إغلاق" class="qabas-sheet-close">×</button>
+    </header>
+    <div id="qabasSheetBody" class="qabas-sheet-body"></div>
+    <footer id="qabasSheetFooter" class="qabas-sheet-footer">
+      <button id="qabasSheetDoneBtn" type="button" onclick="closeQabasSheet()" class="qabas-sheet-done">تم</button>
+    </footer>
+  </section>
+
   <!-- MODULAR APPLICATION SCRIPTS -->
   <script src="js/security.js"></script>
   <script src="js/data.js"></script>
@@ -174,6 +187,7 @@
   <script src="js/settings.js"></script>
   <script src="js/packs-ui.js"></script>
   <script src="js/dialogues.js"></script>
+  <script src="js/sheet.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/app.js"></script>
 </body>

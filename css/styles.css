@@ -2417,4 +2417,164 @@ html[data-theme]:not([data-theme="default"]) .bg-rose-500 {
   border: 1px solid var(--border);
 }
 
+/* =========================================================================
+ * REUSABLE ACCESSIBLE BOTTOM SHEET (v76)
+ * No drag handle, no backdrop-filter blur, theme-aware via CSS variables
+ * ========================================================================= */
+body.qabas-sheet-open {
+  overflow: hidden;
+}
+
+.qabas-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 54;
+  background-color: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.qabas-sheet-scrim.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.qabas-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 55;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 48rem;
+  max-height: 75vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 26px 26px 0 0;
+  background-color: var(--surface);
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.22);
+  transform: translateY(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.24s;
+  will-change: transform;
+}
+
+.qabas-sheet.is-open {
+  transform: translateY(0);
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+
+.qabas-sheet-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--surface);
+}
+
+.qabas-sheet-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.qabas-sheet-close {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.qabas-sheet-close:active {
+  transform: scale(0.95);
+}
+
+.qabas-sheet-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.qabas-sheet-footer {
+  flex-shrink: 0;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background-color: var(--surface);
+}
+
+.qabas-sheet-done {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 1rem;
+  border-radius: 0.85rem;
+  border: none;
+  background-color: var(--accent);
+  color: #0b1220;
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.qabas-sheet-done:active {
+  transform: scale(0.98);
+}
+
+.qabas-sheet-section-label {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
+.qabas-sheet-trigger {
+  min-height: 40px;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.qabas-sheet-trigger.has-active {
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qabas-sheet-scrim,
+  .qabas-sheet {
+    transition: none !important;
+  }
+}
+
+
 

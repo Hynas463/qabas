@@ -947,6 +947,28 @@ function renderDialogueDetail(id) {
         speakers[speakerMap[code]].gender = g;
       }
     });
+    const speakerAvatarMap = {};
+    (() => {
+      const firstCharCounts = {};
+      const cleaned = speakers.map(sp => {
+        const raw = String(sp.name || sp.code || '').trim();
+        const first = raw.charAt(0).toUpperCase();
+        if (first) firstCharCounts[first] = (firstCharCounts[first] || 0) + 1;
+        return { code: sp.code, raw, first };
+      });
+      cleaned.forEach(sp => {
+        if (!sp.raw) {
+          speakerAvatarMap[sp.code] = String(sp.code || '?').slice(0, 2);
+          return;
+        }
+        if (firstCharCounts[sp.first] > 1 && sp.raw.length >= 2) {
+          const second = sp.raw.charAt(1).toLowerCase();
+          speakerAvatarMap[sp.code] = sp.first + second;
+        } else {
+          speakerAvatarMap[sp.code] = sp.first;
+        }
+      });
+    })();
 
     body = `
       <div id="inlineAudioNoticeSlot"></div>
@@ -1036,14 +1058,14 @@ function renderDialogueDetail(id) {
           const rolePassed = !!(roleEvalRes && typeof roleEvalRes.score === 'number' && roleEvalRes.score >= 80);
           const roleHasAudio = typeof hasLastRecording === 'function' && hasLastRecording(roleMicKey);
           const cached = isCardCached(lineCardId, l.en, settings.dialect);
-          const initial = escapeHtml(String(l.name || code).trim().charAt(0).toUpperCase() || code);
+          const initial = escapeHtml(speakerAvatarMap[code] || String(l.name || code).trim().charAt(0).toUpperCase() || code);
           const mainAr = String(l.msa || l.ar || '').trim();
           const iraqiTxt = (settings.showIraqi !== false && l.iraqi) ? String(l.iraqi).trim() : '';
           const pronArTxt = (settings.showPronAr !== false && l.pronAr) ? String(l.pronAr).trim() : '';
 
           return `
             <div class="flex items-end gap-2 ${isLeftSide ? 'flex-row-reverse' : 'flex-row'}">
-              <div class="w-8 h-8 rounded-full ${p.avatar} text-xs font-extrabold flex items-center justify-center shrink-0 mb-0.5">${initial}</div>
+              <div dir="ltr" class="en-text w-8 h-8 rounded-full ${p.avatar} text-xs font-extrabold flex items-center justify-center shrink-0 mb-0.5">${initial}</div>
               <div data-dlg-bubble-idx="${idx}" ${isRoleHidden ? `onclick="toggleRevealDialogueLine(${idx}, true, ${isHintMasked ? 'true' : 'false'})"` : ''} class="max-w-[85%] p-3.5 rounded-2xl border ${p.bubble} ${isLeftSide ? 'rounded-tl-sm' : 'rounded-tr-sm'} space-y-1.5 transition ${isRoleHidden ? 'cursor-pointer' : ''} ${isRoleTurnNow ? 'ring-2 ring-amber-400' : (isActiveLine ? 'ring-2 ring-teal-400' : '')}">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 min-w-0">
@@ -1155,7 +1177,7 @@ function renderDialogueDetail(id) {
         <div class="en-text font-extrabold text-base sm:text-lg leading-snug">${escapeHtml(d.title)}</div>
         ${d.arabicTitle ? `<div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle)}</div>` : ''}
       </div>
-      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         ${tabs.map(([k, lbl]) => `<button type="button" onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold border whitespace-nowrap ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
       </div>
       ${body}

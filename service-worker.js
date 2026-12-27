@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v75';
+const CACHE_NAME = 'qabas-shell-v76';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -25,6 +25,7 @@ const CORE_ASSETS = [
   './js/settings.js',
   './js/packs-ui.js',
   './js/dialogues.js',
+  './js/sheet.js',
   './js/nav.js',
   './js/app.js',
   './icons/favicon.svg',

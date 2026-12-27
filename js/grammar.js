@@ -423,7 +423,14 @@ function matchesGrammarSearch(lesson, query) {
 
 function setGrammarSearch(val) {
   grammarUiState.search = String(val || '');
+  const clearBtn = document.getElementById('gQuickSearchClear');
+  const hasVal = !!grammarUiState.search.trim();
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !hasVal);
+    clearBtn.classList.toggle('flex', hasVal);
+  }
   updateGrammarIndexBody();
+  if (typeof updateStudySheetTriggerBadge === 'function') updateStudySheetTriggerBadge();
 }
 
 function clearGrammarSearch() {
@@ -433,12 +440,19 @@ function clearGrammarSearch() {
     input.value = '';
     input.focus();
   }
+  const clearBtn = document.getElementById('gQuickSearchClear');
+  if (clearBtn) {
+    clearBtn.classList.add('hidden');
+    clearBtn.classList.remove('flex');
+  }
   updateGrammarIndexBody();
+  if (typeof updateStudySheetTriggerBadge === 'function') updateStudySheetTriggerBadge();
 }
 
 function selectGrammarLevelFilter(levelId) {
   grammarUiState.levelFilter = levelId || 'ALL';
   if (typeof render === 'function') render();
+  if (typeof refreshStudyFilterSheetIfOpen === 'function') refreshStudyFilterSheetIfOpen();
 }
 
 function toggleGrammarGroupAccordion(catId) {
@@ -964,8 +978,12 @@ function renderGrammarAccordionList() {
   const cefrActive = typeof isCefrFilterActive === 'function' && isCefrFilterActive();
   const hasFilter = !!q || levelFilter !== 'ALL' || cefrActive;
 
-  return GRAMMAR_CATEGORIES.map((cat, idx) => {
+  let visibleIdx = 0;
+  return GRAMMAR_CATEGORIES.map((cat) => {
     const allInCat = GRAMMAR_LESSONS.filter(l => l.category === cat.id);
+    const totalCount = allInCat.length;
+    if (totalCount === 0) return '';
+    visibleIdx += 1;
     const visibleLessons = allInCat.filter(l => {
       if (levelFilter !== 'ALL') {
         if (!matchesGrammarLevelFilter(l.level, levelFilter)) return false;
@@ -975,7 +993,6 @@ function renderGrammarAccordionList() {
       return matchesGrammarSearch(l, q);
     });
     const masteredCount = allInCat.filter(l => isGrammarLessonMastered(l.id, progress)).length;
-    const totalCount = allInCat.length;
     const pct = totalCount > 0 ? Math.round((masteredCount / totalCount) * 100) : 0;
     const isOpen = hasFilter ? visibleLessons.length > 0 : !!openGroups[cat.id];
 
@@ -984,7 +1001,7 @@ function renderGrammarAccordionList() {
         <button type="button" aria-expanded="${isOpen ? 'true' : 'false'}" onclick="toggleGrammarGroupAccordion('${escapeAttr(cat.id)}')" class="qabas-g-acc-head">
           <div class="flex items-center justify-between gap-2 w-full">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="qabas-g-acc-num en-text">${idx + 1}</span>
+              <span class="qabas-g-acc-num en-text">${visibleIdx}</span>
               <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">${cat.icon} ${escapeHtml(cat.label)}</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -1023,13 +1040,13 @@ function renderGrammarAccordionList() {
               `;
             }).join('') : `
               <div class="px-3 py-2.5 text-[11px] font-semibold text-slate-400 text-center">
-                ${totalCount === 0 ? 'ستُضاف دروس هذه المجموعة قريباً.' : 'لا توجد دروس مطابقة للتصفية الحالية.'}
+                لا توجد دروس مطابقة للتصفية الحالية.
               </div>
             `}
 
-            <button type="button" onclick="startGrammarGroupQuiz('${escapeAttr(cat.id)}')" class="qabas-g-quiz-row ${totalCount === 0 ? 'opacity-60' : ''}">
+            <button type="button" onclick="startGrammarGroupQuiz('${escapeAttr(cat.id)}')" class="qabas-g-quiz-row">
               <span class="font-extrabold text-teal-700 dark:text-teal-300">اختبار نهاية المجموعة ★</span>
-              <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">${totalCount > 0 ? '3 أسئلة سريعة' : 'قريباً'}</span>
+              <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">3 أسئلة سريعة</span>
             </button>
           </div>
         ` : ''}
@@ -1132,26 +1149,9 @@ function renderGrammarSection(legacyList) {
   const levelFilter = grammarUiState.levelFilter || 'ALL';
   const savedPlacement = loadGrammarPlacementResult();
   const showPlacementBanner = !savedPlacement && !isPlacementBannerDismissed();
-  const hasSearch = !!grammarUiState.search.trim();
 
   return `
     <div class="space-y-3 animate-fade">
-      <div class="flex items-center gap-2">
-        <div class="relative flex-1">
-          <input id="gQuickSearchInput" type="search" value="${escapeAttr(grammarUiState.search)}" oninput="setGrammarSearch(this.value)" placeholder="بحث سريع..." aria-label="بحث سريع في دروس القواعد" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-teal-500">
-          <button id="gQuickSearchClear" type="button" onclick="clearGrammarSearch()" class="${hasSearch ? '' : 'hidden'} absolute left-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500 text-xs font-extrabold" aria-label="مسح البحث">×</button>
-        </div>
-        ${list.length ? `<button type="button" onclick="pushNavHistoryStep(); studyModeView='list'; render()" class="px-3 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-xs font-bold shrink-0" title="بطاقات الحفظ">📋 ${list.length}</button>` : ''}
-      </div>
-
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" role="group" aria-label="تصفية حسب المستوى">
-        ${GRAMMAR_LEVEL_FILTERS.map(f => {
-          const active = levelFilter === f.id;
-          return `<button type="button" onclick="selectGrammarLevelFilter('${escapeAttr(f.id)}')" class="qabas-g-level-pill ${active ? 'is-active' : ''}">${escapeHtml(f.label)}</button>`;
-        }).join('')}
-        ${!savedPlacement && !showPlacementBanner ? `<button type="button" onclick="openPlacementModal()" class="qabas-g-level-pill">🎯 اختبر مستواك</button>` : ''}
-      </div>
-
       ${savedPlacement ? `
         <div class="qabas-g-banner flex-wrap gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-1">
