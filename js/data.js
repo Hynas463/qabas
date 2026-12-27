@@ -3,7 +3,7 @@
  *************************************************************************/
 const APP_NAME = 'قبس';
 const APP_VERSION = 'v1.9.1';
-const APP_BUILD = 'v80';
+const APP_BUILD = 'v81';
 const APP_DISPLAY_VERSION = `${APP_VERSION} (${APP_BUILD})`;
 const PAGE_SIZE = 25;
 

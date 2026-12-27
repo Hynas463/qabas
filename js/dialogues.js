@@ -425,7 +425,7 @@ function renderPaginatedDialogueListHtml(list) {
   return `
     <div class="space-y-3">
       ${visible.map(renderDialogueSummaryCard).join('')}
-      ${remaining > 0 ? `<button type="button" onclick="loadMoreDialogues()" class="w-full py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
+      ${remaining > 0 ? `<button type="button" onclick="loadMoreDialogues()" class="w-full min-h-[44px] py-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
     </div>
   `;
 }
@@ -548,7 +548,7 @@ function renderDialogueSummaryCard(d) {
           <div class="en-text font-extrabold text-base truncate">${escapeHtml(d.title)}</div>
           ${d.arabicTitle ? `<div class="text-xs font-bold text-slate-500 dark:text-[#94a3b8]">${escapeHtml(d.arabicTitle)}</div>` : ''}
         </div>
-        <button type="button" data-sec="dialogues" data-id="${escapeAttr(d.id)}" onclick="event.stopPropagation(); toggleFavFromBtn(this)" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-sm shrink-0">${d.favorite?'⭐':'☆'}</button>
+        <button type="button" data-sec="dialogues" data-id="${escapeAttr(d.id)}" onclick="event.stopPropagation(); toggleFavFromBtn(this)" aria-label="${d.favorite?'إزالة من المفضلة':'إضافة إلى المفضلة'}" aria-pressed="${d.favorite?'true':'false'}" class="w-11 h-11 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-sm shrink-0">${d.favorite?'⭐':'☆'}</button>
       </div>
       <div class="flex items-center gap-1.5 text-[11px] font-bold flex-wrap">
         ${d.level ? `<span class="en-text px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25 font-extrabold">${escapeHtml(d.level)}</span>` : ''}
@@ -1011,7 +1011,6 @@ function renderDialogueDetail(id) {
         const pauseSelect = lines.length
           ? `<select id="shadowPauseSelect" aria-label="مدة التوقف للترديد" title="مدة التوقف بين الجمل للترديد" onchange="setShadowingPauseMs(this.value)" class="min-h-[40px] px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0 focus:outline-none focus:border-teal-400">${SHADOW_PAUSE_OPTIONS.map(o => `<option value="${o.ms}" ${curPauseMs === o.ms ? 'selected' : ''}>⏱ ${o.label}</option>`).join('')}</select>`
           : '';
-        const slow06Btn = `<button type="button" onclick="toggleSlow06Speed()" aria-pressed="${speechRate === 0.6 ? 'true' : 'false'}" dir="ltr" class="qabas-slow06-btn en-text min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate === 0.6 ? 'is-active' : ''}" title="نطق بطيء جداً 0.6×">🐢 0.6×</button>`;
         const speedBtn = `<button type="button" onclick="toggleShadowSpeed()" aria-pressed="${speechRate < 1 ? 'true' : 'false'}" dir="ltr" class="qabas-speed-toggle en-text min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] border border-slate-200 dark:border-[#24324a] text-xs font-extrabold shrink-0 ${speechRate < 1 ? 'is-slow' : ''}" title="تبديل سرعة النطق (0.5x / 0.6x / 0.75x / 1x / 1.25x)">${speechRate}x</button>`;
         return `
           <div id="roleplayControlsBar" class="p-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2">
@@ -1027,7 +1026,6 @@ function renderDialogueDetail(id) {
               </div>
               <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                 ${pauseSelect}
-                ${slow06Btn}
                 ${speedBtn}
               </div>
             </div>
@@ -1205,7 +1203,7 @@ function renderDialogueDetail(id) {
         ${d.arabicTitle ? `<div class="text-xs text-slate-500 dark:text-[#94a3b8] font-bold">${escapeHtml(d.arabicTitle)}</div>` : ''}
       </div>
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        ${tabs.map(([k, lbl]) => `<button type="button" onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold border whitespace-nowrap ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
+        ${tabs.map(([k, lbl]) => `<button type="button" onclick="if('${k}'!=='lines'){ stopDialogueSequence(false); if(typeof clearLastRecording==='function') clearLastRecording(); } activeDialogueTab='${k}'; render()" class="shrink-0 min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-extrabold border whitespace-nowrap ${activeDialogueTab===k?'bg-teal-500 text-slate-950 border-teal-500':'bg-white dark:bg-[#131c2e] border-slate-200 dark:border-[#24324a]'}">${lbl}</button>`).join('')}
       </div>
       ${body}
     </div>
