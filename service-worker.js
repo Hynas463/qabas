@@ -1,5 +1,5 @@
 /* Qabas PWA Service Worker — offline app shell with optional SKIP_WAITING & strict cache exclusions */
-const CACHE_NAME = 'qabas-shell-v66';
+const CACHE_NAME = 'qabas-shell-v67';
 const SHARE_CACHE_NAME = 'qabas-share-target-v1';
 const SHARE_CACHE_KEY = './__qabas_shared_json__';
 
@@ -12,6 +12,7 @@ const CORE_ASSETS = [
   './js/security.js',
   './js/data.js',
   './js/db.js',
+  './js/vendor/ts-fsrs.min.js',
   './js/sm2.js',
   './js/dictation.js',
   './js/imports.js',

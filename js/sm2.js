@@ -1,19 +1,14 @@
 /*************************************************************************
- * 8. FSRS SPACED REPETITION ENGINE (SM-2 interface compatible)
+ * 8. FSRS SPACED REPETITION ENGINE (official ts-fsrs via SM-2 compatible API)
  *************************************************************************/
 const AGAIN_DELAY_MINUTES = 10;
 const AGAIN_DELAY_MS = AGAIN_DELAY_MINUTES * 60 * 1000;
-const FSRS_W = [
-  0.40255, 1.18385, 3.173, 15.69105,
-  7.1949, 0.5345, 1.4604, 0.0046,
-  1.54575, 0.1192, 1.01925, 1.9395,
-  0.11, 0.29605, 2.2698, 0.2315,
-  2.9898, 0.51655, 0.6621
-];
-const FSRS_DECAY = -0.5;
-const FSRS_FACTOR = 19 / 81;
 const FSRS_RETENTION = 0.9;
 const FSRS_MAX_INTERVAL = 36500;
+const FSRS_STATE_TO_NUM = { new: 0, learning: 1, review: 2, relearning: 3 };
+const FSRS_NUM_TO_STATE = ['new', 'learning', 'review', 'relearning'];
+let _fsrsScheduler = null;
+let _fsrsSchedulerRetention = null;
 const LEECH_THRESHOLD = 5;
 let dueRefreshTimer = null;
 let reviewLeechOnly = false;
@@ -311,47 +306,76 @@ function clampEase(val) {
   return Math.max(1.3, Math.round(val * 100) / 100);
 }
 
-function fsrsClampD(d) {
-  return Math.min(10, Math.max(1, Math.round(d * 10000) / 10000));
+function getFsrsLib() {
+  return (typeof window !== 'undefined' && window.FSRS)
+    || (typeof globalThis !== 'undefined' && globalThis.FSRS)
+    || null;
 }
 
-function fsrsRoundS(s) {
-  return Math.max(0.1, Math.round(s * 10000) / 10000);
+function getFsrsScheduler() {
+  const lib = getFsrsLib();
+  if (!lib || typeof lib.fsrs !== 'function') {
+    throw new Error('ts-fsrs (window.FSRS) is not loaded');
+  }
+  const retention = getFsrsRetention();
+  if (!_fsrsScheduler || _fsrsSchedulerRetention !== retention) {
+    const opts = {
+      request_retention: retention,
+      maximum_interval: FSRS_MAX_INTERVAL,
+      enable_fuzz: false,
+      enable_short_term: true
+    };
+    const params = typeof lib.generatorParameters === 'function'
+      ? lib.generatorParameters(opts)
+      : opts;
+    _fsrsScheduler = lib.fsrs(params);
+    _fsrsSchedulerRetention = retention;
+  }
+  return _fsrsScheduler;
 }
 
-function fsrsInitStability(rating) {
-  return fsrsRoundS(FSRS_W[Math.min(4, Math.max(1, rating)) - 1]);
+function fsrsStateToNum(state) {
+  if (typeof state === 'number' && state >= 0 && state <= 3) return Math.floor(state);
+  if (typeof state === 'string' && Object.prototype.hasOwnProperty.call(FSRS_STATE_TO_NUM, state)) {
+    return FSRS_STATE_TO_NUM[state];
+  }
+  return 0;
 }
 
-function fsrsInitDifficulty(rating) {
-  return fsrsClampD(FSRS_W[4] - Math.exp(FSRS_W[5] * (rating - 1)) + 1);
+function fsrsNumToState(num) {
+  return FSRS_NUM_TO_STATE[num] || 'review';
 }
 
-function fsrsRetrievability(elapsedDays, stability) {
-  return Math.pow(1 + FSRS_FACTOR * Math.max(0, elapsedDays) / Math.max(0.1, stability), FSRS_DECAY);
+function fsrsDateFromProgress(p, fallbackDate) {
+  if (p && typeof p.dueAt === 'number' && Number.isFinite(p.dueAt) && p.dueAt > 0) {
+    return new Date(p.dueAt);
+  }
+  if (p && typeof p.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.due)) {
+    const parts = p.due.split('-').map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return fallbackDate;
 }
 
-function fsrsNextDifficulty(d, rating) {
-  const nextD = d - FSRS_W[6] * (rating - 3);
-  return fsrsClampD(FSRS_W[7] * fsrsInitDifficulty(4) + (1 - FSRS_W[7]) * nextD);
-}
-
-function fsrsNextRecallStability(d, s, r, rating) {
-  const hardPenalty = rating === 2 ? FSRS_W[15] : 1;
-  const easyBonus = rating === 4 ? FSRS_W[16] : 1;
-  return fsrsRoundS(
-    s * (1 + Math.exp(FSRS_W[8]) * (11 - d) * Math.pow(s, -FSRS_W[9]) * (Math.exp((1 - r) * FSRS_W[10]) - 1) * hardPenalty * easyBonus)
-  );
-}
-
-function fsrsNextForgetStability(d, s, r) {
-  const sForget = FSRS_W[11] * Math.pow(d, -FSRS_W[12]) * (Math.pow(s + 1, FSRS_W[13]) - 1) * Math.exp((1 - r) * FSRS_W[14]);
-  return fsrsRoundS(Math.min(s, sForget));
-}
-
-function fsrsNextInterval(stability) {
-  const raw = (stability / FSRS_FACTOR) * (Math.pow(getFsrsRetention(), 1 / FSRS_DECAY) - 1);
-  return Math.min(FSRS_MAX_INTERVAL, Math.max(1, Math.round(raw)));
+function formatFsrsIntervalLabel(diffMs, scheduledDays, isShortTerm) {
+  if (!isShortTerm && scheduledDays >= 1) {
+    return `${scheduledDays} يوم`;
+  }
+  const mins = Math.max(1, Math.round(diffMs / 60000));
+  if (mins < 60) {
+    if (mins === 1) return 'دقيقة';
+    if (mins === 2) return 'دقيقتان';
+    return mins <= 10 ? `${mins} دقائق` : `${mins} دقيقة`;
+  }
+  const hours = Math.max(1, Math.round(mins / 60));
+  if (hours < 24) {
+    if (hours === 1) return 'ساعة';
+    if (hours === 2) return 'ساعتان';
+    return hours <= 10 ? `${hours} ساعات` : `${hours} ساعة`;
+  }
+  const days = Math.max(1, Math.round(diffMs / 86400000));
+  return `${days} يوم`;
 }
 
 function hasFsrsState(p) {
@@ -361,8 +385,33 @@ function hasFsrsState(p) {
     typeof p.difficulty === 'number' && Number.isFinite(p.difficulty) &&
     typeof p.reps === 'number' &&
     typeof p.lapses === 'number' &&
-    typeof p.state === 'string' && p.state !== 'new'
+    ((typeof p.state === 'string' && p.state !== 'new') || (typeof p.state === 'number' && p.state > 0))
   );
+}
+
+function progressToFsrsCard(p, nowDate) {
+  const lib = getFsrsLib();
+  if (!hasFsrsState(p)) {
+    return lib.createEmptyCard(nowDate);
+  }
+  const hasLastReviewed = typeof p.lastReviewed === 'number' && Number.isFinite(p.lastReviewed) && p.lastReviewed > 0;
+  const elapsedDays = (typeof p.elapsedDays === 'number' && Number.isFinite(p.elapsedDays) && p.elapsedDays >= 0)
+    ? p.elapsedDays
+    : (hasLastReviewed
+        ? Math.max(0, Math.floor((nowDate.getTime() - p.lastReviewed) / 86400000))
+        : Math.max(0, Number(p.interval) || 0));
+  return {
+    due: fsrsDateFromProgress(p, nowDate),
+    stability: Number(p.stability) || 0,
+    difficulty: Number(p.difficulty) || 0,
+    elapsed_days: elapsedDays,
+    scheduled_days: Math.max(0, Number(p.interval) || 0),
+    reps: Math.max(0, Math.floor(Number(p.reps) || 0)),
+    lapses: Math.max(0, Math.floor(Number(p.lapses) || 0)),
+    learning_steps: Math.max(0, Math.floor(Number(p.learningSteps) || 0)),
+    state: fsrsStateToNum(p.state),
+    last_review: hasLastReviewed ? new Date(p.lastReviewed) : undefined
+  };
 }
 
 function getProgress(cardId) {
@@ -373,6 +422,8 @@ function getProgress(cardId) {
       stability: 0,
       difficulty: 0,
       state: 'new',
+      learningSteps: 0,
+      elapsedDays: 0,
       interval: 0,
       ease: 2.5,
       due: todayIso(),
@@ -383,79 +434,43 @@ function getProgress(cardId) {
 }
 
 function computeSm2Options(p, nowMs = Date.now()) {
-  const isExisting = hasFsrsState(p);
-  const prevReps = isExisting ? Math.max(0, Math.floor(p.reps)) : 0;
-  const prevLapses = Math.max(0, Math.floor(Number(p?.lapses) || 0));
+  const nowDate = new Date(nowMs);
+  const scheduler = getFsrsScheduler();
+  const card = progressToFsrsCard(p, nowDate);
+  const recordLog = scheduler.repeat(card, nowDate);
   const prevEase = clampEase(Number(p?.ease) || 2.5);
+  const easeDeltas = { 1: -0.20, 2: -0.15, 3: 0, 4: 0.15 };
 
-  const elapsedDays = isExisting
-    ? (typeof p.lastReviewed === 'number' && p.lastReviewed > 0
-        ? Math.max(0, (nowMs - p.lastReviewed) / 86400000)
-        : Math.max(0, Number(p.interval) || 0))
-    : 0;
-  const retrievability = isExisting ? fsrsRetrievability(elapsedDays, p.stability) : 1;
+  const out = {};
+  for (let rating = 1; rating <= 4; rating++) {
+    const nextCard = recordLog[rating]?.card;
+    if (!nextCard) continue;
+    const dueDate = nextCard.due instanceof Date ? nextCard.due : new Date(nextCard.due);
+    const dueMs = dueDate.getTime();
+    const diffMs = Math.max(60000, dueMs - nowMs);
+    const nextState = fsrsNumToState(nextCard.state);
+    const scheduledDays = Math.max(0, Math.round(Number(nextCard.scheduled_days) || 0));
+    const isShortTerm = nextState === 'learning' || nextState === 'relearning' || scheduledDays === 0;
+    const intervalDays = isShortTerm ? 0 : scheduledDays;
 
-  const calcSD = (rating) => {
-    if (!isExisting) {
-      return { s: fsrsInitStability(rating), d: fsrsInitDifficulty(rating) };
-    }
-    const d = fsrsNextDifficulty(p.difficulty, rating);
-    const s = rating === 1
-      ? fsrsNextForgetStability(d, p.stability, retrievability)
-      : fsrsNextRecallStability(d, p.stability, retrievability, rating);
-    return { s, d };
-  };
-
-  const sd1 = calcSD(1);
-  const sd2 = calcSD(2);
-  const sd3 = calcSD(3);
-  const sd4 = calcSD(4);
-
-  const againDueAt = nowMs + AGAIN_DELAY_MS;
-  const opt1 = {
-    quality: 1,
-    reps: isExisting ? prevReps + 1 : 0,
-    lapses: prevLapses + 1,
-    stability: sd1.s,
-    difficulty: sd1.d,
-    state: isExisting ? 'relearning' : 'learning',
-    interval: 0,
-    durationDays: AGAIN_DELAY_MINUTES / 1440,
-    ease: clampEase(prevEase - 0.20),
-    dueAt: againDueAt,
-    due: localDateIso(new Date(againDueAt)),
-    label: '10 دقائق'
-  };
-
-  const hardInterval = Math.max(1, fsrsNextInterval(sd2.s));
-  const goodInterval = Math.max(hardInterval + 1, fsrsNextInterval(sd3.s));
-  const easyInterval = Math.max(goodInterval + 1, fsrsNextInterval(sd4.s));
-
-  const makeDayOpt = (quality, sd, days, easeDelta) => {
-    const dt = new Date(nowMs);
-    dt.setDate(dt.getDate() + days);
-    return {
-      quality,
-      reps: prevReps + 1,
-      lapses: prevLapses,
-      stability: sd.s,
-      difficulty: sd.d,
-      state: 'review',
-      interval: days,
-      durationDays: days,
-      ease: clampEase(prevEase + easeDelta),
-      dueAt: null,
-      due: localDateIso(dt),
-      label: `${days} يوم`
+    out[rating] = {
+      quality: rating,
+      reps: Math.max(0, Math.floor(Number(nextCard.reps) || 0)),
+      lapses: Math.max(0, Math.floor(Number(nextCard.lapses) || 0)),
+      stability: Math.max(0.1, Math.round((Number(nextCard.stability) || 0) * 10000) / 10000),
+      difficulty: Math.min(10, Math.max(1, Math.round((Number(nextCard.difficulty) || 0) * 10000) / 10000)),
+      state: nextState,
+      learningSteps: Math.max(0, Math.floor(Number(nextCard.learning_steps) || 0)),
+      elapsedDays: Math.max(0, Number(nextCard.elapsed_days) || 0),
+      interval: intervalDays,
+      durationDays: isShortTerm ? diffMs / 86400000 : scheduledDays,
+      ease: clampEase(prevEase + easeDeltas[rating]),
+      dueAt: isShortTerm ? dueMs : null,
+      due: localDateIso(dueDate),
+      label: formatFsrsIntervalLabel(diffMs, scheduledDays, isShortTerm)
     };
-  };
-
-  return {
-    1: opt1,
-    2: makeDayOpt(2, sd2, hardInterval, -0.15),
-    3: makeDayOpt(3, sd3, goodInterval, 0),
-    4: makeDayOpt(4, sd4, easyInterval, 0.15)
-  };
+  }
+  return out;
 }
 
 function previewNextInterval(p, quality) {
@@ -507,6 +522,8 @@ function applySm2(cardId, quality) {
   p.stability = next.stability;
   p.difficulty = next.difficulty;
   p.state = next.state;
+  p.learningSteps = next.learningSteps;
+  p.elapsedDays = next.elapsedDays;
   p.interval = next.interval;
   p.ease = next.ease;
   p.due = next.due;
