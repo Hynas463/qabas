@@ -8,67 +8,11 @@
   "contentVersion": 9,
   "exportedAt": "2026-12-24T22:24:49Z",
   "counts": {
-    "words": 10,
-    "total": 10
+    "words": 4,
+    "total": 4
   },
   "items": {
     "words": [
-      {
-        "id": "a_2",
-        "en": "Hydrocarbon Reservoir",
-        "msa": "مكمن هيدروكربوني",
-        "iraqi": "مكمن نفطي أو غازي",
-        "topic": "مصطلحات الدراسة",
-        "note": "تكوين صخري تحت سطح الأرض يحتوي على نفط أو غاز.",
-        "pronAr": "هاي - درو - كار - بَن - رِز - َر - فوار",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Engineers evaluate the hydrocarbon reservoir before drilling."
-      },
-      {
-        "id": "a_3",
-        "en": "Porosity",
-        "msa": "المسامية",
-        "iraqi": "نسبة الفراغات بالصخرة",
-        "topic": "مصطلحات الدراسة",
-        "note": "نسبة الفراغات في الصخرة القادرة على احتواء السوائل.",
-        "pronAr": "بو - رو - سِ - تي",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "High porosity allows the rock to hold more fluids."
-      },
-      {
-        "id": "a_4",
-        "en": "Permeability",
-        "msa": "النفاذية",
-        "iraqi": "قابلية مرور السوائل بالصخرة",
-        "topic": "مصطلحات الدراسة",
-        "note": "مقياس قدرة الصخرة على تمرير السوائل عبرها.",
-        "pronAr": "بير - مي - أَ - بِل - ِ - تي",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Permeability controls how easily fluids move through rock."
-      },
-      {
-        "id": "a_5",
-        "en": "Viscosity",
-        "msa": "اللزوجة",
-        "iraqi": "ثخن / لزوجة السائل",
-        "topic": "مصطلحات الدراسة",
-        "note": "مقياس مقاومة السائل للتدفق.",
-        "pronAr": "فِس - كو - سِ - تي",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Heavy crude oil has a very high viscosity."
-      },
       {
         "id": "a_8",
         "en": "Derive",
@@ -96,34 +40,6 @@
         "level": "C1",
         "group": "العمل والدراسة والمال",
         "example": "Thermal equilibrium occurs when heat flow stops."
-      },
-      {
-        "id": "sp_w_6",
-        "en": "Saturation",
-        "msa": "التشبّع",
-        "iraqi": "نسبة التشبّع بالسوائل",
-        "topic": "مصطلحات الدراسة",
-        "note": "",
-        "pronAr": "سا - تْشُ - راي - شَن",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Fluid saturation is expressed as a fraction of pore volume."
-      },
-      {
-        "id": "sp_w_7",
-        "en": "Gradient",
-        "msa": "تدرّج / ميل",
-        "iraqi": "تدرّج (مثل تدرّج الضغط أو الحرارة)",
-        "topic": "مصطلحات الدراسة",
-        "note": "",
-        "pronAr": "غراي - دي - يَنت",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Pressure gradient drives fluid flow through porous media."
       },
       {
         "id": "sp_w_8",

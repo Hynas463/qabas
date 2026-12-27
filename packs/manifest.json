@@ -16,7 +16,7 @@
       "description": "البطاقات والتصنيفات العامة المنشورة من قِبل المالك بدون بيانات التقدّم الشخصي.",
       "version": "1.0.8",
       "contentVersion": 9,
-      "itemCount": 442,
+      "itemCount": 431,
       "url": "packs/public-pack.json"
     }
   ],
@@ -81,8 +81,8 @@
       "section": "sentences",
       "level": "C1",
       "file": "packs/split/sentences-c1.json",
-      "itemCount": 14,
-      "sizeBytes": 9173,
+      "itemCount": 11,
+      "sizeBytes": 7034,
       "version": "1.0.8"
     },
     {
@@ -100,7 +100,7 @@
       "level": "B1",
       "file": "packs/split/words-b1.json",
       "itemCount": 11,
-      "sizeBytes": 5710,
+      "sizeBytes": 5695,
       "version": "1.0.8"
     },
     {
@@ -108,8 +108,8 @@
       "section": "words",
       "level": "B2",
       "file": "packs/split/words-b2.json",
-      "itemCount": 6,
-      "sizeBytes": 3479,
+      "itemCount": 4,
+      "sizeBytes": 2285,
       "version": "1.0.8"
     },
     {
@@ -117,8 +117,8 @@
       "section": "words",
       "level": "C1",
       "file": "packs/split/words-c1.json",
-      "itemCount": 10,
-      "sizeBytes": 5708,
+      "itemCount": 4,
+      "sizeBytes": 2379,
       "version": "1.0.8"
     },
     {

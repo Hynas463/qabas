@@ -76,11 +76,11 @@
     ]
   },
   "counts": {
-    "sentences": 401,
-    "words": 30,
+    "sentences": 398,
+    "words": 22,
     "tenses": 7,
     "dialogues": 4,
-    "total": 442
+    "total": 431
   },
   "items": {
     "sentences": [
@@ -4167,18 +4167,6 @@
         "group": "التعارف والتواصل الأساسي"
       },
       {
-        "id": "s_sci_2",
-        "en": "An exothermic reaction releases energy as heat.",
-        "msa": "التفاعل الطارد للحرارة يُطلق الطاقة على شكل حرارة.",
-        "iraqi": "التفاعل الطارد للحرارة يطلّع طاقة بشكل حرارة.",
-        "topic": "جمل علمية وتعريفات",
-        "note": "جملة وصفية علمية بصيغة المضارع البسيط.",
-        "pronAr": "آن - إك - سو - ثير - مِك - ري - آك - شَن - ري - لي - سِز - إن - َر - جي - آز - هيت",
-        "audioUrl": "",
-        "level": "C1",
-        "group": "العمل والدراسة والمال"
-      },
-      {
         "id": "sp_s_1",
         "en": "Could you clarify what you mean by that?",
         "msa": "هل يمكنك توضيح ما تعنيه بذلك؟",
@@ -4260,18 +4248,6 @@
         "pronAr": "دِن - سِ - تي - إز - دي - فايند - آز - ماس - بير - يو - نِت - فول - يوم",
         "audioUrl": "",
         "level": "B2",
-        "group": "العمل والدراسة والمال"
-      },
-      {
-        "id": "sp_s_8",
-        "en": "Temperature directly affects the viscosity of crude oil.",
-        "msa": "تؤثر درجة الحرارة بشكل مباشر في لزوجة النفط الخام.",
-        "iraqi": "درجة الحرارة تأثّر مباشرة على لزوجة النفط الخام.",
-        "topic": "جمل علمية وتعريفات",
-        "note": "الفرق بين affect (فعل: يؤثر) و effect (اسم: أثر).",
-        "pronAr": "تِم - برَ - تْشَر - داي - رِكت - لي - أَ - فِكتس - ذَ - فِس - كو - سِ - تي - أُف - كرود - أويل",
-        "audioUrl": "",
-        "level": "C1",
         "group": "العمل والدراسة والمال"
       },
       {
@@ -4860,18 +4836,6 @@
         "audioUrl": "",
         "level": "A2",
         "group": "العمل والدراسة والمال"
-      },
-      {
-        "id": "s_sci_1",
-        "en": "Porosity is the percentage of void space in a rock.",
-        "msa": "المسامية هي نسبة الفراغات في الصخرة.",
-        "iraqi": "المسامية هي نسبة الفراغات اللي بالصخرة.",
-        "topic": "جمل علمية وتعريفات",
-        "note": "تعريف علمي بصيغة المضارع البسيط.",
-        "pronAr": "بو - رو - سِ - تي - إز - ذَ - بَر - سِن - تِج - أُف - فويد - سبيس - إن - أَ - روك",
-        "audioUrl": "",
-        "level": "C1",
-        "group": "العمل والدراسة والمال"
       }
     ],
     "words": [
@@ -4988,90 +4952,6 @@
         "example": "We rely on reliable data sources."
       },
       {
-        "id": "a_1",
-        "en": "Exothermic Reaction",
-        "msa": "تفاعل طارد للحرارة",
-        "iraqi": "تفاعل يبعث حرارة",
-        "topic": "مصطلحات الدراسة",
-        "note": "تفاعل يُطلق طاقة إلى المحيط على شكل حرارة.",
-        "pronAr": "إك - سو - ثير - مِك - ري - آك - شَن",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "B2",
-        "group": "العمل والدراسة والمال",
-        "example": "Combustion is an exothermic reaction that releases heat."
-      },
-      {
-        "id": "a_2",
-        "en": "Hydrocarbon Reservoir",
-        "msa": "مكمن هيدروكربوني",
-        "iraqi": "مكمن نفطي أو غازي",
-        "topic": "مصطلحات الدراسة",
-        "note": "تكوين صخري تحت سطح الأرض يحتوي على نفط أو غاز.",
-        "pronAr": "هاي - درو - كار - بَن - رِز - َر - فوار",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Engineers evaluate the hydrocarbon reservoir before drilling."
-      },
-      {
-        "id": "a_3",
-        "en": "Porosity",
-        "msa": "المسامية",
-        "iraqi": "نسبة الفراغات بالصخرة",
-        "topic": "مصطلحات الدراسة",
-        "note": "نسبة الفراغات في الصخرة القادرة على احتواء السوائل.",
-        "pronAr": "بو - رو - سِ - تي",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "High porosity allows the rock to hold more fluids."
-      },
-      {
-        "id": "a_4",
-        "en": "Permeability",
-        "msa": "النفاذية",
-        "iraqi": "قابلية مرور السوائل بالصخرة",
-        "topic": "مصطلحات الدراسة",
-        "note": "مقياس قدرة الصخرة على تمرير السوائل عبرها.",
-        "pronAr": "بير - مي - أَ - بِل - ِ - تي",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Permeability controls how easily fluids move through rock."
-      },
-      {
-        "id": "a_5",
-        "en": "Viscosity",
-        "msa": "اللزوجة",
-        "iraqi": "ثخن / لزوجة السائل",
-        "topic": "مصطلحات الدراسة",
-        "note": "مقياس مقاومة السائل للتدفق.",
-        "pronAr": "فِس - كو - سِ - تي",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Heavy crude oil has a very high viscosity."
-      },
-      {
-        "id": "a_6",
-        "en": "Pressure Drop",
-        "msa": "انخفاض الضغط / هبوط الضغط",
-        "iraqi": "نزول الضغط",
-        "topic": "مصطلحات الدراسة",
-        "note": "الفرق في الضغط الكلي بين نقطتين في مسار التدفق.",
-        "pronAr": "برِش - َر - دروب",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "B2",
-        "group": "العمل والدراسة والمال",
-        "example": "A sudden pressure drop can signal a leak in the pipeline."
-      },
-      {
         "id": "a_7",
         "en": "Evaluate",
         "msa": "يُقيّم",
@@ -5182,34 +5062,6 @@
         "level": "C1",
         "group": "العمل والدراسة والمال",
         "example": "Thermal equilibrium occurs when heat flow stops."
-      },
-      {
-        "id": "sp_w_6",
-        "en": "Saturation",
-        "msa": "التشبّع",
-        "iraqi": "نسبة التشبّع بالسوائل",
-        "topic": "مصطلحات الدراسة",
-        "note": "",
-        "pronAr": "سا - تْشُ - راي - شَن",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Fluid saturation is expressed as a fraction of pore volume."
-      },
-      {
-        "id": "sp_w_7",
-        "en": "Gradient",
-        "msa": "تدرّج / ميل",
-        "iraqi": "تدرّج (مثل تدرّج الضغط أو الحرارة)",
-        "topic": "مصطلحات الدراسة",
-        "note": "",
-        "pronAr": "غراي - دي - يَنت",
-        "audioUrl": "",
-        "pos": "noun",
-        "level": "C1",
-        "group": "العمل والدراسة والمال",
-        "example": "Pressure gradient drives fluid flow through porous media."
       },
       {
         "id": "sp_w_8",
