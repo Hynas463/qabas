@@ -1795,9 +1795,143 @@ const TTSEngine = {
   init() {
     const audio = document.getElementById('ttsAudioEl');
     if (audio) {
-      audio.onended = () => { this.cleanupObjectUrl(); };
-      audio.onerror = () => { this.cleanupObjectUrl(); };
+      audio.onended = () => { this.cleanupObjectUrl(); this.setMediaSessionState('paused'); };
+      audio.onerror = () => { this.cleanupObjectUrl(); this.setMediaSessionState('none'); };
     }
+  },
+  setMediaSessionState(state) {
+    try {
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = state || 'none';
+      }
+    } catch {}
+  },
+  updateMediaSession(cleanText, opts = {}) {
+    try {
+      if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+      const ms = navigator.mediaSession;
+      let title = String(opts.mediaTitle || cleanText || '').trim();
+      let artist = String(opts.mediaArtist || '').trim();
+      const cardId = String(opts.cardId || '').trim();
+      if (!artist && typeof items !== 'undefined' && items) {
+        const activeDlgId = (typeof dialogueSeqState !== 'undefined' && dialogueSeqState.dlgId)
+          || (typeof activeDialogueId !== 'undefined' && activeDialogueId) || '';
+        if (activeDlgId && (!cardId || cardId.startsWith(activeDlgId))) {
+          const dlg = (items.dialogues || []).find(x => x.id === activeDlgId);
+          if (dlg) artist = String(dlg.arabicTitle || dlg.title || 'المحادثات').trim();
+        }
+        if (!artist && cardId) {
+          const secs = ['sentences', 'words', 'tenses'];
+          for (let i = 0; i < secs.length; i++) {
+            const found = (items[secs[i]] || []).find(x => x.id === cardId);
+            if (found) {
+              const res = typeof resolveCardMeanings === 'function' ? resolveCardMeanings(found) : null;
+              artist = String(res?.primary?.msa || found.msa || found.topic || '').trim();
+              break;
+            }
+          }
+        }
+      }
+      if (!artist) artist = 'قبس لتعلّم الإنجليزية';
+      if (typeof MediaMetadata === 'function') {
+        ms.metadata = new MediaMetadata({
+          title: title || 'قبس',
+          artist,
+          album: 'قبس لتعلّم الإنجليزية',
+          artwork: [
+            { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+          ]
+        });
+      }
+      ms.playbackState = 'playing';
+
+      const setHandler = (action, fn) => {
+        try { ms.setActionHandler(action, fn); } catch {}
+      };
+      setHandler('play', () => {
+        if (typeof dialogueSeqState !== 'undefined' && dialogueSeqState.paused && typeof resumeDialogueSequence === 'function') {
+          resumeDialogueSequence();
+          return;
+        }
+        if (typeof autoListenActive !== 'undefined' && autoListenActive && typeof autoListenPaused !== 'undefined' && autoListenPaused && typeof togglePauseAutoListen === 'function') {
+          togglePauseAutoListen();
+          return;
+        }
+        if (this._lastText) this.speak(this._lastText, this._lastOpts || {});
+      });
+      setHandler('pause', () => {
+        if (typeof dialogueSeqState !== 'undefined' && dialogueSeqState.playing && typeof pauseDialogueSequence === 'function') {
+          pauseDialogueSequence();
+          return;
+        }
+        if (typeof autoListenActive !== 'undefined' && autoListenActive && typeof autoListenPaused !== 'undefined' && !autoListenPaused && typeof togglePauseAutoListen === 'function') {
+          togglePauseAutoListen();
+          return;
+        }
+        this.stop();
+      });
+      setHandler('stop', () => {
+        if (typeof dialogueSeqState !== 'undefined' && (dialogueSeqState.playing || dialogueSeqState.paused) && typeof stopDialogueSequence === 'function') {
+          stopDialogueSequence(true);
+        }
+        if (typeof autoListenActive !== 'undefined' && autoListenActive && typeof stopAutoListen === 'function') {
+          stopAutoListen();
+          if (typeof render === 'function') render();
+        }
+        this.stop();
+        this.setMediaSessionState('none');
+      });
+
+      const hasStudyNav = typeof studySession !== 'undefined' && studySession.active && typeof prevStudyCard === 'function' && typeof nextStudyCard === 'function';
+      const dlgIdForNav = (typeof dialogueSeqState !== 'undefined' && dialogueSeqState.dlgId)
+        || (typeof activeDialogueId !== 'undefined' && activeDialogueId) || '';
+      const hasDlgNav = !!(dlgIdForNav && typeof playDialogueSingleLine === 'function');
+
+      const speakCurrentStudyCard = () => {
+        try {
+          if (typeof studySession === 'undefined' || !studySession.active) return;
+          const id = studySession.queueIds[studySession.idx];
+          const sec = studySession.sec || 'sentences';
+          const card = (items[sec] || []).find(x => x.id === id);
+          if (card && card.en) this.speak(card.en, { cardId: card.id });
+        } catch {}
+      };
+
+      const stepDialogueLine = (delta) => {
+        try {
+          const d = (items.dialogues || []).find(x => x.id === dlgIdForNav);
+          const lines = d?.lines || [];
+          if (!d || !lines.length) return;
+          const curIdx = (typeof dialogueSeqState !== 'undefined' && dialogueSeqState.dlgId === dlgIdForNav && dialogueSeqState.lineIdx >= 0)
+            ? dialogueSeqState.lineIdx
+            : 0;
+          const nextIdx = Math.max(0, Math.min(lines.length - 1, curIdx + delta));
+          if (typeof dialogueSeqState !== 'undefined' && dialogueSeqState.playing && typeof runDialogueSequenceFrom === 'function') {
+            const myRunId = ++dialogueSeqState.runId;
+            dialogueSeqState.lineIdx = nextIdx;
+            runDialogueSequenceFrom(dlgIdForNav, nextIdx, myRunId);
+          } else {
+            if (typeof dialogueSeqState !== 'undefined') {
+              dialogueSeqState.dlgId = dlgIdForNav;
+              dialogueSeqState.lineIdx = nextIdx;
+            }
+            playDialogueSingleLine(dlgIdForNav, nextIdx);
+          }
+        } catch {}
+      };
+
+      if (hasStudyNav) {
+        setHandler('previoustrack', () => { prevStudyCard(); speakCurrentStudyCard(); });
+        setHandler('nexttrack', () => { nextStudyCard(); speakCurrentStudyCard(); });
+      } else if (hasDlgNav) {
+        setHandler('previoustrack', () => stepDialogueLine(-1));
+        setHandler('nexttrack', () => stepDialogueLine(1));
+      } else {
+        setHandler('previoustrack', null);
+        setHandler('nexttrack', null);
+      }
+    } catch {}
   },
   cleanupObjectUrl() {
     if (activeTtsObjectUrl) {
@@ -1812,16 +1946,20 @@ const TTSEngine = {
       if (audio) { audio.pause(); audio.currentTime = 0; }
       this.cleanupObjectUrl();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      this.setMediaSessionState('paused');
     } catch {}
   },
   async speak(text, opts = {}) {
     const cleanText = String(text || '').trim();
     if (!cleanText) return false;
     this.stop();
+    this._lastText = cleanText;
+    this._lastOpts = opts;
     ttsActiveBtnText = cleanText;
     const accent = opts.accent || settings.dialect || 'en-US';
     const cardId = opts.cardId || fnv1aHash(cleanText);
     const cacheKey = buildTtsCacheKey(cardId, accent, cleanText);
+    this.updateMediaSession(cleanText, Object.assign({}, opts, { cardId }));
 
     const token = this._tok;
     prefetchNextCardTts();
@@ -2088,6 +2226,7 @@ const CLOUD_LEARNING_SETTING_KEYS = [
   'fsrsRetention',
   'dailyGoal',
   'showPronAr',
+  'showIraqi',
   'cefrLevels'
 ];
 

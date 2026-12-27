@@ -1982,9 +1982,9 @@ function openCustomSessionModal() {
   const groups = REVIEW_SECS.map(sec => {
     const m = SECTION_META[sec];
     if (sec === 'sentences' || sec === 'words') {
-      const grpList = sec === 'words' ? getWordGroupsSummary(true) : getSentenceGroupsSummary();
+      const grpList = sec === 'words' ? getWordGroupsSummary(true) : getSentenceGroupsSummary(true);
       const grpHtml = grpList.map(g => {
-        const gTopics = sec === 'words' ? getWordGroupTopicsSummary(g.id, true) : getSentenceGroupTopicsSummary(g.id);
+        const gTopics = sec === 'words' ? getWordGroupTopicsSummary(g.id, true) : getSentenceGroupTopicsSummary(g.id, true);
         const disabledAttr = !gTopics.length ? 'disabled' : '';
         return `
           <details class="rounded-xl bg-white/80 dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] px-2.5 py-2 ${!gTopics.length ? 'opacity-55' : ''}">
@@ -2390,6 +2390,7 @@ function renderSection() {
       </div>
       ${searchOpen ? `<input id="sectionSearchInput" type="text" value="${escapeAttr(searchQuery)}" oninput="onStudySearchInput(this.value)" placeholder="ابحث بالإنجليزية أو العربية أو الموضوع..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />` : ''}
       ${currentSection === 'words' && wordFiltersOpen ? renderWordFilterChipsHtml() : ''}
+      ${currentSection === 'sentences' ? renderSentenceLevelFilterBarHtml() : ''}
       <div data-hscroll-wrap="1" class="qabas-hscroll-wrap">
         <button type="button" data-hscroll-dir="prev" class="qabas-hscroll-btn is-hidden" aria-label="تمرير لليمين">›</button>
         <div id="studyTopicPills" class="qabas-hscroll-track flex items-center gap-2 no-scrollbar pb-1">
@@ -2425,8 +2426,36 @@ function getSectionTopicsSummary(sec) {
   return Array.from(map.values());
 }
 
-function getSentenceGroupsSummary() {
-  const list = (items.sentences || []).filter(itemMatchesCefrFilter);
+function matchesSentenceLevelFilter(card) {
+  if (!card) return false;
+  if (sentenceLevelFilter && sentenceLevelFilter !== 'ALL') {
+    const lv = String(card.level || '').trim().toUpperCase();
+    return lv === sentenceLevelFilter;
+  }
+  return itemMatchesCefrFilter(card);
+}
+
+function setSentenceLevelFilter(val) {
+  sentenceLevelFilter = val || 'ALL';
+  cachedShuffleKey = '';
+  studyRenderLimit = PAGE_SIZE;
+  render();
+}
+
+function renderSentenceLevelFilterBarHtml() {
+  return `
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+      <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
+      <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[36px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+      ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[36px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+    </div>
+  `;
+}
+
+function getSentenceGroupsSummary(ignoreFilter = false) {
+  const list = ignoreFilter
+    ? (items.sentences || []).filter(itemMatchesCefrFilter)
+    : (items.sentences || []).filter(matchesSentenceLevelFilter);
   const statsMap = new Map();
   SENTENCE_GROUPS.forEach(g => {
     statsMap.set(g.id, { id: g.id, label: g.label, icon: g.icon, total: 0, studiedCount: 0, newCount: 0 });
@@ -2448,8 +2477,10 @@ function getSentenceGroupsSummary() {
   return Array.from(statsMap.values());
 }
 
-function getSentenceGroupTopicsSummary(groupName) {
-  const list = (items.sentences || []).filter(itemMatchesCefrFilter);
+function getSentenceGroupTopicsSummary(groupName, ignoreFilter = false) {
+  const list = ignoreFilter
+    ? (items.sentences || []).filter(itemMatchesCefrFilter)
+    : (items.sentences || []).filter(matchesSentenceLevelFilter);
   const map = new Map();
   list.forEach(it => {
     const groups = getCardGroups(it).map(g => (SENTENCE_GROUP_SET.has(g) ? g : SENTENCE_FALLBACK_GROUP));
@@ -2483,7 +2514,7 @@ function renderSentenceSearchResultsHtml(qRaw) {
   const q = String(qRaw || '').trim().toLowerCase();
   if (!q) return '';
   const list = (items.sentences || []).filter(it => {
-    if (!itemMatchesCefrFilter(it)) return false;
+    if (!matchesSentenceLevelFilter(it)) return false;
     if (
       String(it.en || '').toLowerCase().includes(q) ||
       String(it.msa || '').toLowerCase().includes(q) ||
@@ -2775,7 +2806,7 @@ function startStudySession(sec, topic, group = '', level = '') {
   TTSEngine.stop();
   const base = (items[sec] || []).filter(it => {
     if (sec === 'sentences' && group) {
-      if (!itemMatchesCefrFilter(it)) return false;
+      if (!matchesSentenceLevelFilter(it)) return false;
       const groups = getCardGroups(it).map(g => (SENTENCE_GROUP_SET.has(g) ? g : SENTENCE_FALLBACK_GROUP));
       if (!groups.includes(group)) return false;
       if (!topic || topic === '__ALL__') return true;
@@ -2951,6 +2982,7 @@ function renderStudyTopicsView() {
   const allList = allRawList.filter(itemMatchesCefrFilter);
   if (currentSection === 'sentences') {
     const hasSearch = !!sentenceGroupSearch.trim();
+    const filteredSentenceList = (items.sentences || []).filter(matchesSentenceLevelFilter);
     const groupsSummary = getSentenceGroupsSummary();
     const renderSentenceGroupCard = (g) => {
       const pct = g.total > 0 ? Math.round((g.studiedCount / g.total) * 100) : 0;
@@ -3027,13 +3059,15 @@ function renderStudyTopicsView() {
             <button onclick="studyOrder='sequential'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'sequential' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔢 بالترتيب</button>
             <button onclick="studyOrder='random'; render()" class="px-3 py-1.5 rounded-xl border ${studyOrder === 'random' ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-slate-100 dark:bg-[#1c2840] border-slate-200 dark:border-[#24324a]'}">🔀 عشوائي</button>
           </div>
-          <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${allList.length})</button>
+          <button onclick="openStudyListView()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-xs font-bold">📋 عرض القائمة (${filteredSentenceList.length})</button>
         </div>
 
         <div class="relative">
           <input id="sentenceGroupSearchInput" type="text" value="${escapeAttr(sentenceGroupSearch)}" oninput="onSentenceGroupSearchInput(this.value)" placeholder="🔍 ابحث في الجمل (عربي / إنجليزي / موضوع)..." class="w-full pr-3.5 pl-10 py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm focus:outline-none focus:border-teal-400" />
           <button type="button" id="btnClearSentenceSearch" onclick="clearSentenceGroupSearch()" aria-label="مسح البحث" title="مسح البحث" class="${hasSearch ? 'flex' : 'hidden'} items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c2840] text-sm font-extrabold transition">✕</button>
         </div>
+
+        ${renderSentenceLevelFilterBarHtml()}
 
         <div id="sentenceGroupSearchResults">${hasSearch ? renderSentenceSearchResultsHtml(sentenceGroupSearch) : ''}</div>
         <div id="sentenceGroupsMainBody" class="space-y-3 ${hasSearch ? 'hidden' : ''}">${mainBodyHtml}</div>
@@ -3319,6 +3353,8 @@ function getFilteredStudyItems() {
   let list = base.slice();
   if (currentSection === 'words') {
     list = list.filter(matchesWordFilters);
+  } else if (currentSection === 'sentences') {
+    list = list.filter(matchesSentenceLevelFilter);
   } else {
     list = list.filter(itemMatchesCefrFilter);
   }
@@ -3350,7 +3386,7 @@ function getFilteredStudyItems() {
   }
   if (isShuffled) {
     const cefrKey = typeof getActiveCefrLevels === 'function' ? getActiveCefrLevels().join(',') : '';
-    const key = `${currentSection}|${topicFilter}|${wordLevelFilter}|${wordPosFilter}|${cefrKey}|${q}|${list.length}`;
+    const key = `${currentSection}|${topicFilter}|${sentenceLevelFilter}|${wordLevelFilter}|${wordPosFilter}|${cefrKey}|${q}|${list.length}`;
     if (cachedShuffleKey !== key) {
       cachedShuffleKey = key;
       const ids = list.map(x => x.id);
@@ -3489,7 +3525,7 @@ function renderStudyCard(sec, item, inSession = false) {
 
       <div class="space-y-1 text-sm">
         <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(resolvedPrimary.msa)}</div>
-        ${resolvedPrimary.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">العامية: ${escapeHtml(resolvedPrimary.iraqi)}</div>` : ''}
+        ${settings.showIraqi !== false && resolvedPrimary.iraqi ? `<div class="text-xs text-teal-600 dark:text-teal-400 font-semibold">العامية: ${escapeHtml(resolvedPrimary.iraqi)}</div>` : ''}
         ${pronArText ? `<div class="pron-ar-hint text-[11px] text-slate-400 dark:text-[#94a3b8]/85 font-normal leading-relaxed pt-0.5">النطق: ${escapeHtml(pronArText)}</div>` : ''}
         ${renderOtherMeaningsHtml(resolvedOthers)}
       </div>
@@ -4581,7 +4617,7 @@ function openWordQuickPopover(wordId) {
 
   const { primary } = resolveCardMeanings(wordItem);
   const msaText = String(primary.msa || wordItem.msa || '').trim();
-  const iraqiText = String(primary.iraqi || wordItem.iraqi || '').trim();
+  const iraqiText = settings.showIraqi !== false ? String(primary.iraqi || wordItem.iraqi || '').trim() : '';
   const pronArText = (settings.showPronAr !== false && wordItem.pronAr) ? String(wordItem.pronAr).trim() : '';
 
   backdrop.innerHTML = `

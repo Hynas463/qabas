@@ -74,6 +74,13 @@ function toggleShowPronAr() {
   showToast(settings.showPronAr ? 'تم إظهار النطق المعرّب في بطاقات الدراسة ✓' : 'تم إخفاء النطق المعرّب');
 }
 
+function toggleShowIraqi() {
+  settings.showIraqi = settings.showIraqi === false;
+  persistSettings();
+  render();
+  showToast(settings.showIraqi ? 'تم إظهار اللهجة العراقية في بطاقات الدراسة والمراجعة ✓' : 'تم إخفاء اللهجة العراقية');
+}
+
 function isDialogueAutoAdvanceEnabled() {
   return !!(typeof settings !== 'undefined' && settings && settings.dialogueAutoAdvance);
 }
@@ -227,6 +234,7 @@ function renderLearningSettingsSubPage() {
   const clozeOn = typeof isContextualClozeEnabled === 'function' ? isContextualClozeEnabled() : (settings.contextualCloze !== false);
   const leechesOn = typeof isLeechesClinicEnabled === 'function' ? isLeechesClinicEnabled() : (settings.leechesClinic !== false);
   const pronOn = settings.showPronAr !== false;
+  const iraqiOn = settings.showIraqi !== false;
   const punctOn = !!settings.dictationIgnorePunctuation;
   const dlgHint = typeof getDialogueHintMode === 'function' ? getDialogueHintMode() : (settings.dialogueHintMode || 'full');
   const dlgAutoAdvOn = typeof isDialogueAutoAdvanceEnabled === 'function' ? isDialogueAutoAdvanceEnabled() : !!settings.dialogueAutoAdvance;
@@ -383,6 +391,15 @@ function renderLearningSettingsSubPage() {
             <div class="qabas-setting-micro">يعرض تقريباً عربياً لنطق الكلمات والجمل لمساعدة المبتدئين.</div>
           </div>
           <button type="button" id="btnToggleShowPronAr" onclick="toggleShowPronAr()" aria-pressed="${pronOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${pronOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${pronOn ? 'مفعّل ✓' : 'مخفي'}</button>
+        </div>
+
+        <!-- إظهار اللهجة العراقية (showIraqi) -->
+        <div class="qabas-setting-row flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div>إظهار اللهجة العراقية (العامية)</div>
+            <div class="qabas-setting-micro">يعرض الترجمة باللهجة العراقية بجانب الفصحى في بطاقات الدراسة والمراجعة.</div>
+          </div>
+          <button type="button" id="btnToggleShowIraqi" onclick="toggleShowIraqi()" aria-pressed="${iraqiOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${iraqiOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${iraqiOn ? 'مفعّل ✓' : 'مخفي'}</button>
         </div>
 
         <!-- تجاهل علامات الترقيم في الإملاء (dictationIgnorePunctuation) -->

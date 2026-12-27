@@ -1000,7 +1000,7 @@ function renderReviewUI(scope) {
           })() : isArEn ? `
             <div class="space-y-1">
               <div class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">${escapeHtml(primary.msa)}</div>
-              ${primary.iraqi ? `<div class="text-sm text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
+              ${settings.showIraqi !== false && primary.iraqi ? `<div class="text-sm text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
             </div>
           ` : audioFirstMasked ? `
             <div class="qabas-audio-first-cover w-full max-w-md flex flex-col items-center justify-center gap-2">
@@ -1066,7 +1066,7 @@ function renderReviewUI(scope) {
               ${showWordMic && typeof renderWordMicFeedbackHtml === 'function' ? `<div class="text-right">${renderWordMicFeedbackHtml(wordMicKey)}</div>` : ''}
             ` : `
               <div class="text-lg font-extrabold text-teal-600 dark:text-teal-400">${escapeHtml(primary.msa)}</div>
-              ${primary.iraqi ? `<div class="text-sm text-slate-600 dark:text-slate-300 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
+              ${settings.showIraqi !== false && primary.iraqi ? `<div class="text-sm text-slate-600 dark:text-slate-300 font-semibold">${escapeHtml(primary.iraqi)}</div>` : ''}
             `}
             ${!isGrammarCard ? renderOtherMeaningsHtml(others) : ''}
             ${!isGrammarCard && String(item.example || '').trim() ? `
@@ -1115,7 +1115,7 @@ function renderLeechClinicHtml(sec, item) {
       ? resolveCardMeanings(similarCard)
       : { primary: { msa: similarCard.msa || '', iraqi: similarCard.iraqi || '' } };
     const simMsa = simResolved?.primary?.msa || similarCard.msa || '';
-    const simIraqi = simResolved?.primary?.iraqi || similarCard.iraqi || '';
+    const simIraqi = settings.showIraqi !== false ? (simResolved?.primary?.iraqi || similarCard.iraqi || '') : '';
     simBlock = `
       <div class="qabas-leech-compare">
         <div class="qabas-leech-compare-label">انتبه للتداخل مع:</div>
@@ -1460,7 +1460,7 @@ function renderFluencySprintUI() {
     ? resolveCardMeanings(item)
     : { primary: { msa: item.msa || '', iraqi: item.iraqi || '' } };
   const msa = resolved?.primary?.msa || item.msa || '';
-  const iraqi = resolved?.primary?.iraqi || item.iraqi || '';
+  const iraqi = settings.showIraqi !== false ? (resolved?.primary?.iraqi || item.iraqi || '') : '';
   const remSec = Math.ceil((st.remainingMs || (FLUENCY_TIMER_SEC * 1000)) / 1000);
   const timerPct = Math.max(0, Math.min(100, ((st.remainingMs || 0) / (FLUENCY_TIMER_SEC * 1000)) * 100));
 

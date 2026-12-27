@@ -523,6 +523,7 @@ function navigate(view, param = null, fromHistory = false) {
     studyModeView = 'topics';
     activeSentenceGroup = null;
     sentenceGroupSearch = '';
+    sentenceLevelFilter = 'ALL';
     activeWordGroup = null;
     activeWordLevel = null;
     wordGroupSearch = '';

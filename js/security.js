@@ -120,6 +120,13 @@ function addDlgWordFromBtn(el) {
   if (dlgId) addDialogueWordToVocab(dlgId, idx);
 }
 
+function addDlgPhraseFromBtn(el) {
+  if (!el) return;
+  const dlgId = el.getAttribute('data-dlg-id') || '';
+  const idx = Number(el.getAttribute('data-phrase-idx') || 0);
+  if (dlgId) addDialoguePhraseToReview(dlgId, idx);
+}
+
 function toggleStatsSelectFromEl(el) {
   if (!el) return;
   const id = el.getAttribute('data-card-id') || '';

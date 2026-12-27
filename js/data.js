@@ -335,6 +335,7 @@ function resolveCardMeanings(card, ctx = {}) {
 
 function renderOtherMeaningsHtml(others) {
   if (!Array.isArray(others) || !others.length) return '';
+  const showIraqi = (typeof settings === 'undefined' || settings.showIraqi !== false);
   return `
     <details class="qabas-other-meanings mt-2 text-right rounded-xl bg-slate-100/80 dark:bg-[#1c2840]/70 border border-slate-200 dark:border-[#24324a] px-3 py-2">
       <summary class="cursor-pointer text-[11px] font-extrabold text-teal-600 dark:text-teal-400 select-none">معانٍ أخرى (${others.length})</summary>
@@ -343,7 +344,7 @@ function renderOtherMeaningsHtml(others) {
           <div class="text-xs space-y-0.5">
             ${(m.topic || m.group) ? `<span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-[#131c2e] text-slate-500 dark:text-slate-300">${escapeHtml(m.topic || m.group)}</span>` : ''}
             <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(m.msa || '')}</div>
-            ${m.iraqi ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(m.iraqi)}</div>` : ''}
+            ${showIraqi && m.iraqi ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(m.iraqi)}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -665,6 +666,7 @@ const DEFAULT_SETTINGS = {
   geminiModel: 'gemini-2.5-flash-preview-tts',
   fontSize: 'normal',
   showPronAr: true,
+  showIraqi: true,
   dailyReviewCap: 40,
   dailyGoal: 10,
   fsrsRetention: 0.90,
@@ -779,6 +781,7 @@ let studyModeView = 'topics'; // 'topics' | 'list'
 let activeSentenceGroup = null;
 let sentenceEmptyGroupsOpen = false;
 let sentenceGroupSearch = '';
+let sentenceLevelFilter = 'ALL';
 let activeWordGroup = null;
 let activeWordLevel = null;
 let wordViewMode = 'group'; // 'group' | 'level'

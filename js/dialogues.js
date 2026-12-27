@@ -642,7 +642,9 @@ async function playDialogueSingleLine(dlgId, lineIdx, opts = {}) {
     cardId: lineCardId,
     audioUrl: line.audioUrl || '',
     edgeVoice: spPlan?.edgeVoice || '',
-    speechProfile: spPlan
+    speechProfile: spPlan,
+    mediaTitle: line.en,
+    mediaArtist: `${line.name || code} — ${d.arabicTitle || d.title || 'محادثة'}`
   });
   if (
     ok &&
@@ -725,7 +727,9 @@ async function runDialogueSequenceFrom(dlgId, startIdx, myRunId) {
       cardId: lineCardId,
       audioUrl: line.audioUrl || '',
       edgeVoice: spPlan?.edgeVoice || '',
-      speechProfile: spPlan
+      speechProfile: spPlan,
+      mediaTitle: line.en,
+      mediaArtist: `${line.name || code} — ${d.arabicTitle || d.title || 'محادثة'}`
     });
     if (dialogueSeqState.runId !== myRunId || !dialogueSeqState.playing) break;
     if (!ok) break;
@@ -1004,7 +1008,7 @@ function renderDialogueDetail(id) {
           const cached = isCardCached(lineCardId, l.en, settings.dialect);
           const initial = escapeHtml(String(l.name || code).trim().charAt(0).toUpperCase() || code);
           const mainAr = String(l.msa || l.ar || '').trim();
-          const iraqiTxt = String(l.iraqi || '').trim();
+          const iraqiTxt = (settings.showIraqi !== false && l.iraqi) ? String(l.iraqi).trim() : '';
           const pronArTxt = (settings.showPronAr !== false && l.pronAr) ? String(l.pronAr).trim() : '';
 
           return `
@@ -1085,18 +1089,32 @@ function renderDialogueDetail(id) {
         <div>
           <div class="en-text font-extrabold text-sm">${escapeHtml(w.en)} <span class="text-[10px] text-indigo-400">${escapeHtml(w.pos || '')}</span></div>
           <div class="text-xs font-bold text-slate-700 dark:text-slate-200">${escapeHtml(w.msa)}</div>
-          ${w.iraqi ? `<div class="text-[11px] text-teal-500">${escapeHtml(w.iraqi)}</div>` : ''}
+          ${settings.showIraqi !== false && w.iraqi ? `<div class="text-[11px] text-teal-500">${escapeHtml(w.iraqi)}</div>` : ''}
         </div>
         <button type="button" data-dlg-id="${escapeAttr(d.id)}" data-word-idx="${idx}" onclick="addDlgWordFromBtn(this)" class="px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold shrink-0">+ أضف</button>
       </div>
     `).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد كلمات إضافية.</div>`}</div>`;
   } else if (activeDialogueTab === 'phrases') {
-    body = `<div class="space-y-2.5">${(d.phrases || []).map(ph => `
-      <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-1">
-        <div class="en-text font-extrabold text-sm">${escapeHtml(ph.en)}</div>
-        <div class="text-xs text-slate-600 dark:text-slate-300">${escapeHtml(ph.msa)}</div>
+    body = `<div class="space-y-2.5">${(d.phrases || []).map((ph, idx) => {
+      const existingSent = (items.sentences || []).find(x => normalizeEnKey(x.en) === normalizeEnKey(ph.en));
+      const inReview = !!(existingSent && !isCardNew(existingSent));
+      const ttsId = `${d.id}_ph_${idx}`;
+      return `
+      <div class="p-3.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2.5">
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="en-text font-extrabold text-sm">${escapeHtml(ph.en)}</div>
+          <div class="text-xs text-slate-600 dark:text-slate-300">${escapeHtml(ph.msa)}</div>
+          ${settings.showIraqi !== false && ph.iraqi ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(ph.iraqi)}</div>` : ''}
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-tts-id="${escapeAttr(ttsId)}" data-tts-text="${escapeAttr(ph.en || '')}" onclick="speakFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center shrink-0" title="استماع للعبارة" aria-label="استماع للعبارة">🔊</button>
+          ${inReview
+            ? `<span class="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-extrabold inline-flex items-center justify-center shrink-0">✓ في المراجعة</span>`
+            : `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-phrase-idx="${idx}" onclick="addDlgPhraseFromBtn(this)" class="min-h-[40px] px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold inline-flex items-center justify-center shrink-0">+ أضف</button>`}
+        </div>
       </div>
-    `).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد عبارات إضافية.</div>`}</div>`;
+    `;
+    }).join('') || `<div class="p-4 text-center text-xs text-slate-400">لا توجد عبارات إضافية.</div>`}</div>`;
   } else if (activeDialogueTab === 'focus') {
     body = `<div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-sm leading-relaxed font-semibold">${escapeHtml(d.languageFocus || 'لا توجد ملاحظة تركيز لغوي.')}</div>`;
   }
@@ -1130,4 +1148,49 @@ function addDialogueWordToVocab(dlgId, wordIdx) {
   });
   persistItems();
   showToast('تمت إضافة الكلمة إلى قسم الكلمات ✓');
+}
+
+function addDialoguePhraseToReview(dlgId, phraseIdx) {
+  const d = (items.dialogues || []).find(x => x.id === dlgId);
+  const ph = d?.phrases?.[phraseIdx];
+  if (!ph || !String(ph.en || '').trim()) return;
+  const key = normalizeEnKey(ph.en);
+  const existing = (items.sentences || []).find(x => normalizeEnKey(x.en) === key);
+  if (existing) {
+    if (!isCardNew(existing)) {
+      showToast('العبارة مضافة للمراجعة مسبقاً ✓');
+      return;
+    }
+    if (typeof markCardStudied === 'function') {
+      markCardStudied('sentences', existing.id);
+    }
+    return;
+  }
+  const nowTs = Date.now();
+  const newId = 's_ph_' + nowTs + '_' + phraseIdx;
+  const newCard = {
+    id: newId,
+    en: String(ph.en || '').trim(),
+    msa: String(ph.msa || '').trim(),
+    iraqi: String(ph.iraqi || '').trim(),
+    level: String(d.level || '').trim(),
+    group: d.group || 'محادثات',
+    topic: d.topic || d.arabicTitle || 'محادثات',
+    note: `من محادثة: ${d.title}`,
+    favorite: false,
+    status: 'new',
+    inReview: false,
+    updatedAt: nowTs
+  };
+  if (!Array.isArray(items.sentences)) items.sentences = [];
+  items.sentences.unshift(newCard);
+  if (typeof markCardStudied === 'function') {
+    markCardStudied('sentences', newId);
+  } else {
+    newCard.status = 'review';
+    newCard.inReview = true;
+    persistItems();
+    render();
+    showToast('تمت إضافة العبارة إلى المراجعة ✓');
+  }
 }
