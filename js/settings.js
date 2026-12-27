@@ -661,7 +661,7 @@ function renderSettings() {
   const hasSwWaiting = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
   const audioBadge = settings.dialect === 'en-GB' ? 'UK' : 'US';
   const themeBadge = settings.theme === 'light' ? 'فاتح' : 'داكن';
-  const aboutBadge = hasSwWaiting ? 'تحديث' : APP_VERSION;
+  const aboutBadge = hasSwWaiting ? 'تحديث' : APP_DISPLAY_VERSION;
   const activePresetObj = LEARNING_PRESETS.find(p => p.key === getActiveLearningPresetKey());
   const learningBadge = activePresetObj ? activePresetObj.label : 'مخصّص';
 

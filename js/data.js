@@ -3,6 +3,8 @@
  *************************************************************************/
 const APP_NAME = 'قبس';
 const APP_VERSION = 'v1.9.1';
+const APP_BUILD = 'v65';
+const APP_DISPLAY_VERSION = `${APP_VERSION} (${APP_BUILD})`;
 const PAGE_SIZE = 25;
 
 // Optional Supabase Cloud Sync (Email OTP — 6 digits).

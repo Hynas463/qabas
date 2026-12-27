@@ -3635,7 +3635,9 @@ function updateAboutUpdateControlsDom() {
 
 function renderAppVersionAndNotesCards() {
   const cat = (updatesState.catalog && typeof updatesState.catalog === 'object') ? updatesState.catalog : null;
-  const remoteVer = cat?.appVersion ? `v${normalizeVerStr(cat.appVersion)}` : '';
+  const remoteVer = cat?.appVersion
+    ? `v${normalizeVerStr(cat.appVersion)}${cat?.appBuild ? ` (${String(cat.appBuild).trim()})` : ''}`
+    : '';
   const hasRemoteNewer = !!(cat?.appVersion && compareVersions(cat.appVersion, APP_VERSION) > 0);
   const hasWaitingSw = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
   const hasUpdate = hasWaitingSw || hasRemoteNewer;
@@ -3654,7 +3656,7 @@ function renderAppVersionAndNotesCards() {
         <div class="space-y-0.5">
           <div class="font-extrabold text-sm">🚀 حالة إصدار التطبيق</div>
           <div class="text-xs text-slate-500 dark:text-[#94a3b8]">
-            الإصدار الحالي: <span id="aboutAppVersionTap" onclick="handleDevVersionTap()" class="en-text font-extrabold text-teal-600 dark:text-teal-400 cursor-pointer select-none">${escapeHtml(APP_VERSION)}</span>
+            الإصدار الحالي: <span id="aboutAppVersionTap" onclick="handleDevVersionTap()" class="en-text font-extrabold text-teal-600 dark:text-teal-400 cursor-pointer select-none">${escapeHtml(APP_DISPLAY_VERSION)}</span>
             ${remoteVer ? ` • أحدث إصدار متاح: <span class="en-text font-extrabold ${hasRemoteNewer ? 'text-amber-500' : 'text-emerald-500'}">${escapeHtml(remoteVer)}</span>` : ''}
           </div>
         </div>
@@ -3679,7 +3681,7 @@ function renderAppVersionAndNotesCards() {
     <section class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <h2 class="font-extrabold text-sm">📋 ما الجديد؟</h2>
-        <span class="en-text text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8]">${escapeHtml(remoteVer || APP_VERSION)}</span>
+        <span class="en-text text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1c2840] text-slate-500 dark:text-[#94a3b8]">${escapeHtml(remoteVer || APP_DISPLAY_VERSION)}</span>
       </div>
       <ul class="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
         ${notes.map(note => `
