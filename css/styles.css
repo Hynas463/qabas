@@ -1,11 +1,37 @@
 /* Qabas custom styles (extracted from v1.1.5) */
 :root {
   color-scheme: dark;
+  --bg: #0b1220;
+  --surface: #131c2e;
+  --surface-2: #1c2840;
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+  --border: #24324a;
+  --accent: #14b8a6;
+  --accent-contrast: #020617;
+  --danger: #ef4444;
+  --danger-contrast: #ffffff;
+  --success: #10b981;
+  --warn: #f59e0b;
   --qabas-dur-micro: 120ms;
   --qabas-dur-view: 220ms;
   --qabas-ease-out: ease-out;
 }
-html:not(.dark) { color-scheme: light; }
+html:not(.dark) {
+  color-scheme: light;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --border: #e2e8f0;
+  --accent: #14b8a6;
+  --accent-contrast: #020617;
+  --danger: #dc2626;
+  --danger-contrast: #ffffff;
+  --success: #059669;
+  --warn: #d97706;
+}
 .hidden { display: none !important; }
 
 /* Smooth opacity-only Splash Screen (zero scale/zoom, zero flash) */
@@ -18,16 +44,12 @@ html:not(.dark) { color-scheme: light; }
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background-color: #0b1220;
-  color: #f8fafc;
+  background-color: var(--bg);
+  color: var(--text);
   opacity: 1;
   transform: none;
   transition: opacity var(--qabas-dur-view) var(--qabas-ease-out);
   will-change: opacity;
-}
-html:not(.dark) #appSplash {
-  background-color: #f8fafc;
-  color: #0f172a;
 }
 #appSplash.splash-hide {
   opacity: 0;
@@ -1566,6 +1588,185 @@ html {
 .min-h-\[96px\] { min-height: 96px; }
 .min-w-\[40px\] { min-width: 40px; }
 .min-w-\[42px\] { min-width: 42px; }
+
+/* v68: Preset Reading Themes ([data-theme]) with full Dark/Light compatibility */
+html[data-theme="sepia"]:not(.dark) {
+  --bg: #f6f0e4;
+  --surface: #fdfaf3;
+  --surface-2: #ede4d3;
+  --text: #2c2219;
+  --text-muted: #665645;
+  --border: #dfd3be;
+  --accent: #b45309;
+  --accent-contrast: #ffffff;
+  --danger: #c81e1e;
+  --danger-contrast: #ffffff;
+}
+html.dark[data-theme="sepia"] {
+  --bg: #1c1712;
+  --surface: #251f18;
+  --surface-2: #322920;
+  --text: #f5ede0;
+  --text-muted: #bfb09a;
+  --border: #43372b;
+  --accent: #d97706;
+  --accent-contrast: #120d08;
+  --danger: #ef4444;
+  --danger-contrast: #ffffff;
+}
+
+html.dark[data-theme="emerald"] {
+  --bg: #071915;
+  --surface: #0d2620;
+  --surface-2: #14362d;
+  --text: #ecfdf5;
+  --text-muted: #93bfb2;
+  --border: #1e473c;
+  --accent: #10b981;
+  --accent-contrast: #022c22;
+  --danger: #ef4444;
+  --danger-contrast: #ffffff;
+}
+html[data-theme="emerald"]:not(.dark) {
+  --bg: #eef7f3;
+  --surface: #ffffff;
+  --surface-2: #dfeee7;
+  --text: #0f2922;
+  --text-muted: #3d6358;
+  --border: #c5ded3;
+  --accent: #047857;
+  --accent-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-contrast: #ffffff;
+}
+
+html.dark[data-theme="midnight"] {
+  --bg: #0f172a;
+  --surface: #172236;
+  --surface-2: #21304a;
+  --text: #f1f5f9;
+  --text-muted: #9eb0c9;
+  --border: #2c3f5e;
+  --accent: #38bdf8;
+  --accent-contrast: #082f49;
+  --danger: #f87171;
+  --danger-contrast: #1c0505;
+}
+html[data-theme="midnight"]:not(.dark) {
+  --bg: #eff4fb;
+  --surface: #ffffff;
+  --surface-2: #e2ebf7;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --border: #cbd8ea;
+  --accent: #0369a1;
+  --accent-contrast: #ffffff;
+  --danger: #dc2626;
+  --danger-contrast: #ffffff;
+}
+
+/* Apply unified tokens across app shell & cards when a preset reading theme is active */
+html[data-theme]:not([data-theme="default"]) body {
+  background-color: var(--bg) !important;
+  color: var(--text) !important;
+}
+html[data-theme]:not([data-theme="default"]) .app-splash-badge {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+}
+html[data-theme]:not([data-theme="default"]) #topHeader,
+html[data-theme]:not([data-theme="default"]) #bottomNav {
+  background-color: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+html.dark[data-theme]:not([data-theme="default"]) #topHeader,
+html.dark[data-theme]:not([data-theme="default"]) #bottomNav {
+  background-color: var(--bg) !important;
+}
+html[data-theme]:not([data-theme="default"]) .bg-slate-50,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#0b1220\] {
+  background-color: var(--bg) !important;
+}
+html[data-theme]:not([data-theme="default"]) .bg-white,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#131c2e\],
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#0f172a\] {
+  background-color: var(--surface) !important;
+}
+html[data-theme]:not([data-theme="default"]) .bg-slate-100,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#1c2840\] {
+  background-color: var(--surface-2) !important;
+}
+html[data-theme]:not([data-theme="default"]) #toastBox {
+  background-color: var(--surface-2) !important;
+  color: var(--text) !important;
+  border-color: var(--accent) !important;
+}
+html[data-theme]:not([data-theme="default"]) .border-slate-200,
+html[data-theme]:not([data-theme="default"]) .border-slate-100,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:border-\[\#24324a\],
+html[data-theme]:not([data-theme="default"]) .divide-slate-100 > * + *,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:divide-\[\#24324a\] > * + * {
+  border-color: var(--border) !important;
+}
+html[data-theme]:not([data-theme="default"]) .text-slate-900,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-\[\#f8fafc\] {
+  color: var(--text) !important;
+}
+html[data-theme]:not([data-theme="default"]) .text-slate-500,
+html[data-theme]:not([data-theme="default"]) .text-slate-400,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-\[\#94a3b8\] {
+  color: var(--text-muted) !important;
+}
+html[data-theme]:not([data-theme="default"]) .bg-teal-500,
+html[data-theme]:not([data-theme="default"]) .bg-teal-500.text-slate-950,
+html[data-theme]:not([data-theme="default"]) .qabas-preset-btn.is-active {
+  background-color: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+}
+
+/* Theme preset cards in Settings -> Appearance */
+.qabas-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+.qabas-theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.9rem;
+  border: 1.5px solid var(--border);
+  background-color: var(--surface-2);
+  color: var(--text);
+  text-align: right;
+  transition: border-color var(--qabas-dur-micro) var(--qabas-ease-out), transform var(--qabas-dur-micro) var(--qabas-ease-out);
+}
+.qabas-theme-card:active {
+  transform: scale(0.98);
+}
+.qabas-theme-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.qabas-theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.qabas-theme-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
 
 
 

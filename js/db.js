@@ -2227,7 +2227,8 @@ const CLOUD_LEARNING_SETTING_KEYS = [
   'dailyGoal',
   'showPronAr',
   'showIraqi',
-  'cefrLevels'
+  'cefrLevels',
+  'colorTheme'
 ];
 
 function readSyncLocalJson(key, fallbackVal) {
@@ -2311,6 +2312,14 @@ function extractSafeLearningSettings(src) {
           });
           out[key] = (seen.size === 0 || seen.size >= allowed.length) ? [] : allowed.filter(lv => seen.has(lv));
         }
+      }
+      return;
+    }
+    if (key === 'colorTheme') {
+      if (typeof val === 'string') {
+        out[key] = typeof normalizeColorTheme === 'function'
+          ? normalizeColorTheme(val)
+          : (['default', 'sepia', 'emerald', 'midnight'].includes(val) ? val : 'default');
       }
       return;
     }
@@ -2565,7 +2574,10 @@ function mergeSyncResponseIntoLocal(serverData) {
         lsChanged = true;
       }
     });
-    if (lsChanged && typeof persistSettings === 'function') persistSettings();
+    if (lsChanged) {
+      if (typeof persistSettings === 'function') persistSettings();
+      if (typeof applyTheme === 'function') applyTheme();
+    }
   }
 
   persistItems();

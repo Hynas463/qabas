@@ -20,10 +20,16 @@
     try {
       var _qs = JSON.parse(localStorage.getItem('qabas_settings_v3') || '{}');
       var _isLight = _qs && _qs.theme === 'light';
+      var _ctRaw = _qs && typeof _qs.colorTheme === 'string' ? _qs.colorTheme : 'default';
+      var _ct = (_ctRaw === 'sepia' || _ctRaw === 'emerald' || _ctRaw === 'midnight') ? _ctRaw : 'default';
       if (_isLight) document.documentElement.classList.remove('dark');
       else document.documentElement.classList.add('dark');
+      document.documentElement.setAttribute('data-theme', _ct);
       var _mt = document.querySelector('meta[name="theme-color"]');
-      if (_mt) _mt.setAttribute('content', _isLight ? '#ffffff' : '#0b1220');
+      var _tcMap = _isLight
+        ? { default: '#ffffff', sepia: '#f6f0e4', emerald: '#eef7f3', midnight: '#eff4fb' }
+        : { default: '#0b1220', sepia: '#1c1712', emerald: '#071915', midnight: '#0f172a' };
+      if (_mt) _mt.setAttribute('content', _tcMap[_ct] || (_isLight ? '#ffffff' : '#0b1220'));
     } catch (e) {}
   </script>
   <!-- Google Fonts: Cairo & Inter -->

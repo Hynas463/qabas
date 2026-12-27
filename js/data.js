@@ -3,7 +3,7 @@
  *************************************************************************/
 const APP_NAME = 'قبس';
 const APP_VERSION = 'v1.9.1';
-const APP_BUILD = 'v65';
+const APP_BUILD = 'v68';
 const APP_DISPLAY_VERSION = `${APP_VERSION} (${APP_BUILD})`;
 const PAGE_SIZE = 25;
 
@@ -662,8 +662,16 @@ function normalizeCefrLevels(val) {
   return CEFR_LEVELS.filter(lv => allowed.has(lv));
 }
 
+const COLOR_THEMES = ['default', 'sepia', 'emerald', 'midnight'];
+
+function normalizeColorTheme(val) {
+  const s = String(val || '').trim().toLowerCase();
+  return COLOR_THEMES.includes(s) ? s : 'default';
+}
+
 const DEFAULT_SETTINGS = {
   theme: 'dark',
+  colorTheme: 'default',
   dialect: 'en-US',
   geminiModel: 'gemini-2.5-flash-preview-tts',
   fontSize: 'normal',
@@ -691,6 +699,7 @@ const DEFAULT_SETTINGS = {
 let settings = Object.assign({}, DEFAULT_SETTINGS, safeJsonGet(LS_KEYS.settings, {}));
 if ('dailyNewCap' in settings) delete settings.dailyNewCap;
 settings.cefrLevels = normalizeCefrLevels(settings.cefrLevels);
+settings.colorTheme = normalizeColorTheme(settings.colorTheme);
 
 function getActiveCefrLevels() {
   return normalizeCefrLevels(settings && settings.cefrLevels);

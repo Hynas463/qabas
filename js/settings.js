@@ -506,6 +506,13 @@ function renderSettings() {
   }
 
   if (settingsSubPage === 'appearance') {
+    const activeColorTheme = (typeof normalizeColorTheme === 'function') ? normalizeColorTheme(settings.colorTheme) : 'default';
+    const themePresets = [
+      { key: 'default', label: 'قبس الافتراضي', desc: 'الكحلي والفيروزي القياسي', swatches: ['#0b1220', '#131c2e', '#14b8a6'] },
+      { key: 'sepia', label: 'ورقي دافئ', desc: 'مريح للقراءة الطويلة', swatches: ['#f6f0e4', '#fdfaf3', '#b45309'] },
+      { key: 'emerald', label: 'واحة زمردي', desc: 'أخضر هادئ ومريح للعين', swatches: ['#071915', '#0d2620', '#10b981'] },
+      { key: 'midnight', label: 'ليلي أزرق', desc: 'بديل داكن أنعم للقراءة', swatches: ['#0f172a', '#172236', '#38bdf8'] }
+    ];
     return `
       <div class="space-y-4 animate-fade">
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-4 text-xs font-bold">
@@ -513,15 +520,37 @@ function renderSettings() {
           <div class="flex items-center justify-between">
             <span>وضع المظهر</span>
             <div class="flex gap-1.5">
-              <button type="button" onclick="if(settings.theme==='light') toggleTheme(); else render();" aria-pressed="${settings.theme!=='light'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.theme!=='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الداكن 🌙</button>
-              <button type="button" onclick="if(settings.theme!=='light') toggleTheme(); else render();" aria-pressed="${settings.theme==='light'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.theme==='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الفاتح ☀️</button>
+              <button type="button" onclick="if(settings.theme==='light') toggleTheme(); else render();" aria-pressed="${settings.theme!=='light'?'true':'false'}" class="px-3.5 py-2 rounded-xl min-h-[40px] ${settings.theme!=='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الداكن 🌙</button>
+              <button type="button" onclick="if(settings.theme!=='light') toggleTheme(); else render();" aria-pressed="${settings.theme==='light'?'true':'false'}" class="px-3.5 py-2 rounded-xl min-h-[40px] ${settings.theme==='light'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">الفاتح ☀️</button>
+            </div>
+          </div>
+          <div class="pt-3 border-t border-slate-100 dark:border-[#24324a] space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span>الثيم اللوني للقراءة</span>
+              <span class="text-[11px] font-semibold text-slate-500 dark:text-[#94a3b8]">4 ثيمات جاهزة</span>
+            </div>
+            <div class="qabas-theme-grid" role="group" aria-label="الثيم اللوني للقراءة">
+              ${themePresets.map(t => {
+                const active = activeColorTheme === t.key;
+                return `
+                  <button type="button" onclick="setColorTheme('${t.key}')" aria-pressed="${active ? 'true' : 'false'}" class="qabas-theme-card">
+                    <div class="w-full flex items-center justify-between gap-2">
+                      <span class="font-extrabold text-xs">${escapeHtml(t.label)}</span>
+                      <span class="qabas-theme-swatches" aria-hidden="true">
+                        ${t.swatches.map(c => `<span class="qabas-theme-swatch" style="background-color:${c}"></span>`).join('')}
+                      </span>
+                    </div>
+                    <span class="text-[11px] font-medium text-slate-500 dark:text-[#94a3b8]">${escapeHtml(t.desc)}</span>
+                  </button>
+                `;
+              }).join('')}
             </div>
           </div>
           <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#24324a]">
             <span>حجم الخط الإنجليزي</span>
             <div class="flex gap-1.5">
-              <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" aria-pressed="${settings.fontSize==='normal'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
-              <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" aria-pressed="${settings.fontSize==='large'?'true':'false'}" class="px-3.5 py-2 rounded-xl ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
+              <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" aria-pressed="${settings.fontSize==='normal'?'true':'false'}" class="px-3.5 py-2 rounded-xl min-h-[40px] ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
+              <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" aria-pressed="${settings.fontSize==='large'?'true':'false'}" class="px-3.5 py-2 rounded-xl min-h-[40px] ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
             </div>
           </div>
         </div>
@@ -660,7 +689,9 @@ function renderSettings() {
   // Simplified 4-Row Phone-Style Settings List
   const hasSwWaiting = !!(swWaitingWorker || (swRegistrationRef && swRegistrationRef.waiting));
   const audioBadge = settings.dialect === 'en-GB' ? 'UK' : 'US';
-  const themeBadge = settings.theme === 'light' ? 'فاتح' : 'داكن';
+  const colorThemeLabels = { sepia: 'ورقي دافئ', emerald: 'زمردي', midnight: 'ليلي أزرق' };
+  const activeCt = (typeof normalizeColorTheme === 'function') ? normalizeColorTheme(settings.colorTheme) : 'default';
+  const themeBadge = colorThemeLabels[activeCt] || (settings.theme === 'light' ? 'فاتح' : 'داكن');
   const aboutBadge = hasSwWaiting ? 'تحديث' : APP_DISPLAY_VERSION;
   const activePresetObj = LEARNING_PRESETS.find(p => p.key === getActiveLearningPresetKey());
   const learningBadge = activePresetObj ? activePresetObj.label : 'مخصّص';

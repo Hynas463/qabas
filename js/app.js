@@ -1472,9 +1472,15 @@ function renderAccountView() {
 
 function applyTheme() {
   const isDark = settings.theme !== 'light';
+  const ct = (typeof normalizeColorTheme === 'function') ? normalizeColorTheme(settings.colorTheme) : 'default';
+  settings.colorTheme = ct;
   document.documentElement.classList.toggle('dark', isDark);
+  document.documentElement.setAttribute('data-theme', ct);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0b1220' : '#ffffff');
+  const tcMap = isDark
+    ? { default: '#0b1220', sepia: '#1c1712', emerald: '#071915', midnight: '#0f172a' }
+    : { default: '#ffffff', sepia: '#f6f0e4', emerald: '#eef7f3', midnight: '#eff4fb' };
+  if (metaTheme) metaTheme.setAttribute('content', tcMap[ct] || (isDark ? '#0b1220' : '#ffffff'));
   const lbl = document.getElementById('drawerThemeLabel');
   const ico = document.getElementById('drawerThemeIcon');
   if (lbl) lbl.textContent = isDark ? 'تبديل إلى الوضع الفاتح' : 'تبديل إلى الوضع الداكن';
@@ -1484,7 +1490,24 @@ function toggleTheme() {
   settings.theme = settings.theme === 'light' ? 'dark' : 'light';
   persistSettings();
   applyTheme();
+  if (typeof render === 'function' && currentView === 'settings') render();
   showToast(settings.theme === 'light' ? 'تم تفعيل الوضع الفاتح ☀️' : 'تم تفعيل الوضع الداكن 🌙');
+}
+function setColorTheme(themeKey) {
+  const next = (typeof normalizeColorTheme === 'function') ? normalizeColorTheme(themeKey) : 'default';
+  settings.colorTheme = next;
+  if (next === 'sepia') settings.theme = 'light';
+  else if (next === 'midnight') settings.theme = 'dark';
+  persistSettings();
+  applyTheme();
+  if (typeof render === 'function') render();
+  const labels = {
+    default: 'قبس الافتراضي',
+    sepia: 'ورقي دافئ',
+    emerald: 'واحة زمردي',
+    midnight: 'ليلي أزرق'
+  };
+  showToast(`تم تفعيل مظهر: ${labels[next] || labels.default} 🎨`);
 }
 
 function updateOnlinePill() {
