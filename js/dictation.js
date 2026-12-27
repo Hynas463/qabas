@@ -493,6 +493,8 @@ function renderDictationTab() {
     startDictationSession(dictState.filter, dictState.level, false);
   }
 
+  const practiceSwitcherHtml = typeof renderPracticeModeSwitcher === 'function' ? renderPracticeModeSwitcher() : '';
+
   const controlsHtml = `
     <div class="dict-controls-row no-scrollbar p-2.5 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a]">
       <div id="dictScopeToggle" class="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] text-[11px] font-extrabold shrink-0">
@@ -517,6 +519,7 @@ function renderDictationTab() {
   if (poolCount === 0) {
     return `
       <div class="space-y-4 animate-fade">
+        ${practiceSwitcherHtml}
         ${controlsHtml}
         <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
           <div class="text-3xl">✍️</div>
@@ -534,6 +537,7 @@ function renderDictationTab() {
   if (dictState.idx >= dictState.queue.length) {
     return `
       <div class="space-y-4 animate-fade">
+        ${practiceSwitcherHtml}
         ${controlsHtml}
         <div class="p-8 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] text-center space-y-3">
           <div class="text-3xl">🏆</div>
@@ -547,7 +551,7 @@ function renderDictationTab() {
 
   const entry = dictState.queue[dictState.idx];
   const item = findDictCard(entry.sec, entry.cardId);
-  if (!item) return `<div class="space-y-4">${controlsHtml}</div>`;
+  if (!item) return `<div class="space-y-4">${practiceSwitcherHtml}${controlsHtml}</div>`;
   if (dictState.level === 'easy' && !entry.puzzle) {
     entry.puzzle = buildEasyPuzzle(entry.sec, item);
   }
@@ -640,6 +644,7 @@ function renderDictationTab() {
   return `
     <div class="space-y-3.5 animate-fade">
       <div id="inlineAudioNoticeSlot"></div>
+      ${practiceSwitcherHtml}
       ${controlsHtml}
 
       <div class="flex items-center justify-between text-xs font-bold px-1">

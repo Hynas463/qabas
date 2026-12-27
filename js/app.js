@@ -1778,20 +1778,25 @@ function render() {
   if (currentView === 'globalReview' && reviewSessionActive) {
     if (tryUpdateReviewInPlace()) { updateCacheDotsOnly(); return; }
   }
-  if (currentView === 'dictation') {
+  const isMatchMode = (typeof getPracticeSubMode === 'function' && getPracticeSubMode() === 'match');
+  if (currentView === 'dictation' && !isMatchMode) {
     if (tryUpdateDictationInPlace()) { updateCacheDotsOnly(); return; }
   }
   if (currentView === 'home') main.innerHTML = renderHome();
   else if (currentView === 'section') main.innerHTML = activeDialogueId ? renderDialogueDetail(activeDialogueId) : renderSection();
   else if (currentView === 'dictation') {
-    main.innerHTML = renderDictationTab();
-    const dr = main.firstElementChild;
-    if (dr) {
-      dr.setAttribute('data-dict-root', '1');
-      const curEntry = (dictState.queue && dictState.idx < dictState.queue.length) ? dictState.queue[dictState.idx] : null;
-      dr.setAttribute('data-dict-card-key', curEntry ? `${curEntry.cardId}|${dictState.idx}|${dictState.level}` : '__EMPTY__');
-      const secEl = dr.querySelector('section');
-      if (secEl) secEl.classList.add('qabas-card-stable');
+    if (isMatchMode && typeof renderMatchTab === 'function') {
+      main.innerHTML = renderMatchTab();
+    } else {
+      main.innerHTML = renderDictationTab();
+      const dr = main.firstElementChild;
+      if (dr) {
+        dr.setAttribute('data-dict-root', '1');
+        const curEntry = (dictState.queue && dictState.idx < dictState.queue.length) ? dictState.queue[dictState.idx] : null;
+        dr.setAttribute('data-dict-card-key', curEntry ? `${curEntry.cardId}|${dictState.idx}|${dictState.level}` : '__EMPTY__');
+        const secEl = dr.querySelector('section');
+        if (secEl) secEl.classList.add('qabas-card-stable');
+      }
     }
   }
   else if (currentView === 'globalReview') {

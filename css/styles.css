@@ -1995,7 +1995,176 @@ html[data-theme]:not([data-theme="default"]) .bg-rose-500 {
   word-break: break-word;
 }
 
+/* Practice Tab Switcher & Quick Word Matching (v73) */
+.qabas-practice-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+  padding: 0.25rem;
+  border-radius: 1rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
 
+.qabas-practice-tab {
+  min-height: 38px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  background-color: transparent;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
 
+.qabas-practice-tab:hover:not(.is-active) {
+  background-color: var(--surface-2);
+  color: var(--text);
+}
 
+.qabas-practice-tab:active {
+  transform: scale(0.98);
+}
 
+.qabas-practice-tab.is-active {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+  border-color: transparent;
+}
+
+.qabas-match-surface {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.qabas-match-muted {
+  color: var(--text-muted);
+}
+
+.qabas-match-accent {
+  color: var(--accent);
+}
+
+.qabas-match-primary {
+  min-height: 42px;
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: opacity 140ms ease, transform 120ms ease;
+}
+
+.qabas-match-primary:active {
+  transform: scale(0.97);
+}
+
+.qabas-match-secondary {
+  min-height: 36px;
+  background-color: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 120ms ease;
+}
+
+.qabas-match-secondary:active {
+  transform: scale(0.97);
+}
+
+.qabas-match-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.qabas-match-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.qabas-match-card {
+  position: relative;
+  min-height: 52px;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  background-color: var(--surface-2);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+  word-break: break-word;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 180ms ease, transform 120ms ease;
+}
+
+.qabas-match-card:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.qabas-match-card.is-selected {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.qabas-match-card.is-matched {
+  border-color: var(--success);
+  background-color: color-mix(in srgb, var(--success) 16%, var(--surface));
+  color: var(--success);
+  opacity: 0.62;
+  cursor: default;
+}
+
+.qabas-match-card.is-error {
+  border-color: var(--danger);
+  background-color: color-mix(in srgb, var(--danger) 18%, var(--surface-2));
+  color: var(--danger);
+  animation: qabasMatchErrorFlash 360ms ease;
+}
+
+.qabas-match-en {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-weight: 800;
+}
+
+.qabas-match-ar {
+  font-weight: 700;
+}
+
+.qabas-match-check {
+  position: absolute;
+  top: 0.3rem;
+  inset-inline-end: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: var(--success);
+}
+
+@keyframes qabasMatchErrorFlash {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}

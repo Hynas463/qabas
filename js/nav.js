@@ -368,6 +368,7 @@ function applyNavEntry(entry) {
   } else if (view === 'dictation') {
     settingsSubPage = null;
     returnToSettings = false;
+    if (typeof resetPracticeSubModeToDefault === 'function') resetPracticeSubModeToDefault();
     if (!dictState.initialized) startDictationSession(dictState.filter, dictState.level, false);
   } else {
     settingsSubPage = null;
@@ -556,6 +557,7 @@ function navigate(view, param = null, fromHistory = false) {
     reviewIdx = 0;
     reviewFlipped = false;
   } else if (view === 'dictation') {
+    if (typeof resetPracticeSubModeToDefault === 'function') resetPracticeSubModeToDefault();
     if (!dictState.initialized) startDictationSession(dictState.filter, dictState.level, false);
   }
   if (!fromHistory) {
@@ -577,7 +579,7 @@ function updateHeaderAndNav() {
     if (currentView === 'home') titleEl.textContent = APP_NAME;
     else if (currentView === 'section') {
       titleEl.textContent = activeDialogueId ? 'تفاصيل المحادثة' : (SECTION_META[currentSection]?.label || APP_NAME);
-    } else if (currentView === 'dictation') titleEl.textContent = 'الإملاء';
+    } else if (currentView === 'dictation') titleEl.textContent = 'تدرّب';
     else if (currentView === 'archive') titleEl.textContent = 'الأرشيف والاستيراد';
     else if (currentView === 'settings') titleEl.textContent = getSettingsHeaderTitle();
     else if (currentView === 'offline') titleEl.textContent = 'التخزين بدون إنترنت';
@@ -599,7 +601,7 @@ function updateHeaderAndNav() {
         <div class="h-16 max-w-3xl mx-auto grid grid-cols-3 text-xs font-bold">
           <button id="navBtnStudy" onclick="returnToSettings=false; settingsSubPage=null; navigate('home')" class="flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>📖</span><span>دراسة</span></button>
           <button id="navBtnReview" onclick="returnToSettings=false; settingsSubPage=null; navigate('globalReview')" class="relative flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>🧠</span><span>مراجعة</span><span id="navReviewDueBadge" dir="ltr" class="en-text hidden absolute top-1.5 left-1/2 translate-x-3.5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] leading-tight">0</span></button>
-          <button id="navBtnDictation" onclick="returnToSettings=false; settingsSubPage=null; navigate('dictation')" class="flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>✍️</span><span>إملاء</span></button>
+          <button id="navBtnDictation" onclick="returnToSettings=false; settingsSubPage=null; navigate('dictation')" class="flex flex-col items-center justify-center gap-0.5 active:scale-95 transition text-slate-500 dark:text-[#94a3b8]"><span>✍️</span><span>تدرّب</span></button>
         </div>
       `;
       navBtnStudy = document.getElementById('navBtnStudy');
