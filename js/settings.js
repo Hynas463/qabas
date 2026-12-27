@@ -249,10 +249,10 @@ function renderLearningSettingsSubPage() {
           <span id="cefrActiveSummaryBadge" dir="ltr" class="en-text px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/15 text-teal-600 dark:text-teal-400">${escapeHtml(cefrLabel)}</span>
         </div>
         <div id="cefrFilterButtons" class="grid grid-cols-6 gap-1.5" role="group" aria-label="مستويات اللغة CEFR">
-          <button type="button" data-cefr="ALL" onclick="toggleCefrLevelFilter('ALL')" aria-pressed="${cefrAllSelected ? 'true' : 'false'}" class="py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${cefrAllSelected ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">الكل</button>
+          <button type="button" data-cefr="ALL" onclick="toggleCefrLevelFilter('ALL')" aria-pressed="${cefrAllSelected ? 'true' : 'false'}" class="min-h-[36px] py-2 px-1 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${cefrAllSelected ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">الكل</button>
           ${(typeof CEFR_LEVELS !== 'undefined' ? CEFR_LEVELS : ['A1', 'A2', 'B1', 'B2', 'C1']).map(lv => {
             const isAct = activeCefr.includes(lv);
-            return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" aria-pressed="${isAct ? 'true' : 'false'}" dir="ltr" class="en-text py-2 px-1 rounded-xl text-[11px] font-extrabold transition ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${lv}</button>`;
+            return `<button type="button" data-cefr="${lv}" onclick="toggleCefrLevelFilter('${lv}')" aria-pressed="${isAct ? 'true' : 'false'}" dir="ltr" class="en-text min-h-[36px] py-2 px-1 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${isAct ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${lv}</button>`;
           }).join('')}
         </div>
         <div class="qabas-setting-micro">يخصّ هذا الفلتر البطاقات الجديدة والمحتوى الافتراضي فقط، ولا يوقف مراجعة البطاقات المستحقة في التكرار الذكي.</div>
@@ -291,7 +291,7 @@ function renderLearningSettingsSubPage() {
           <div class="grid grid-cols-4 gap-1.5">
             ${[0.85, 0.90, 0.92, 0.95].map(v => {
               const active = Math.abs(retVal - v) < 0.005;
-              return `<button type="button" onclick="setFsrsRetention(${v})" dir="ltr" class="en-text py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${Math.round(v * 100)}%</button>`;
+              return `<button type="button" onclick="setFsrsRetention(${v})" aria-pressed="${active ? 'true' : 'false'}" dir="ltr" class="en-text min-h-[36px] py-2 px-2 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-700 dark:text-slate-200'}">${Math.round(v * 100)}%</button>`;
             }).join('')}
           </div>
         </div>
@@ -300,13 +300,13 @@ function renderLearningSettingsSubPage() {
         <div class="qabas-setting-row space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span>الهدف اليومي</span>
-            <span class="en-text text-[11px] font-extrabold text-teal-500">${goalVal}</span>
+            <span dir="ltr" class="en-text text-[11px] font-extrabold text-teal-500">${goalVal}</span>
           </div>
           <div class="qabas-setting-micro">عدد البطاقات التي تطمح لمراجعتها يومياً.</div>
           <div class="flex gap-1.5 flex-wrap">
             ${[5, 10, 20, 30, 50].map(g => {
               const active = goalVal === g;
-              return `<button type="button" onclick="setDailyGoal(${g})" class="en-text flex-1 min-w-[44px] py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${g}</button>`;
+              return `<button type="button" onclick="setDailyGoal(${g})" aria-pressed="${active ? 'true' : 'false'}" dir="ltr" class="en-text flex-1 min-w-[44px] min-h-[36px] py-2 px-2 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${g}</button>`;
             }).join('')}
           </div>
         </div>
@@ -315,13 +315,13 @@ function renderLearningSettingsSubPage() {
         <div class="qabas-setting-row space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span>الحد الأقصى للمراجعة اليومية</span>
-            <span class="en-text text-[11px] font-extrabold text-teal-500">${capVal}</span>
+            <span dir="ltr" class="en-text text-[11px] font-extrabold text-teal-500">${capVal}</span>
           </div>
           <div class="qabas-setting-micro">سقف بطاقات الجلسة الواحدة لمنع التراكم والإرهاق.</div>
           <div class="flex gap-1.5 flex-wrap">
             ${[20, 40, 60, 100].map(c => {
               const active = capVal === c;
-              return `<button type="button" onclick="setDailyReviewCap(${c})" class="en-text flex-1 min-w-[52px] py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${c}</button>`;
+              return `<button type="button" onclick="setDailyReviewCap(${c})" aria-pressed="${active ? 'true' : 'false'}" dir="ltr" class="en-text flex-1 min-w-[52px] min-h-[36px] py-2 px-2 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${active ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${c}</button>`;
             }).join('')}
           </div>
         </div>
@@ -332,7 +332,7 @@ function renderLearningSettingsSubPage() {
             <div>إدراج القواعد في المراجعة</div>
             <div class="qabas-setting-micro">يضيف دروس القواعد المستحقة مع بطاقاتك اليومية تلقائياً.</div>
           </div>
-          <button type="button" id="btnLearnToggleGrammar" onclick="toggleIncludeGrammarInReview()" aria-pressed="${grammarOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${grammarOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${grammarOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+          <button type="button" id="btnLearnToggleGrammar" onclick="toggleIncludeGrammarInReview()" aria-pressed="${grammarOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${grammarOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${grammarOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
 
         <!-- المزج الذكي (smartInterleaving) -->
@@ -341,7 +341,7 @@ function renderLearningSettingsSubPage() {
             <div>المزج الذكي</div>
             <div class="qabas-setting-micro">يخلط الأقسام والفئات داخل الجلسة لمنع تكرار بطاقات متشابهة متتالية.</div>
           </div>
-          <button type="button" id="btnLearnToggleInterleaving" onclick="toggleSmartInterleaving()" aria-pressed="${interleaveOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${interleaveOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${interleaveOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+          <button type="button" id="btnLearnToggleInterleaving" onclick="toggleSmartInterleaving()" aria-pressed="${interleaveOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${interleaveOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${interleaveOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
       </section>
 
@@ -353,9 +353,9 @@ function renderLearningSettingsSubPage() {
         <div class="qabas-setting-row flex items-center justify-between gap-3">
           <div class="space-y-0.5 min-w-0">
             <div>الاستماع أولاً</div>
-            <div class="qabas-setting-micro">يخفي النص الإنجليزي قبل الكشف لتعتمد على أذنك أولاً (يعمل في اتجاه EN ← AR فقط).</div>
+            <div class="qabas-setting-micro">يخفي النص الإنجليزي قبل الكشف لتعتمد على أذنك أولاً (يعمل في اتجاه <span dir="ltr" class="en-text">EN → AR</span> فقط).</div>
           </div>
-          <button type="button" id="btnLearnToggleAudioFirst" onclick="toggleAudioFirstReview()" aria-pressed="${audioFirstOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${audioFirstOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${audioFirstOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+          <button type="button" id="btnLearnToggleAudioFirst" onclick="toggleAudioFirstReview()" aria-pressed="${audioFirstOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${audioFirstOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${audioFirstOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
 
         <!-- الكلمات داخل جمل (contextualCloze) -->
@@ -365,7 +365,7 @@ function renderLearningSettingsSubPage() {
               <div>الكلمات داخل جمل</div>
               <div class="qabas-setting-micro">يعرض الكلمة داخل جملة من أرشيفك مع فراغ لتثبيت معناها بالسياق.</div>
             </div>
-            <button type="button" id="btnLearnToggleCloze" onclick="toggleContextualCloze()" aria-pressed="${clozeOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${clozeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${clozeOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+            <button type="button" id="btnLearnToggleCloze" onclick="toggleContextualCloze()" aria-pressed="${clozeOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${clozeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${clozeOn ? 'مفعّل ✓' : 'مطفأ'}</button>
           </div>
           ${audioFirstOn ? `<div class="qabas-setting-note">ملاحظة: عند تفعيل الاستماع أولاً، يُخفى نص الجملة أيضاً حتى تكشف الإجابة.</div>` : ''}
         </div>
@@ -376,7 +376,7 @@ function renderLearningSettingsSubPage() {
             <div>عيادة البطاقات الصعبة</div>
             <div class="qabas-setting-micro">تفتح مساعداً للبطاقات التي تنساها كثيراً لتسجيل رابط ذهني أو مقارنتها ببطاقة مشابهة.</div>
           </div>
-          <button type="button" id="btnLearnToggleLeeches" onclick="toggleLeechesClinic()" aria-pressed="${leechesOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${leechesOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${leechesOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+          <button type="button" id="btnLearnToggleLeeches" onclick="toggleLeechesClinic()" aria-pressed="${leechesOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${leechesOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${leechesOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
       </section>
 
@@ -390,7 +390,7 @@ function renderLearningSettingsSubPage() {
             <div>إظهار النطق المعرّب</div>
             <div class="qabas-setting-micro">يعرض تقريباً عربياً لنطق الكلمات والجمل لمساعدة المبتدئين.</div>
           </div>
-          <button type="button" id="btnToggleShowPronAr" onclick="toggleShowPronAr()" aria-pressed="${pronOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${pronOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${pronOn ? 'مفعّل ✓' : 'مخفي'}</button>
+          <button type="button" id="btnToggleShowPronAr" onclick="toggleShowPronAr()" aria-pressed="${pronOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${pronOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${pronOn ? 'مفعّل ✓' : 'مخفي'}</button>
         </div>
 
         <!-- إظهار اللهجة العراقية (showIraqi) -->
@@ -399,7 +399,7 @@ function renderLearningSettingsSubPage() {
             <div>إظهار اللهجة العراقية (العامية)</div>
             <div class="qabas-setting-micro">يعرض الترجمة باللهجة العراقية بجانب الفصحى في بطاقات الدراسة والمراجعة.</div>
           </div>
-          <button type="button" id="btnToggleShowIraqi" onclick="toggleShowIraqi()" aria-pressed="${iraqiOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${iraqiOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${iraqiOn ? 'مفعّل ✓' : 'مخفي'}</button>
+          <button type="button" id="btnToggleShowIraqi" onclick="toggleShowIraqi()" aria-pressed="${iraqiOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${iraqiOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${iraqiOn ? 'مفعّل ✓' : 'مخفي'}</button>
         </div>
 
         <!-- تجاهل علامات الترقيم في الإملاء (dictationIgnorePunctuation) -->
@@ -408,7 +408,7 @@ function renderLearningSettingsSubPage() {
             <div>تجاهل علامات الترقيم في الإملاء</div>
             <div class="qabas-setting-micro">يقبل إجابتك في الإملاء حتى لو نسيت النقطة أو الفاصلة.</div>
           </div>
-          <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" aria-pressed="${punctOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${punctOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${punctOn ? 'مفعّل ✓' : 'صارم'}</button>
+          <button type="button" id="btnToggleDictationPunct" onclick="toggleDictationPunctuation()" aria-pressed="${punctOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${punctOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${punctOn ? 'مفعّل ✓' : 'صارم'}</button>
         </div>
 
         <!-- تلميح المحادثات الافتراضي (dialogueHintMode) -->
@@ -416,9 +416,9 @@ function renderLearningSettingsSubPage() {
           <div>تلميح المحادثات الافتراضي</div>
           <div class="qabas-setting-micro">يتحكّم بمستوى إخفاء سطور المحادثة للتدرّب على التذكّر.</div>
           <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" onclick="setDialogueHintMode('full')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'full' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">كامل</button>
-            <button type="button" onclick="setDialogueHintMode('first_word')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'first_word' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">الكلمة الأولى</button>
-            <button type="button" onclick="setDialogueHintMode('hidden')" class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${dlgHint === 'hidden' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">مخفي</button>
+            <button type="button" onclick="setDialogueHintMode('full')" aria-pressed="${dlgHint === 'full' ? 'true' : 'false'}" class="min-h-[36px] py-2 px-2 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${dlgHint === 'full' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">كامل</button>
+            <button type="button" onclick="setDialogueHintMode('first_word')" aria-pressed="${dlgHint === 'first_word' ? 'true' : 'false'}" class="min-h-[36px] py-2 px-2 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${dlgHint === 'first_word' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">الكلمة الأولى</button>
+            <button type="button" onclick="setDialogueHintMode('hidden')" aria-pressed="${dlgHint === 'hidden' ? 'true' : 'false'}" class="min-h-[36px] py-2 px-2 rounded-xl text-[11px] font-extrabold active:scale-95 transition ${dlgHint === 'hidden' ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">مخفي</button>
           </div>
         </div>
 
@@ -428,7 +428,7 @@ function renderLearningSettingsSubPage() {
             <div>⚡ انتقال تلقائي في تمثيل الدور</div>
             <div class="qabas-setting-micro">ينتقل تلقائياً للسطر التالي عند تحقيق <span dir="ltr" class="en-text">80%</span> فأعلى في تقييم النطق.</div>
           </div>
-          <button type="button" id="btnToggleDialogueAutoAdvance" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${dlgAutoAdvOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgAutoAdvOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgAutoAdvOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+          <button type="button" id="btnToggleDialogueAutoAdvance" onclick="toggleRoleplayAutoAdvance()" aria-pressed="${dlgAutoAdvOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${dlgAutoAdvOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgAutoAdvOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
 
         <!-- بدون لمس في تمثيل الدور (dialogueHandsFree) -->
@@ -437,7 +437,7 @@ function renderLearningSettingsSubPage() {
             <div>🎙️ بدون لمس في تمثيل الدور</div>
             <div class="qabas-setting-micro">يبدأ الاستماع تلقائياً عند دورك مع مؤقّت صمت داخلي (يتطلّب دعم التعرّف الصوتي).</div>
           </div>
-          <button type="button" id="btnToggleDialogueHandsFree" onclick="toggleRoleplayHandsFree()" aria-pressed="${dlgHandsFreeOn ? 'true' : 'false'}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 transition ${dlgHandsFreeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgHandsFreeOn ? 'مفعّل ✓' : 'مطفأ'}</button>
+          <button type="button" id="btnToggleDialogueHandsFree" onclick="toggleRoleplayHandsFree()" aria-pressed="${dlgHandsFreeOn ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${dlgHandsFreeOn ? 'bg-teal-500 text-slate-950' : 'bg-slate-200 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${dlgHandsFreeOn ? 'مفعّل ✓' : 'مطفأ'}</button>
         </div>
       </section>
     </div>
@@ -477,19 +477,19 @@ function renderSettings() {
     const rateSteps = (typeof SPEECH_RATE_STEPS !== 'undefined' && Array.isArray(SPEECH_RATE_STEPS)) ? SPEECH_RATE_STEPS : [0.5, 0.75, 1, 1.25];
     return `
       <div class="space-y-4 animate-fade">
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between text-xs font-bold">
+        <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 text-xs font-bold">
           <span>اللهجة</span>
-          <div class="flex gap-1">
-            <button type="button" onclick="setAppDialect('en-US')" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-US'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">أمريكية (US)</button>
-            <button type="button" onclick="setAppDialect('en-GB')" class="px-3 py-1.5 rounded-lg ${settings.dialect==='en-GB'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">بريطانية (UK)</button>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="setAppDialect('en-US')" aria-pressed="${settings.dialect==='en-US'?'true':'false'}" class="min-h-[36px] px-3 py-1.5 rounded-xl active:scale-95 transition ${settings.dialect==='en-US'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">أمريكية <span dir="ltr" class="en-text">(US)</span></button>
+            <button type="button" onclick="setAppDialect('en-GB')" aria-pressed="${settings.dialect==='en-GB'?'true':'false'}" class="min-h-[36px] px-3 py-1.5 rounded-xl active:scale-95 transition ${settings.dialect==='en-GB'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">بريطانية <span dir="ltr" class="en-text">(UK)</span></button>
           </div>
         </div>
 
         <div class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] flex items-center justify-between gap-2 text-xs font-bold">
           <span>سرعة النطق</span>
-          <div class="flex gap-1">
+          <div class="flex gap-1.5">
             ${rateSteps.map(r => `
-              <button type="button" onclick="setSpeechRate(${r})" class="en-text px-2.5 py-1.5 rounded-lg ${speechRate===r?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">${r}x</button>
+              <button type="button" onclick="setSpeechRate(${r})" aria-pressed="${speechRate===r?'true':'false'}" dir="ltr" class="en-text min-h-[36px] min-w-[42px] px-2.5 py-1.5 rounded-xl active:scale-95 transition ${speechRate===r?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">${r}x</button>
             `).join('')}
           </div>
         </div>

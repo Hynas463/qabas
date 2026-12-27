@@ -1381,7 +1381,7 @@ function renderVoicePanelInner() {
     ${renderVoiceBlock(activeAccent, activeLabel)}
     <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-[#94a3b8]">
       <span>الأصوات المكتشفة: <b class="en-text">${webVoices.length}</b> • ${navigator.onLine ? 'متصل (أونلاين + محلي)' : 'أوفلاين (محلي فقط)'}</span>
-      <button type="button" onclick="ensureWebVoices(600).then(updateVoicePanel); showToast('تم تحديث قائمة الأصوات')" class="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1c2840] font-bold shrink-0">تحديث القائمة</button>
+      <button type="button" onclick="ensureWebVoices(600).then(updateVoicePanel); showToast('تم تحديث قائمة الأصوات')" class="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#1c2840] font-bold shrink-0 active:scale-95 transition">تحديث القائمة</button>
     </div>
     <details class="rounded-xl bg-slate-50 dark:bg-[#0b1220] border border-slate-200 dark:border-[#24324a] p-3 text-[11px] leading-relaxed">
       <summary class="font-extrabold cursor-pointer py-0.5">📘 كيف أنزّل حزمة الصوت؟</summary>

@@ -219,39 +219,29 @@ input[type="range"] { accent-color: #14b8a6; }
   gap: 10px;
   padding: 10px 12px;
   border-radius: 16px;
-  background-color: #131c2e;
-  color: #f8fafc;
-  border: 1px solid rgba(20, 184, 166, 0.4);
-  box-shadow: 0 2px 10px rgba(2, 6, 23, 0.18);
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: 0 2px 10px rgba(2, 6, 23, 0.14);
 }
 html:not(.dark) .pwa-install-banner {
-  background-color: #ffffff;
-  color: #0f172a;
-  border-color: rgba(20, 184, 166, 0.45);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 .pwa-install-sub {
-  color: #94a3b8;
-}
-html:not(.dark) .pwa-install-sub {
-  color: #64748b;
+  color: var(--text-muted);
 }
 .pwa-install-dismiss {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: #1c2840;
-  color: #94a3b8;
+  background-color: var(--surface-2);
+  color: var(--text-muted);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
-}
-html:not(.dark) .pwa-install-dismiss {
-  background-color: #f1f5f9;
-  color: #64748b;
 }
 
 /* Accessible toggle switch (unified JSON export card) */
@@ -1504,10 +1494,7 @@ html.dark .qabas-fluency-timer-track {
 .qabas-learning-group-title {
   font-size: 0.875rem;
   font-weight: 800;
-  color: #0f172a;
-}
-html.dark .qabas-learning-group-title {
-  color: #f8fafc;
+  color: var(--text);
 }
 .qabas-preset-grid {
   display: grid;
@@ -1520,43 +1507,28 @@ html.dark .qabas-learning-group-title {
   align-items: center;
   justify-content: center;
   gap: 0.15rem;
+  min-height: 44px;
   padding: 0.55rem 0.4rem;
   border-radius: 0.75rem;
-  border: 1px solid #e2e8f0;
-  background-color: #f8fafc;
-  color: #334155;
+  border: 1px solid var(--border);
+  background-color: var(--surface-2);
+  color: var(--text);
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-html.dark .qabas-preset-btn {
-  border-color: #24324a;
-  background-color: #1c2840;
-  color: #cbd5e1;
-}
 .qabas-preset-btn.is-active {
-  background-color: #14b8a6;
-  border-color: #14b8a6;
-  color: #020617;
-}
-html.dark .qabas-preset-btn.is-active {
-  background-color: #14b8a6;
-  border-color: #14b8a6;
-  color: #020617;
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
 }
 .qabas-setting-row {
   padding-top: 0.75rem;
-  border-top: 1px solid #f1f5f9;
-}
-html.dark .qabas-setting-row {
-  border-top-color: #24324a;
+  border-top: 1px solid var(--border);
 }
 .qabas-setting-micro {
   font-size: 0.6875rem;
   line-height: 1.45;
   font-weight: 500;
-  color: #64748b;
-}
-html.dark .qabas-setting-micro {
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 .qabas-setting-note {
   font-size: 0.6875rem;
@@ -1665,10 +1637,13 @@ html[data-theme="midnight"]:not(.dark) {
   --danger-contrast: #ffffff;
 }
 
-/* Apply unified tokens across app shell & cards when a preset reading theme is active */
+/* Apply unified tokens across app shell, cards & custom components when a preset reading theme is active */
 html[data-theme]:not([data-theme="default"]) body {
   background-color: var(--bg) !important;
   color: var(--text) !important;
+}
+html[data-theme]:not([data-theme="default"]) input[type="range"] {
+  accent-color: var(--accent);
 }
 html[data-theme]:not([data-theme="default"]) .app-splash-badge {
   background-color: var(--accent);
@@ -1684,16 +1659,46 @@ html.dark[data-theme]:not([data-theme="default"]) #bottomNav {
   background-color: var(--bg) !important;
 }
 html[data-theme]:not([data-theme="default"]) .bg-slate-50,
-html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#0b1220\] {
+html[data-theme]:not([data-theme="default"]) .bg-slate-50\/70,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#0b1220\],
+html[data-theme]:not([data-theme="default"]) .qabas-related-box,
+html[data-theme]:not([data-theme="default"]) .qabas-audio-first-cover,
+html[data-theme]:not([data-theme="default"]) .qabas-shadow-strip,
+html[data-theme]:not([data-theme="default"]) .qabas-hint-ladder {
   background-color: var(--bg) !important;
 }
 html[data-theme]:not([data-theme="default"]) .bg-white,
+html[data-theme]:not([data-theme="default"]) .bg-white\/70,
+html[data-theme]:not([data-theme="default"]) .bg-white\/80,
 html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#131c2e\],
-html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#0f172a\] {
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#131c2e\]\/70,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#131c2e\]\/80,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#0f172a\],
+html[data-theme]:not([data-theme="default"]) .qabas-filter-chip,
+html[data-theme]:not([data-theme="default"]) .qabas-related-item,
+html[data-theme]:not([data-theme="default"]) .qabas-word-popover-sheet,
+html[data-theme]:not([data-theme="default"]) .qabas-hscroll-btn,
+html[data-theme]:not([data-theme="default"]) .qabas-g-drill-tab,
+html[data-theme]:not([data-theme="default"]) .qabas-g-opt,
+html[data-theme]:not([data-theme="default"]) .qabas-g-token,
+html[data-theme]:not([data-theme="default"]) .qabas-g-level-pill,
+html[data-theme]:not([data-theme="default"]) .qabas-g-acc,
+html[data-theme]:not([data-theme="default"]) .qabas-g-modal-card,
+html[data-theme]:not([data-theme="default"]) .qabas-retention-card,
+html[data-theme]:not([data-theme="default"]) .qabas-fluency-btn,
+html[data-theme]:not([data-theme="default"]) .qabas-fluency-card {
   background-color: var(--surface) !important;
 }
 html[data-theme]:not([data-theme="default"]) .bg-slate-100,
-html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#1c2840\] {
+html[data-theme]:not([data-theme="default"]) .bg-slate-100\/60,
+html[data-theme]:not([data-theme="default"]) .bg-slate-200,
+html[data-theme]:not([data-theme="default"]) .bg-slate-200\/70,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:bg-\[\#1c2840\],
+html[data-theme]:not([data-theme="default"]) .qabas-word-example,
+html[data-theme]:not([data-theme="default"]) .qabas-seg-toggle,
+html[data-theme]:not([data-theme="default"]) .qabas-progress-track,
+html[data-theme]:not([data-theme="default"]) .qabas-fluency-timer-track,
+html[data-theme]:not([data-theme="default"]) .qabas-toggle-track {
   background-color: var(--surface-2) !important;
 }
 html[data-theme]:not([data-theme="default"]) #toastBox {
@@ -1702,27 +1707,113 @@ html[data-theme]:not([data-theme="default"]) #toastBox {
   border-color: var(--accent) !important;
 }
 html[data-theme]:not([data-theme="default"]) .border-slate-200,
+html[data-theme]:not([data-theme="default"]) .border-slate-200\/80,
+html[data-theme]:not([data-theme="default"]) .border-slate-200\/70,
+html[data-theme]:not([data-theme="default"]) .border-slate-200\/50,
 html[data-theme]:not([data-theme="default"]) .border-slate-100,
 html.dark[data-theme]:not([data-theme="default"]) .dark\:border-\[\#24324a\],
 html[data-theme]:not([data-theme="default"]) .divide-slate-100 > * + *,
-html.dark[data-theme]:not([data-theme="default"]) .dark\:divide-\[\#24324a\] > * + * {
+html.dark[data-theme]:not([data-theme="default"]) .dark\:divide-\[\#24324a\] > * + *,
+html[data-theme]:not([data-theme="default"]) .qabas-filter-chip,
+html[data-theme]:not([data-theme="default"]) .qabas-word-example,
+html[data-theme]:not([data-theme="default"]) .qabas-related-box,
+html[data-theme]:not([data-theme="default"]) .qabas-related-item,
+html[data-theme]:not([data-theme="default"]) .qabas-audio-first-cover,
+html[data-theme]:not([data-theme="default"]) .qabas-word-popover-sheet,
+html[data-theme]:not([data-theme="default"]) .qabas-seg-toggle,
+html[data-theme]:not([data-theme="default"]) .qabas-hscroll-btn,
+html[data-theme]:not([data-theme="default"]) .qabas-shadow-strip,
+html[data-theme]:not([data-theme="default"]) .qabas-action-pill,
+html[data-theme]:not([data-theme="default"]) .qabas-g-drill-tab,
+html[data-theme]:not([data-theme="default"]) .qabas-g-opt,
+html[data-theme]:not([data-theme="default"]) .qabas-g-token,
+html[data-theme]:not([data-theme="default"]) .qabas-g-level-pill,
+html[data-theme]:not([data-theme="default"]) .qabas-g-acc,
+html[data-theme]:not([data-theme="default"]) .qabas-g-acc-body,
+html[data-theme]:not([data-theme="default"]) .qabas-g-modal-card,
+html[data-theme]:not([data-theme="default"]) .qabas-leech-input,
+html[data-theme]:not([data-theme="default"]) .qabas-leech-compare,
+html[data-theme]:not([data-theme="default"]) .qabas-hint-ladder,
+html[data-theme]:not([data-theme="default"]) .qabas-retention-card,
+html[data-theme]:not([data-theme="default"]) .qabas-fluency-btn,
+html[data-theme]:not([data-theme="default"]) .qabas-fluency-card,
+html[data-theme]:not([data-theme="default"]) .qabas-toggle-track {
   border-color: var(--border) !important;
 }
 html[data-theme]:not([data-theme="default"]) .text-slate-900,
-html.dark[data-theme]:not([data-theme="default"]) .dark\:text-\[\#f8fafc\] {
+html[data-theme]:not([data-theme="default"]) .text-slate-700,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-\[\#f8fafc\],
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-slate-200,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-white,
+html[data-theme]:not([data-theme="default"]) .qabas-word-popover-sheet,
+html[data-theme]:not([data-theme="default"]) .qabas-g-opt,
+html[data-theme]:not([data-theme="default"]) .qabas-g-token,
+html[data-theme]:not([data-theme="default"]) .qabas-leech-input {
   color: var(--text) !important;
 }
+html[data-theme]:not([data-theme="default"]) .text-slate-600,
 html[data-theme]:not([data-theme="default"]) .text-slate-500,
 html[data-theme]:not([data-theme="default"]) .text-slate-400,
-html.dark[data-theme]:not([data-theme="default"]) .dark\:text-\[\#94a3b8\] {
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-\[\#94a3b8\],
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-slate-300,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-slate-400,
+html[data-theme]:not([data-theme="default"]) .qabas-filter-chip,
+html[data-theme]:not([data-theme="default"]) .qabas-seg-btn,
+html[data-theme]:not([data-theme="default"]) .qabas-hscroll-btn,
+html[data-theme]:not([data-theme="default"]) .qabas-pill-btn--ghost,
+html[data-theme]:not([data-theme="default"]) .qabas-g-drill-tab,
+html[data-theme]:not([data-theme="default"]) .qabas-g-level-pill,
+html[data-theme]:not([data-theme="default"]) .qabas-hint-btn,
+html[data-theme]:not([data-theme="default"]) .qabas-hint-hidden,
+html[data-theme]:not([data-theme="default"]) .qabas-hint-blank {
   color: var(--text-muted) !important;
+}
+html[data-theme]:not([data-theme="default"]) .text-teal-500,
+html[data-theme]:not([data-theme="default"]) .text-teal-600,
+html[data-theme]:not([data-theme="default"]) .text-teal-700,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-teal-400,
+html.dark[data-theme]:not([data-theme="default"]) .dark\:text-teal-300 {
+  color: var(--accent) !important;
+}
+html[data-theme]:not([data-theme="default"]) .bg-teal-500\/15,
+html[data-theme]:not([data-theme="default"]) .bg-teal-500\/10 {
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+}
+html[data-theme]:not([data-theme="default"]) .border-teal-500\/30,
+html[data-theme]:not([data-theme="default"]) .border-teal-500\/35,
+html[data-theme]:not([data-theme="default"]) .border-teal-500\/40,
+html[data-theme]:not([data-theme="default"]) .border-teal-500\/45,
+html[data-theme]:not([data-theme="default"]) .border-teal-500\/50 {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent) !important;
+}
+html[data-theme]:not([data-theme="default"]) .border-teal-500,
+html[data-theme]:not([data-theme="default"]) .border-teal-400,
+html[data-theme]:not([data-theme="default"]) .qabas-cloze-blank,
+html[data-theme]:not([data-theme="default"]) .qabas-g-gap {
+  border-color: var(--accent) !important;
+}
+html[data-theme]:not([data-theme="default"]) .qabas-progress-fill,
+html[data-theme]:not([data-theme="default"]) .qabas-forecast-bar,
+html[data-theme]:not([data-theme="default"]) .qabas-toggle input:checked + .qabas-toggle-track {
+  background-color: var(--accent) !important;
+  border-color: var(--accent) !important;
 }
 html[data-theme]:not([data-theme="default"]) .bg-teal-500,
 html[data-theme]:not([data-theme="default"]) .bg-teal-500.text-slate-950,
-html[data-theme]:not([data-theme="default"]) .qabas-preset-btn.is-active {
+html[data-theme]:not([data-theme="default"]) .qabas-preset-btn.is-active,
+html[data-theme]:not([data-theme="default"]) .qabas-filter-chip.is-active,
+html[data-theme]:not([data-theme="default"]) .qabas-seg-btn.is-active,
+html[data-theme]:not([data-theme="default"]) .qabas-g-level-pill.is-active,
+html[data-theme]:not([data-theme="default"]) .qabas-hint-btn.is-active,
+html[data-theme]:not([data-theme="default"]) .qabas-pill-btn--primary {
   background-color: var(--accent) !important;
   border-color: var(--accent) !important;
   color: var(--accent-contrast) !important;
+}
+html[data-theme]:not([data-theme="default"]) .bg-rose-500 {
+  background-color: var(--danger) !important;
+  border-color: var(--danger) !important;
+  color: var(--danger-contrast) !important;
 }
 
 /* Theme preset cards in Settings -> Appearance */

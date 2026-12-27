@@ -2211,17 +2211,17 @@ function renderReviewSessionPicker() {
       ${renderReviewTopBarHtml()}
 
       <div class="flex items-center gap-2 flex-wrap">
-        <button type="button" onclick="toggleReviewLeechFilter(false)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
-        <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" class="px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (${leechCount})</button>
-        <button type="button" id="btnPickerLearningSettings" onclick="navigate('settings', { subPage: 'learning' })" class="mr-auto px-2.5 py-1.5 rounded-full text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] hover:text-teal-600 dark:hover:text-teal-400 border border-slate-200/80 dark:border-[#24324a] bg-white/70 dark:bg-[#131c2e]/70 transition" title="ضبط الجرعة اليومية وأسلوب المراجعة والقواعد والمزج الذكي">⚙️ نظام التعلّم</button>
+        <button type="button" onclick="toggleReviewLeechFilter(false)" aria-pressed="${!isLeechFilter ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${!isLeechFilter ? 'bg-teal-500 text-slate-950 border-teal-500' : 'bg-white dark:bg-[#131c2e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#24324a]'}">الكل</button>
+        <button type="button" id="btnFilterLeeches" onclick="toggleReviewLeechFilter(true)" aria-pressed="${isLeechFilter ? 'true' : 'false'}" class="min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-extrabold border active:scale-95 transition ${isLeechFilter ? 'bg-rose-500 text-white border-rose-500' : 'bg-white dark:bg-[#131c2e] text-rose-500 border-rose-500/30'}">صعبة (<span dir="ltr" class="en-text">${leechCount}</span>)</button>
+        <button type="button" id="btnPickerLearningSettings" onclick="navigate('settings', { subPage: 'learning' })" class="mr-auto min-h-[36px] px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-500 dark:text-[#94a3b8] hover:text-teal-600 dark:hover:text-teal-400 border border-slate-200/80 dark:border-[#24324a] bg-white/70 dark:bg-[#131c2e]/70 active:scale-95 transition" title="ضبط الجرعة اليومية وأسلوب المراجعة والقواعد والمزج الذكي">⚙️ نظام التعلّم</button>
       </div>
 
       <button type="button" id="btnReviewAll" onclick="startAllReview()" class="w-full p-4 rounded-2xl ${isLeechFilter ? 'bg-rose-500 text-white' : 'bg-teal-500 text-slate-950'} flex items-center justify-between gap-3 text-right active:scale-[0.99] transition">
         <div class="space-y-0.5">
           <div class="font-extrabold text-sm sm:text-base">${isLeechFilter ? '🔴 مراجعة البطاقات الصعبة فقط' : '🧠 مراجعة شاملة (عشوائي من الكل)'}</div>
-          <div class="text-[11px] font-bold opacity-80">راجعت اليوم: ${stats.reviewedToday || 0}</div>
+          <div class="text-[11px] font-bold opacity-80">راجعت اليوم: <span dir="ltr" class="en-text">${stats.reviewedToday || 0}</span></div>
         </div>
-        <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0">${dueAll} ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
+        <span id="reviewAllDueCount" class="px-3 py-1 rounded-full bg-slate-950/15 text-sm font-extrabold shrink-0"><span dir="ltr" class="en-text">${dueAll}</span> ${isLeechFilter ? 'صعبة' : 'مستحقة'}</span>
       </button>
       ${(() => {
         const newCardsAvailable = typeof countAvailableNewCards === 'function' ? countAvailableNewCards() : 0;
@@ -2258,7 +2258,7 @@ function renderReviewSessionPicker() {
       <section id="customSessionsBox" class="p-4 rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-[#24324a] space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="font-extrabold text-sm">⭐ جلساتي المخصصة</h2>
-          <button type="button" id="btnNewCustomSession" onclick="openCustomSessionModal()" class="px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold">+ تخصيص جلسة</button>
+          <button type="button" id="btnNewCustomSession" onclick="openCustomSessionModal()" class="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 text-xs font-extrabold active:scale-95 transition">+ تخصيص جلسة</button>
         </div>
         ${custom || '<div class="text-[11px] text-slate-400 font-bold text-center py-2">لا توجد جلسات محفوظة بعد — أنشئ جلسة بالأقسام أو المواضيع التي تفضّلها.</div>'}
       </section>
@@ -4281,7 +4281,7 @@ function renderPwaInstallBanner() {
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" id="btnBannerInstallPwa" onclick="triggerPwaInstall()" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">تثبيت التطبيق</button>
+        <button type="button" id="btnBannerInstallPwa" onclick="triggerPwaInstall()" class="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold active:scale-95 transition">تثبيت التطبيق</button>
         <button type="button" onclick="dismissPwaInstallBanner()" aria-label="إغلاق شريط التثبيت" title="إغلاق" class="pwa-install-dismiss">✕</button>
       </div>
     </div>
@@ -4388,10 +4388,10 @@ function renderSwUpdateBanner() {
   slot.classList.remove('hidden');
   slot.innerHTML = `
     <div class="p-3 rounded-2xl bg-white dark:bg-[#131c2e] border border-teal-500/45 shadow-sm flex items-center justify-between gap-2 text-xs">
-      <button type="button" id="btnBannerApplySwUpdate" onclick="applyWaitingServiceWorker()" class="flex-1 text-right font-extrabold text-teal-700 dark:text-teal-300 hover:underline">
+      <button type="button" id="btnBannerApplySwUpdate" onclick="applyWaitingServiceWorker()" class="flex-1 min-h-[36px] py-1.5 text-right font-extrabold text-teal-700 dark:text-teal-300 hover:underline">
         ✨ يتوفر تحديث جديد للتطبيق — تحديث الآن
       </button>
-      <button type="button" onclick="dismissSwUpdateBanner()" aria-label="إخفاء التنبيه مؤقتاً" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-[#1c2840] text-slate-500 font-bold shrink-0">✕</button>
+      <button type="button" onclick="dismissSwUpdateBanner()" aria-label="إخفاء التنبيه مؤقتاً" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#1c2840] text-slate-500 font-bold shrink-0 active:scale-95 transition">✕</button>
     </div>
   `;
 }
