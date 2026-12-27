@@ -2228,7 +2228,8 @@ const CLOUD_LEARNING_SETTING_KEYS = [
   'showPronAr',
   'showIraqi',
   'cefrLevels',
-  'colorTheme'
+  'colorTheme',
+  'sfxEnabled'
 ];
 
 function readSyncLocalJson(key, fallbackVal) {
@@ -2321,6 +2322,10 @@ function extractSafeLearningSettings(src) {
           ? normalizeColorTheme(val)
           : (['default', 'sepia', 'emerald', 'midnight'].includes(val) ? val : 'default');
       }
+      return;
+    }
+    if (key === 'sfxEnabled') {
+      if (typeof val === 'boolean') out[key] = val;
       return;
     }
     if (typeof val === 'boolean') out[key] = val;

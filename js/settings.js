@@ -81,6 +81,15 @@ function toggleShowIraqi() {
   showToast(settings.showIraqi ? 'تم إظهار اللهجة العراقية في بطاقات الدراسة والمراجعة ✓' : 'تم إخفاء اللهجة العراقية');
 }
 
+function toggleSfxEnabled() {
+  settings.sfxEnabled = settings.sfxEnabled === false;
+  persistSettings();
+  if (settings.sfxEnabled && window.QabasSfx) window.QabasSfx.tap();
+  render();
+  showToast(settings.sfxEnabled ? 'تم تفعيل المؤثرات الصوتية للواجهة ✓' : 'تم إيقاف المؤثرات الصوتية');
+  if (typeof scheduleCefrCloudSync === 'function') scheduleCefrCloudSync();
+}
+
 function isDialogueAutoAdvanceEnabled() {
   return !!(typeof settings !== 'undefined' && settings && settings.dialogueAutoAdvance);
 }
@@ -552,6 +561,13 @@ function renderSettings() {
               <button type="button" onclick="settings.fontSize='normal'; persistSettings(); render()" aria-pressed="${settings.fontSize==='normal'?'true':'false'}" class="px-3.5 py-2 rounded-xl min-h-[40px] ${settings.fontSize==='normal'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">عادي</button>
               <button type="button" onclick="settings.fontSize='large'; persistSettings(); render()" aria-pressed="${settings.fontSize==='large'?'true':'false'}" class="px-3.5 py-2 rounded-xl min-h-[40px] ${settings.fontSize==='large'?'bg-teal-500 text-slate-950':'bg-slate-100 dark:bg-[#1c2840]'}">كبير</button>
             </div>
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-[#24324a]">
+            <div class="min-w-0">
+              <div>المؤثرات الصوتية</div>
+              <div class="text-[11px] font-medium text-slate-500 dark:text-[#94a3b8] mt-0.5">نغمات خفيفة عند التقييم والإملاء وإكمال المراجعة</div>
+            </div>
+            <button type="button" id="btnToggleSfx" onclick="toggleSfxEnabled()" aria-pressed="${settings.sfxEnabled !== false ? 'true' : 'false'}" class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 active:scale-95 transition ${settings.sfxEnabled !== false ? 'bg-teal-500 text-slate-950' : 'bg-slate-100 dark:bg-[#1c2840] text-slate-600 dark:text-slate-300'}">${settings.sfxEnabled !== false ? 'مفعّل ✓' : 'مطفأ'}</button>
           </div>
         </div>
       </div>

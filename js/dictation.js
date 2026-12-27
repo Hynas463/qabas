@@ -355,6 +355,7 @@ function pickDictationTile(pos) {
   if (dictState.pickedTiles.includes(pos)) return;
   dictState.pickedTiles.push(pos);
   dictState.userInput = dictState.pickedTiles.map(p => tiles[p].ch).join('');
+  if (window.QabasSfx) window.QabasSfx.tap();
   render();
 }
 
@@ -383,6 +384,7 @@ function pickDictationChoiceFromBtn(el) {
   dictState.userInput = el.getAttribute('data-choice') || '';
   const inp = document.getElementById('dictInput');
   if (inp) inp.value = dictState.userInput;
+  if (window.QabasSfx) window.QabasSfx.tap();
   render();
 }
 
@@ -409,7 +411,9 @@ function submitDictationAnswer() {
 
   if (ev.passed) {
     dictState.correctCount += 1;
+    if (window.QabasSfx) window.QabasSfx.success();
   } else {
+    if (window.QabasSfx) window.QabasSfx.error();
     const desiredGap = dictState.retryGapToggle ? 3 : 2;
     dictState.retryGapToggle = !dictState.retryGapToggle;
     let remaining = dictState.queue.length - (dictState.idx + 1);

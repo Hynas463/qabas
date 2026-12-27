@@ -3,7 +3,7 @@
  *************************************************************************/
 const APP_NAME = 'قبس';
 const APP_VERSION = 'v1.9.1';
-const APP_BUILD = 'v69';
+const APP_BUILD = 'v70';
 const APP_DISPLAY_VERSION = `${APP_VERSION} (${APP_BUILD})`;
 const PAGE_SIZE = 25;
 
@@ -694,6 +694,7 @@ const DEFAULT_SETTINGS = {
   dialogueHandsFree: false,
   includeGrammarInReview: false,
   smartInterleaving: false,
+  sfxEnabled: true,
   cefrLevels: []
 };
 let settings = Object.assign({}, DEFAULT_SETTINGS, safeJsonGet(LS_KEYS.settings, {}));

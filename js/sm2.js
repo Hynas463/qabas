@@ -299,6 +299,8 @@ function flipReviewCard(playAudioOnFlip = true) {
     if (entry && entry.item) {
       TTSEngine.speak(entry.item.en, { cardId: entry.item.id });
     }
+  } else if (window.QabasSfx) {
+    window.QabasSfx.tap();
   }
 }
 
@@ -551,6 +553,17 @@ function applySm2(cardId, quality) {
   reviewFlipped = false;
   resetReviewCardTransientState();
   reviewIdx += 1;
+  if (window.QabasSfx) {
+    if (reviewQueue.length > 0 && reviewIdx >= reviewQueue.length) {
+      window.QabasSfx.complete();
+    } else if (quality === 1) {
+      window.QabasSfx.error();
+    } else if (quality === 3 || quality === 4) {
+      window.QabasSfx.success();
+    } else {
+      window.QabasSfx.tap();
+    }
+  }
   render();
 }
 
