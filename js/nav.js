@@ -477,16 +477,7 @@ function initBackHistoryGuard() {
 }
 
 function handleHeaderLeftAction() {
-  const isMain = (
-    currentView === 'home' ||
-    (currentView === 'globalReview' && !reviewSessionActive) ||
-    currentView === 'dictation'
-  );
-  if (isMain) {
-    openDrawer();
-    return;
-  }
-  navBack();
+  openDrawer();
 }
 
 function toggleSectionSearch() {
@@ -576,8 +567,10 @@ function navigate(view, param = null, fromHistory = false) {
 function updateHeaderAndNav() {
   const leftBtn = document.getElementById('headerLeftBtn');
   const titleEl = document.getElementById('headerTitle');
-  const isMain = (currentView === 'home' || (currentView === 'globalReview' && !reviewSessionActive) || currentView === 'dictation');
-  if (leftBtn) leftBtn.textContent = isMain ? '☰' : '→';
+  if (leftBtn) {
+    leftBtn.textContent = '☰';
+    leftBtn.setAttribute('aria-label', 'القائمة الجانبية');
+  }
 
   if (titleEl) {
     if (currentView === 'home') titleEl.textContent = APP_NAME;
