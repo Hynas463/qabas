@@ -288,7 +288,7 @@ function renderArchiveContentListHtml() {
         </div>
       `;
     }).join('') || `<div class="p-6 text-center text-xs text-slate-400 font-bold">${aq ? 'لا توجد نتائج مطابقة.' : 'لا توجد بطاقات في هذا القسم بعد.'}</div>`}
-    ${remaining > 0 ? `<button type="button" onclick="archiveRenderLimit+=${PAGE_SIZE}; updateArchiveListOnly()" class="w-full py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
+    ${remaining > 0 ? `<button type="button" onclick="archiveRenderLimit+=${PAGE_SIZE}; updateArchiveListOnly()" class="w-full min-h-[44px] py-2.5 rounded-xl bg-white dark:bg-[#131c2e] border border-teal-500/35 text-teal-600 dark:text-teal-400 text-xs font-extrabold">تحميل المزيد (متبقي ${remaining})</button>` : ''}
   `;
 }
 

@@ -1352,7 +1352,6 @@ function setSpeechRate(val) {
     try { localStorage.setItem(LS_KEYS.speechRate, String(speechRate)); } catch {}
   }
   const isSlow = speechRate < 1;
-  const isSlow06 = speechRate === 0.6;
   document.querySelectorAll('.speed-cycle-btn').forEach(b => {
     b.textContent = `${speechRate}x`;
     b.classList.toggle('is-slow', isSlow);
@@ -1363,20 +1362,12 @@ function setSpeechRate(val) {
     b.classList.toggle('is-slow', isSlow);
     b.setAttribute('aria-pressed', isSlow ? 'true' : 'false');
   });
-  document.querySelectorAll('.qabas-slow06-btn').forEach(b => {
-    b.classList.toggle('is-active', isSlow06);
-    b.setAttribute('aria-pressed', isSlow06 ? 'true' : 'false');
-  });
   const gAudio = document.getElementById('globalAudioEl');
   if (gAudio) gAudio.playbackRate = speechRate;
   const tAudio = document.getElementById('ttsAudioEl');
   if (tAudio) tAudio.playbackRate = speechRate;
   showToast(`سرعة النطق: ${speechRate}x`);
   if (currentView === 'settings' && settingsSubPage === 'audio') render();
-}
-
-function toggleSlow06Speed() {
-  setSpeechRate(speechRate === 0.6 ? 1 : 0.6);
 }
 
 function toggleShadowSpeed() {
@@ -2675,8 +2666,8 @@ function renderStudyFilterSheetBodyHtml() {
         <div>
           <div class="qabas-sheet-section-label">المستوى (A1–C1)</div>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
-            ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+            <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[44px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+            ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[44px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
           </div>
         </div>
       ` : ''}
@@ -2724,8 +2715,8 @@ function renderStudyFilterSheetBodyHtml() {
       <div>
         <div class="qabas-sheet-section-label">المستوى (A1–C1)</div>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[38px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
-          ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[38px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+          <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[44px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+          ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[44px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
         </div>
       </div>
 
@@ -3039,8 +3030,8 @@ function renderSentenceLevelFilterBarHtml() {
   return `
     <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
       <span class="text-[11px] font-extrabold text-slate-400 shrink-0 pl-1">المستوى:</span>
-      <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[36px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
-      ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[36px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
+      <button type="button" onclick="setSentenceLevelFilter('ALL')" class="qabas-filter-chip min-h-[44px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === 'ALL' ? 'is-active' : ''}">الكل</button>
+      ${WORD_LEVELS.map(lv => `<button type="button" onclick="setSentenceLevelFilter('${lv}')" class="qabas-filter-chip en-text min-h-[44px] px-3 inline-flex items-center justify-center ${sentenceLevelFilter === lv ? 'is-active' : ''}">${lv}</button>`).join('')}
     </div>
   `;
 }
@@ -5196,6 +5187,7 @@ window.addEventListener('DOMContentLoaded', () => {
       } else {
         const playBtn = document.getElementById('miniPlayBtn');
         if (playBtn) playBtn.textContent = '▶';
+        if (typeof updateMiniAudioMediaSession === 'function') updateMiniAudioMediaSession('', 'paused');
       }
     };
   }

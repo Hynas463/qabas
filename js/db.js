@@ -2127,15 +2127,10 @@ function cycleSpeechRate() {
   else speechRate = next;
   document.querySelectorAll('.speed-cycle-btn').forEach(b => { b.textContent = `${speechRate}x`; });
   const isSlow = speechRate < 1;
-  const isSlow06 = speechRate === 0.6;
   document.querySelectorAll('.qabas-speed-toggle').forEach(b => {
     b.textContent = `${speechRate}x`;
     b.classList.toggle('is-slow', isSlow);
     b.setAttribute('aria-pressed', isSlow ? 'true' : 'false');
-  });
-  document.querySelectorAll('.qabas-slow06-btn').forEach(b => {
-    b.classList.toggle('is-active', isSlow06);
-    b.setAttribute('aria-pressed', isSlow06 ? 'true' : 'false');
   });
   const gAudio = document.getElementById('globalAudioEl');
   if (gAudio) gAudio.playbackRate = speechRate;
@@ -2147,6 +2142,45 @@ function cycleSpeechRate() {
 /*************************************************************************
  * 7. MINI AUDIO PLAYER (for linked dialogue MP3/WAV/M4A)
  *************************************************************************/
+function updateMiniAudioMediaSession(title, state) {
+  try {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (title && typeof MediaMetadata === 'function') {
+      ms.metadata = new MediaMetadata({
+        title: String(title).trim() || 'قبس',
+        artist: 'قبس لتعلّم الإنجليزية',
+        album: 'الملفات الصوتية',
+        artwork: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+        ]
+      });
+    }
+    if (state) ms.playbackState = state;
+    const setHandler = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
+    if (state === 'none') {
+      setHandler('play', null);
+      setHandler('pause', null);
+      setHandler('stop', null);
+      setHandler('previoustrack', null);
+      setHandler('nexttrack', null);
+      return;
+    }
+    setHandler('play', () => {
+      const a = document.getElementById('globalAudioEl');
+      if (a && a.src && a.paused) toggleMiniAudio();
+    });
+    setHandler('pause', () => {
+      const a = document.getElementById('globalAudioEl');
+      if (a && a.src && !a.paused) toggleMiniAudio();
+    });
+    setHandler('stop', () => closeMiniAudio());
+    setHandler('previoustrack', null);
+    setHandler('nexttrack', null);
+  } catch {}
+}
+
 async function playLinkedDialogueAudio(audioId, title) {
   const rec = await getAudioRecord(audioId);
   if (!rec?.blob) {
@@ -2160,15 +2194,17 @@ async function playLinkedDialogueAudio(audioId, title) {
   miniAudioRepeatCount = 0;
   audio.src = miniAudioObjectUrl;
   audio.playbackRate = speechRate;
+  const resolvedTitle = title || rec.name || 'ملف صوتي';
   const titleEl = document.getElementById('miniAudioTitle');
   const repEl = document.getElementById('miniAudioRepeat');
   const playerEl = document.getElementById('miniAudioPlayer');
   const playBtn = document.getElementById('miniPlayBtn');
-  if (titleEl) titleEl.textContent = title || rec.name || 'ملف صوتي';
+  if (titleEl) titleEl.textContent = resolvedTitle;
   if (repEl) repEl.textContent = `تكرار: 0 / 10`;
   if (playerEl) playerEl.classList.remove('hidden');
   audio.play().catch(() => {});
   if (playBtn) playBtn.textContent = '⏸';
+  updateMiniAudioMediaSession(resolvedTitle, 'playing');
 }
 
 function toggleMiniAudio() {
@@ -2178,9 +2214,11 @@ function toggleMiniAudio() {
   if (audio.paused) {
     audio.play().catch(() => {});
     if (playBtn) playBtn.textContent = '⏸';
+    updateMiniAudioMediaSession('', 'playing');
   } else {
     audio.pause();
     if (playBtn) playBtn.textContent = '▶';
+    updateMiniAudioMediaSession('', 'paused');
   }
 }
 
@@ -2200,6 +2238,7 @@ function closeMiniAudio() {
   if (miniAudioObjectUrl) { URL.revokeObjectURL(miniAudioObjectUrl); miniAudioObjectUrl = null; }
   activeMiniAudioId = null;
   document.getElementById('miniAudioPlayer')?.classList.add('hidden');
+  updateMiniAudioMediaSession('', 'none');
 }
 
 /*************************************************************************

@@ -1184,10 +1184,10 @@ function renderDialogueDetail(id) {
           ${settings.showIraqi !== false && ph.iraqi ? `<div class="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">${escapeHtml(ph.iraqi)}</div>` : ''}
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" data-tts-id="${escapeAttr(ttsId)}" data-tts-text="${escapeAttr(ph.en || '')}" onclick="speakFromBtn(this)" class="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center shrink-0" title="استماع للعبارة" aria-label="استماع للعبارة">🔊</button>
+          <button type="button" data-tts-id="${escapeAttr(ttsId)}" data-tts-text="${escapeAttr(ph.en || '')}" onclick="speakFromBtn(this)" class="min-w-[44px] min-h-[44px] px-2.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-sm font-bold inline-flex items-center justify-center shrink-0" title="استماع للعبارة" aria-label="استماع للعبارة">🔊</button>
           ${inReview
-            ? `<span class="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-extrabold inline-flex items-center justify-center shrink-0">✓ في المراجعة</span>`
-            : `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-phrase-idx="${idx}" onclick="addDlgPhraseFromBtn(this)" class="min-h-[40px] px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold inline-flex items-center justify-center shrink-0">+ أضف</button>`}
+            ? `<span class="min-h-[44px] px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-extrabold inline-flex items-center justify-center shrink-0">✓ في المراجعة</span>`
+            : `<button type="button" data-dlg-id="${escapeAttr(d.id)}" data-phrase-idx="${idx}" onclick="addDlgPhraseFromBtn(this)" class="min-h-[44px] px-3 py-1.5 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 text-xs font-extrabold inline-flex items-center justify-center shrink-0">+ أضف</button>`}
         </div>
       </div>
     `;

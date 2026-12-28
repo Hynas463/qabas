@@ -729,16 +729,6 @@ html.dark .qabas-word-close {
 html.dark .qabas-word-miss {
   color: var(--danger, #fb7185);
 }
-.qabas-slow06-btn {
-  transition: background-color var(--qabas-dur-micro) var(--qabas-ease-out), color var(--qabas-dur-micro) var(--qabas-ease-out), border-color var(--qabas-dur-micro) var(--qabas-ease-out);
-}
-.qabas-slow06-btn.is-active,
-.qabas-slow06-btn[aria-pressed="true"] {
-  background-color: color-mix(in srgb, var(--warn, #f59e0b) 20%, transparent) !important;
-  color: var(--warn, #d97706) !important;
-  border-color: color-mix(in srgb, var(--warn, #f59e0b) 48%, transparent) !important;
-}
-html[data-theme]:not([data-theme="default"]) .qabas-slow06-btn:not(.is-active),
 html[data-theme]:not([data-theme="default"]) .qabas-speed-toggle:not(.is-slow) {
   background-color: var(--surface-2) !important;
   border-color: var(--border) !important;
